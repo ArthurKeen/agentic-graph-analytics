@@ -64,3 +64,11 @@ Thumbs.db
 # Logs
 *.log
 
+
+# Backup files
+*.backup
+
+# Workflow output directories
+workflow_output/
+adtech_workflow_output/
+adtech_analysis_output/
