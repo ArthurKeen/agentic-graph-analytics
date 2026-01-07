@@ -1,7 +1,7 @@
 # Gap Analysis and Implementation Plan
 
-**Date:** 2025-01-27  
-**Project:** investigator-network migration to graph-analytics-ai  
+**Date:** 2025-01-27 
+**Project:** investigator-network migration to graph-analytics-ai 
 **Status:** Planning - Ready for Implementation
 
 ---
@@ -39,29 +39,29 @@ This document outlines the gaps identified between the investigator-network proj
 
 ## Detailed Gap Analysis
 
-### Gap 1: Named Graph Support  **CRITICAL**
+### Gap 1: Named Graph Support **CRITICAL**
 
 **Current investigator-network Implementation:**
 ```python
 gae.load_graph(graph_name='investigator_network')
 # OR
 gae.load_graph(
-    vertex_collections=['persons'],
-    edge_collections=['edges']
+ vertex_collections=['persons'],
+ edge_collections=['edges']
 )
 ```
 
 **Library Implementation:**
 ```python
 gae.load_graph(
-    database='restore',
-    vertex_collections=['persons'],
-    edge_collections=['edges']
+ database='restore',
+ vertex_collections=['persons'],
+ edge_collections=['edges']
 )
 # graph_name parameter NOT supported
 ```
 
-**Impact:** HIGH - Many scripts use named graphs  
+**Impact:** HIGH - Many scripts use named graphs 
 **Files Affected:** Multiple example scripts in investigator-network
 
 **Required Enhancement:**
@@ -72,19 +72,19 @@ gae.load_graph(
 
 ---
 
-### Gap 2: Service Discovery  **CRITICAL**
+### Gap 2: Service Discovery **CRITICAL**
 
 **Current investigator-network Implementation:**
 ```python
 services = gae.list_services()
 gae_services = [s for s in services if s.get('serviceId', '').startswith('arangodb-gral')]
 if gae_services:
-    gae.engine_id = gae_services[0]['serviceId']
+ gae.engine_id = gae_services[0]['serviceId']
 ```
 
 **Library Implementation:** Method doesn't exist
 
-**Impact:** HIGH - Used in multiple scripts for service discovery  
+**Impact:** HIGH - Used in multiple scripts for service discovery 
 **Files Affected:** Multiple scripts that check for existing services
 
 **Required Enhancement:**
@@ -95,34 +95,34 @@ if gae_services:
 
 ---
 
-### Gap 3: Graph Management  **HIGH PRIORITY**
+### Gap 3: Graph Management **HIGH PRIORITY**
 
 **Current investigator-network Implementation:**
 ```python
 graphs = gae.list_graphs()
 graph_9 = [g for g in graphs if g.get('graph_id') == 9]
 if not graph_9:
-    load_result = gae.load_graph(graph_name='investigator_network')
+ load_result = gae.load_graph(graph_name='investigator_network')
 
 gae.delete_graph(graph_id='9')
 ```
 
 **Library Implementation:** Methods don't exist
 
-**Impact:** MEDIUM - Used for checking if graph is already loaded, cleanup  
+**Impact:** MEDIUM - Used for checking if graph is already loaded, cleanup 
 **Files Affected:** Scripts that manage multiple graphs
 
 **Required Enhancement:**
 - Add `list_graphs()` method to `GenAIGAEConnection`
-  - Call `/gral/{short_id}/v1/graphs` endpoint
-  - Return list of graph dictionaries
+ - Call `/gral/{short_id}/v1/graphs` endpoint
+ - Return list of graph dictionaries
 - Add `delete_graph(graph_id)` method to `GenAIGAEConnection`
-  - Call `DELETE /gral/{short_id}/v1/graphs/{graph_id}` endpoint
-  - Return deletion result
+ - Call `DELETE /gral/{short_id}/v1/graphs/{graph_id}` endpoint
+ - Return deletion result
 
 ---
 
-### Gap 4: Job Management  **HIGH PRIORITY**
+### Gap 4: Job Management **HIGH PRIORITY**
 
 **Current investigator-network Implementation:**
 ```python
@@ -132,28 +132,28 @@ jobs = gae.list_jobs()
 
 **Library Implementation:** Methods don't exist (but `get_job()` exists)
 
-**Impact:** MEDIUM - Used for job monitoring and waiting  
+**Impact:** MEDIUM - Used for job monitoring and waiting 
 **Files Affected:** Scripts that wait for job completion
 
 **Required Enhancement:**
 - Add `wait_for_job()` method to `GenAIGAEConnection`
-  - Poll `get_job()` until status is 'completed' or 'failed'
-  - Support `poll_interval` and `max_wait` parameters
-  - Return final job status
+ - Poll `get_job()` until status is 'completed' or 'failed'
+ - Support `poll_interval` and `max_wait` parameters
+ - Return final job status
 - Add `list_jobs()` method to `GenAIGAEConnection`
-  - Call `/gral/{short_id}/v1/jobs` endpoint
-  - Return list of job dictionaries
+ - Call `/gral/{short_id}/v1/jobs` endpoint
+ - Return list of job dictionaries
 
 ---
 
-### Gap 5: Database Parameter  **MEDIUM PRIORITY**
+### Gap 5: Database Parameter **MEDIUM PRIORITY**
 
 **Current investigator-network Implementation:**
 ```python
 gae.store_results(
-    job_ids=[job_id],
-    target_collection='persons',
-    attribute_names=['pagerank_score']
+ job_ids=[job_id],
+ target_collection='persons',
+ attribute_names=['pagerank_score']
 )
 # Uses self.db_name internally
 ```
@@ -161,14 +161,14 @@ gae.store_results(
 **Library Implementation:**
 ```python
 gae.store_results(
-    database='restore',  # Required parameter
-    target_collection='persons',
-    job_ids=[job_id],
-    attribute_names=['pagerank_score']
+ database='restore', # Required parameter
+ target_collection='persons',
+ job_ids=[job_id],
+ attribute_names=['pagerank_score']
 )
 ```
 
-**Impact:** MEDIUM - All `store_results()` calls need updating  
+**Impact:** MEDIUM - All `store_results()` calls need updating 
 **Files Affected:** All scripts that store results
 
 **Required Enhancement:**
@@ -178,40 +178,40 @@ gae.store_results(
 
 ---
 
-### Gap 6: Connection Testing  **LOW PRIORITY**
+### Gap 6: Connection Testing **LOW PRIORITY**
 
 **Current investigator-network Implementation:**
 ```python
 if gae.test_connection():
-    print("Connection OK")
+ print("Connection OK")
 ```
 
 **Library Implementation:** Method doesn't exist
 
-**Impact:** LOW - Nice to have, not critical  
+**Impact:** LOW - Nice to have, not critical 
 **Files Affected:** Test scripts
 
 **Required Enhancement:**
 - Add `test_connection()` method to `GenAIGAEConnection`
-  - Try to get JWT token
-  - Try to list services or get engine version
-  - Return True/False
+ - Try to get JWT token
+ - Try to list services or get engine version
+ - Return True/False
 
 ---
 
-### Gap 7: Method Name Difference  **LOW PRIORITY**
+### Gap 7: Method Name Difference **LOW PRIORITY**
 
-**Current investigator-network:** `get_job_status(job_id)`  
+**Current investigator-network:** `get_job_status(job_id)` 
 **Library:** `get_job(job_id)`
 
-**Impact:** LOW - Easy to rename in migration  
+**Impact:** LOW - Easy to rename in migration 
 **Action:** Update all calls from `get_job_status` to `get_job`
 
 ---
 
 ## Implementation Plan
 
-### Phase 1: Critical Gaps (Do First) ⭐
+### Phase 1: Critical Gaps (Do First) 
 
 **Estimated Time:** 2-3 days
 
@@ -222,27 +222,27 @@ if gae.test_connection():
 
 **Changes:**
 1. Update `GAEConnectionBase.load_graph()` signature:
-   ```python
-   def load_graph(
-       self,
-       database: str,
-       vertex_collections: Optional[List[str]] = None,
-       edge_collections: Optional[List[str]] = None,
-       graph_name: Optional[str] = None,  # NEW
-       vertex_attributes: Optional[List[str]] = None
-   ) -> Dict[str, Any]:
-   ```
+ ```python
+ def load_graph(
+ self,
+ database: str,
+ vertex_collections: Optional[List[str]] = None,
+ edge_collections: Optional[List[str]] = None,
+ graph_name: Optional[str] = None, # NEW
+ vertex_attributes: Optional[List[str]] = None
+ ) -> Dict[str, Any]:
+ ```
 
 2. Update `GenAIGAEConnection.load_graph()`:
-   - Support `graph_name` parameter
-   - If `graph_name` provided, use it in payload
-   - If collections provided, use them
-   - Validate that either `graph_name` OR collections are provided
-   - Use `self.db_name` if `database` not provided (for backward compatibility)
+ - Support `graph_name` parameter
+ - If `graph_name` provided, use it in payload
+ - If collections provided, use them
+ - Validate that either `graph_name` OR collections are provided
+ - Use `self.db_name` if `database` not provided (for backward compatibility)
 
 3. Update `GAEManager.load_graph()`:
-   - Add `graph_name` parameter support
-   - Check if AMP API supports named graphs (may need to verify)
+ - Add `graph_name` parameter support
+ - Check if AMP API supports named graphs (may need to verify)
 
 **Testing:**
 - Test named graph loading
@@ -259,14 +259,14 @@ if gae.test_connection():
 
 **Changes:**
 1. Add `list_services()` method to `GenAIGAEConnection`:
-   ```python
-   def list_services(self) -> List[Dict[str, Any]]:
-       """List all running GenAI services."""
-       url = f"{self.db_endpoint}/gen-ai/v1/list_services"
-       headers = self._get_headers()
-       response = requests.post(url, headers=headers, ...)
-       return response.json().get('services', [])
-   ```
+ ```python
+ def list_services(self) -> List[Dict[str, Any]]:
+ """List all running GenAI services."""
+ url = f"{self.db_endpoint}/gen-ai/v1/list_services"
+ headers = self._get_headers()
+ response = requests.post(url, headers=headers, ...)
+ return response.json().get('services', [])
+ ```
 
 **Testing:**
 - Test listing services
@@ -286,26 +286,26 @@ if gae.test_connection():
 
 **Changes:**
 1. Add `list_graphs()` method:
-   ```python
-   def list_graphs(self) -> List[Dict[str, Any]]:
-       """List all graphs loaded in the GAE."""
-       engine_url = self._get_engine_url()
-       url = f"{engine_url}/v1/graphs"
-       headers = self._get_headers()
-       response = requests.get(url, headers=headers, ...)
-       return response.json()
-   ```
+ ```python
+ def list_graphs(self) -> List[Dict[str, Any]]:
+ """List all graphs loaded in the GAE."""
+ engine_url = self._get_engine_url()
+ url = f"{engine_url}/v1/graphs"
+ headers = self._get_headers()
+ response = requests.get(url, headers=headers, ...)
+ return response.json()
+ ```
 
 2. Add `delete_graph()` method:
-   ```python
-   def delete_graph(self, graph_id: str) -> Dict[str, Any]:
-       """Delete a loaded graph from GAE engine memory."""
-       engine_url = self._get_engine_url()
-       url = f"{engine_url}/v1/graphs/{graph_id}"
-       headers = self._get_headers()
-       response = requests.delete(url, headers=headers, ...)
-       return response.json()
-   ```
+ ```python
+ def delete_graph(self, graph_id: str) -> Dict[str, Any]:
+ """Delete a loaded graph from GAE engine memory."""
+ engine_url = self._get_engine_url()
+ url = f"{engine_url}/v1/graphs/{graph_id}"
+ headers = self._get_headers()
+ response = requests.delete(url, headers=headers, ...)
+ return response.json()
+ ```
 
 **Testing:**
 - Test listing graphs
@@ -321,38 +321,38 @@ if gae.test_connection():
 
 **Changes:**
 1. Add `wait_for_job()` method:
-   ```python
-   def wait_for_job(
-       self,
-       job_id: str,
-       poll_interval: int = 2,
-       max_wait: int = 3600
-   ) -> Dict[str, Any]:
-       """Wait for a job to complete."""
-       start_time = time.time()
-       while True:
-           job = self.get_job(job_id)
-           status = job.get('status', {}).get('state', 'unknown')
-           
-           if status in ('completed', 'failed', 'error'):
-               return job
-           
-           if time.time() - start_time > max_wait:
-               raise TimeoutError(f"Job {job_id} did not complete within {max_wait}s")
-           
-           time.sleep(poll_interval)
-   ```
+ ```python
+ def wait_for_job(
+ self,
+ job_id: str,
+ poll_interval: int = 2,
+ max_wait: int = 3600
+ ) -> Dict[str, Any]:
+ """Wait for a job to complete."""
+ start_time = time.time()
+ while True:
+ job = self.get_job(job_id)
+ status = job.get('status', {}).get('state', 'unknown')
+ 
+ if status in ('completed', 'failed', 'error'):
+ return job
+ 
+ if time.time() - start_time > max_wait:
+ raise TimeoutError(f"Job {job_id} did not complete within {max_wait}s")
+ 
+ time.sleep(poll_interval)
+ ```
 
 2. Add `list_jobs()` method:
-   ```python
-   def list_jobs(self) -> List[Dict[str, Any]]:
-       """List all jobs on the GAE."""
-       engine_url = self._get_engine_url()
-       url = f"{engine_url}/v1/jobs"
-       headers = self._get_headers()
-       response = requests.get(url, headers=headers, ...)
-       return response.json()
-   ```
+ ```python
+ def list_jobs(self) -> List[Dict[str, Any]]:
+ """List all jobs on the GAE."""
+ engine_url = self._get_engine_url()
+ url = f"{engine_url}/v1/jobs"
+ headers = self._get_headers()
+ response = requests.get(url, headers=headers, ...)
+ return response.json()
+ ```
 
 **Testing:**
 - Test waiting for job completion
@@ -373,19 +373,19 @@ if gae.test_connection():
 
 **Changes:**
 1. Update `GenAIGAEConnection.store_results()`:
-   ```python
-   def store_results(
-       self,
-       target_collection: str,
-       job_ids: List[str],
-       attribute_names: List[str],
-       database: Optional[str] = None,  # Make optional
-       parallelism: int = 8,
-       batch_size: int = 10000
-   ) -> Dict[str, Any]:
-       database = database or self.db_name  # Use self.db_name if not provided
-       # ... rest of implementation
-   ```
+ ```python
+ def store_results(
+ self,
+ target_collection: str,
+ job_ids: List[str],
+ attribute_names: List[str],
+ database: Optional[str] = None, # Make optional
+ parallelism: int = 8,
+ batch_size: int = 10000
+ ) -> Dict[str, Any]:
+ database = database or self.db_name # Use self.db_name if not provided
+ # ... rest of implementation
+ ```
 
 2. Update base class signature to match
 
@@ -403,18 +403,18 @@ if gae.test_connection():
 
 **Changes:**
 1. Add `test_connection()` method:
-   ```python
-   def test_connection(self) -> bool:
-       """Test connection to GenAI GAE."""
-       try:
-           self._get_jwt_token()
-           # Try to list services or get engine version
-           services = self.list_services()
-           return True
-       except Exception as e:
-           print(f"Connection test failed: {e}")
-           return False
-   ```
+ ```python
+ def test_connection(self) -> bool:
+ """Test connection to GenAI GAE."""
+ try:
+ self._get_jwt_token()
+ # Try to list services or get engine version
+ services = self.list_services()
+ return True
+ except Exception as e:
+ print(f"Connection test failed: {e}")
+ return False
+ ```
 
 **Testing:**
 - Test with valid credentials
@@ -456,13 +456,13 @@ if gae.test_connection():
 
 **Required Updates:**
 1. **If `load_graph()` base class signature changes:**
-   - entity-resolution may need updates if it uses `load_graph()` directly
-   - Check if entity-resolution uses `GAEOrchestrator` (which calls `load_graph()`)
-   - If using orchestrator, may need to update `AnalysisConfig` to support `graph_name`
+ - entity-resolution may need updates if it uses `load_graph()` directly
+ - Check if entity-resolution uses `GAEOrchestrator` (which calls `load_graph()`)
+ - If using orchestrator, may need to update `AnalysisConfig` to support `graph_name`
 
 2. **If `store_results()` signature changes:**
-   - entity-resolution may need updates if it calls `store_results()` directly
-   - Check if entity-resolution uses `GAEOrchestrator` (which handles this)
+ - entity-resolution may need updates if it calls `store_results()` directly
+ - Check if entity-resolution uses `GAEOrchestrator` (which handles this)
 
 **Recommendation:**
 - Review entity-resolution codebase to see if it uses these methods directly
@@ -507,12 +507,12 @@ if gae.test_connection():
 
 ## Success Criteria
 
-1.  All critical gaps addressed
-2.  All high priority gaps addressed
-3.  Library works with investigator-network scripts
-4.  No regressions in entity-resolution / entity-resolution-gae
-5.  All tests pass
-6.  Documentation updated
+1. All critical gaps addressed
+2. All high priority gaps addressed
+3. Library works with investigator-network scripts
+4. No regressions in entity-resolution / entity-resolution-gae
+5. All tests pass
+6. Documentation updated
 
 ---
 
@@ -526,6 +526,6 @@ if gae.test_connection():
 
 ---
 
-**Last Updated:** 2025-01-27  
+**Last Updated:** 2025-01-27 
 **Status:** Ready for Implementation
 

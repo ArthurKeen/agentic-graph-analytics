@@ -5,19 +5,19 @@ The `run_agentic_workflow.py` script was customer-specific (Ad-Tech), which is i
 
 ## What Was Wrong
 ```python
-# ❌ BEFORE - Customer-specific
-use_case_file = "consumer_media_use_cases.md"  # Ad-Tech file
-database_name = "sharded_adtech_graph"         # Ad-Tech database
-output_dir = "./adtech_workflow_output"        # Ad-Tech output
+# BEFORE - Customer-specific
+use_case_file = "consumer_media_use_cases.md" # Ad-Tech file
+database_name = "sharded_adtech_graph" # Ad-Tech database
+output_dir = "./adtech_workflow_output" # Ad-Tech output
 product_name = "Ad-Tech Identity Graph Analytics"
 ```
 
 ## What Was Fixed
 ```python
-# ✅ AFTER - Generic library example
-use_case_file = "examples/use_case_document.md"  # Generic e-commerce example
-database_name = os.getenv("ARANGO_DATABASE", "graph-analytics-ai")  # From .env
-output_dir = "./workflow_output"                 # Generic output
+# AFTER - Generic library example
+use_case_file = "examples/use_case_document.md" # Generic e-commerce example
+database_name = os.getenv("ARANGO_DATABASE", "graph-analytics-ai") # From .env
+output_dir = "./workflow_output" # Generic output
 product_name = "Graph Analytics AI - Example Workflow"
 ```
 
@@ -46,16 +46,16 @@ The script now connects to the test database from `.env`:
 ## Why This Matters
 
 **Library Project** (graph-analytics-ai-platform):
-- ✅ Should contain only generic, reusable examples
-- ✅ Should work with test database
-- ✅ Should demonstrate library capabilities
-- ❌ Should NOT contain customer-specific code
+- Should contain only generic, reusable examples
+- Should work with test database
+- Should demonstrate library capabilities
+- Should NOT contain customer-specific code
 
 **Customer Project** (adtech-graph-analytics):
-- ✅ Contains customer-specific use cases
-- ✅ Uses production database
-- ✅ Imports the library as a dependency
-- ✅ Implements customer requirements
+- Contains customer-specific use cases
+- Uses production database
+- Imports the library as a dependency
+- Implements customer requirements
 
 ## Result
 
@@ -68,6 +68,6 @@ The script is now a proper **library example** that:
 
 ---
 
-**Fixed:** December 18, 2025  
-**Status:** ✅ Generic library example - Ready for testing
+**Fixed:** December 18, 2025 
+**Status:** Generic library example - Ready for testing
 
