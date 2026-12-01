@@ -30,6 +30,11 @@
 #
 # LOGS LIVE OUTSIDE THE REPO, DELIBERATELY. verify prints the cluster URL, and
 # this repository is public. Nothing this writes may land in the working tree.
+#
+# KNOWN LIMIT: nothing watches the watcher. If this agent is unloaded, or the
+# machine is off for a week, silence is indistinguishable from health — the same
+# shape as the failure this exists to catch, one level up. `--status` is the
+# manual check; treat a long run of no notifications as unproven, not as good.
 
 set -uo pipefail
 
@@ -124,16 +129,40 @@ run_check() {
         return 0
     fi
 
-    log "FAIL  exit ${status}"
+    # SAY WHAT ACTUALLY FAILED. Every failure once raised "AGA is DOWN", which is
+    # untrue whenever the service is up and merely serving an older build — and
+    # that is the common case, reached by bumping __version__ without deploying.
+    # An alert that overstates is an alert people stop reading, and a monitor
+    # that reports an outage which is not happening has the same defect as the
+    # control plane this exists to distrust (NFR-19: a reported outcome is true).
+    local title msg live
+    if printf '%s\n' "${output}" | grep -q 'never returned 200 within'; then
+        title="AGA is DOWN"
+        msg="No response from the service."
+        log "FAIL  exit ${status} — no response"
+    elif printf '%s\n' "${output}" | grep -q '\[FAIL\] live version'; then
+        live=$(printf '%s\n' "${output}" \
+               | sed -n 's/.*\[FAIL\] live version *\([^ ,]*\).*/\1/p' | head -1)
+        title="AGA build mismatch"
+        msg="Service is UP, serving ${live:-unknown}; this repo expects ${release}."
+        log "FAIL  exit ${status} — build mismatch (live ${live:-unknown}, expected ${release})"
+    else
+        # Includes a missing or unreadable .env, where verify fails for want of
+        # credentials and the service itself may be perfectly healthy. Claim
+        # nothing about up or down.
+        title="AGA health check failed"
+        msg="Could not determine service health. See ~/Library/Logs/aga-healthz.log"
+        log "FAIL  exit ${status} — check failed, cause unclassified"
+    fi
     printf '%s\n' "${output}" | sed 's/^/      /' >> "${LOG}"
 
     # Alert on the transition, then at most hourly, so a long outage does not
     # bury every other notification on the machine.
     if [ "${prev}" != "fail" ]; then
-        notify "AGA is DOWN" "Health check failed. See ~/Library/Logs/aga-healthz.log"
+        notify "${title}" "${msg}"
         printf 'fail\n%s\n' "${now}" > "${STATE}"
     elif [ $((now - last_notify)) -ge ${RENOTIFY_SECONDS} ]; then
-        notify "AGA still down" "Health check still failing."
+        notify "${title} (still)" "${msg}"
         printf 'fail\n%s\n' "${now}" > "${STATE}"
     else
         printf 'fail\n%s\n' "${last_notify}" > "${STATE}"
