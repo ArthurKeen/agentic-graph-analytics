@@ -1,13 +1,31 @@
 # Product Requirements Document: Agentic Graph Analytics UI
 
-**Version:** 0.8.1  
-**Date:** 2026-11-18  
+**Version:** 0.8.2  
+**Date:** 2026-12-01  
 **Status:** Draft  
 **Target Release:** Product UI MVP  
 **Related Document:** [Agentic Graph Analytics UI Vision](UI_PRODUCT_VISION.md)
 
 **Changelog:**
 
+- **0.8.2 (2026-12-01)** — One addition and one correction, both from
+  accepted `/prd-sync` patches. (1) **NFR-25 (Continuously verified
+  deployment)** — the deployed service must be re-verified on a schedule,
+  not only at deploy time, using the same authenticated version assertion a
+  deploy makes, and a failing check must say which failure occurred.
+  Motivated by an instance that verified green on 2026-11-19 and was found
+  answering 503 on every path on 2026-12-01, dead for an unknown part of
+  those eleven days while the control plane reported DEPLOYED throughout.
+  (2) NFR-21 and NFR-22 implementation notes corrected: both cited
+  `scripts/byoc_deploy.py`, which is no longer the deploy path. That is
+  `scripts/byoc-deploy`, the pinned external `arango-byoc-deploy` tool,
+  which now also refuses a bundle whose own version source disagrees with
+  the release it would upload as. The superseded script is not dead code —
+  `tests/unit/test_byoc_deploy.py` still imports it and pins ten of
+  NFR-22's rollback and verification behaviours against it, so it must not
+  be deleted without moving or retiring those tests. It is simply not what
+  deploys, which is why citing it as the implementation misleads. The
+  requirements themselves were correct; only the citations had rotted.
 - **0.8.1 (2026-11-18)** — **FR-18a (Planned algorithms are validated
   where they are generated)**, from an accepted `/prd-sync` patch. FR-75
   already required the autonomous planner to discard a use case naming an
@@ -1643,10 +1661,12 @@ older requirement, this section wins.
   bundle whose baked prefix does not equal the mount path the deploy will use,
   rather than relying on a post-deploy check to notice.
   *(Implemented: `frontend/next.config.mjs` makes `SERVICE_URL_PATH_PREFIX`
-  drive `basePath` and `assetPrefix`; `scripts/byoc_deploy.py` pre-flight
-  refuses a bundle whose baked prefix or asset prefix disagrees with the target
-  mount path — a bundle built for one instance would otherwise load a
-  neighbouring service's assets rather than 404 honestly.)*
+  drive `basePath` and `assetPrefix`; `scripts/byoc-deploy` (the shared
+  `arango-byoc-deploy` tool, pinned by exact commit and configured by
+  `arango-byoc.toml`) refuses, at pre-flight, a bundle whose baked prefix or
+  asset prefix disagrees with the target mount path — a bundle built for one
+  instance would otherwise load a neighbouring service's assets rather than 404
+  honestly.)*
 - **NFR-22 (Fail to start, not to serve):** A deployed instance that cannot
   reach its configuration MUST refuse to start, naming what is missing, rather
   than starting and answering errors. The platform supplies no configuration
@@ -1664,8 +1684,11 @@ older requirement, this section wins.
   reported as *unverified*, distinctly from both success and failure, rather
   than being skipped or misreported.
   *(Implemented: `scripts/platform/entrypoint` exits when `ARANGO_ENDPOINT` or
-  `ARANGO_PASSWORD` is absent; `scripts/byoc_deploy.py` fails verification when
-  the live `/healthz` version does not match the release. Rollback derives the
+  `ARANGO_PASSWORD` is absent; `scripts/byoc-deploy` fails verification when the
+  live `/healthz` version does not match the release, and refuses at pre-flight
+  any bundle whose own version source disagrees with the release it would upload
+  as — the check that was missing when a 25 September archive uploaded as
+  3.1.0-2 and regressed production to September code. Rollback derives the
   expected release from the `<release>-<build>` package version via
   `release_of`, and reports a pre-NFR-20 target with exit code 2 rather than 0
   or 1 — it previously skipped the version check for every target, and a
@@ -1673,6 +1696,29 @@ older requirement, this section wins.
   page as `/healthz`. Motivated by the previously deployed instance, which
   answered 500 on every route while `/openapi.json` stayed green and the UI
   showed demo data.)*
+- **NFR-25 (Continuously verified deployment):** A deployed instance MUST be
+  verified on an ongoing schedule, not only at the moment of deployment. The
+  check MUST be the same assertion a deploy makes (NFR-20/NFR-22):
+  authenticated, reaching the running service, and comparing the live release
+  against the single version source — a 200 from the root page is not evidence,
+  and neither is the platform's own status. The platform's control plane MUST
+  NOT be treated as evidence that a service works: it reports DEPLOYED for a pod
+  that answers nothing. A failing check MUST state which failure occurred — no
+  response, a live release that disagrees with the expected one, or an
+  indeterminate result — because an alert that reports an outage which is not
+  happening trains its reader to ignore it (NFR-19 applies to monitoring as much
+  as to analyses). The absence of alerts MUST NOT be read as health unless the
+  checker itself is known to be running.
+  *(Implemented: `scripts/healthz-probe.sh` schedules `scripts/byoc-deploy
+  verify --expect-version <release>` every 30 minutes under a launchd agent,
+  classifies failures into those three cases, and alerts on a state change with
+  hourly re-alerting; logs are written outside the working tree because `verify`
+  prints the cluster URL and this repository is public. Motivated by a service
+  that verified green on 2026-11-19 and was found answering 503 on every path on
+  2026-12-01, having been dead for an unknown part of those eleven days while
+  ACP reported DEPLOYED and "Install complete" throughout. The known limit is
+  stated in the script: nothing watches the watcher, so a long run of no
+  notifications is unproven rather than good.)*
 
 
 ### Performance
