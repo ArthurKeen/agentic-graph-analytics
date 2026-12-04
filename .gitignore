@@ -93,6 +93,9 @@ scratch/
 !.claude/skills/pr-review/
 !.claude/skills/code-quality-review/
 CLAUDE.md
+# The secondary mirror is a personal arrangement (Arthur's fork), not team
+# policy: the script hardcodes its remote and is documented only in CLAUDE.md.
+scripts/sync-secondary.sh
 .no-drift-gate
 .pattern-capture-queue/
 .cursor/.shared-memory-sessions/
