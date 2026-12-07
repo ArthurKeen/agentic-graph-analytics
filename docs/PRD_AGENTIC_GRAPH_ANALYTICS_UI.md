@@ -626,7 +626,7 @@ version without losing prior context, audit trail, or domain.
 - **FR-13:** Users can upload Markdown, PDF, DOCX, and TXT documents. *(Implemented:
   `POST /api/workspaces/{workspace_id}/documents` →
   `ProductService.upload_source_document` in
-  `graph_analytics_ai/product/service.py:3457`. Content is base64-encoded in a JSON body
+  `graph_analytics_ai/product/service.py:5448`. Content is base64-encoded in a JSON body
   rather than multipart — every other route in this API is JSON-only
   (`fastapi_app._request_json`), so multipart would fork the dispatcher for one endpoint.
   UI: `frontend/src/components/workspace/UploadSourceDocumentOverlay.tsx`, reached from
