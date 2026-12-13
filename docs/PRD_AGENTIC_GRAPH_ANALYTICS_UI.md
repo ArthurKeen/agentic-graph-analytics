@@ -642,15 +642,7 @@ version without losing prior context, audit trail, or domain.
   the extracted text is persisted; the raw upload is staged in a temp file for parsing and
   deleted immediately, since ArangoDB is product-metadata storage, not a blob store. Parse
   failures are recorded on `metadata.extraction_errors` rather than losing the row.)*
-- **FR-15:** The system extracts structured requirements using existing document extraction logic, and those requirements can be promoted into an approvable `RequirementVersion`. *(Implemented. Extraction ran on upload and was persisted, but only as `ExtractedRequirements.to_summary_dict()` — a shape built for LLM prompting that reports **counts** (`requirements_by_type`, `success_criteria_count`) and drops requirement text entirely. Nothing read it, and it could not have seeded a requirement version even if something had: the content was gone. `_extracted_requirements_payload` now also stores a lossless payload under `metadata.extracted_requirements_draft`, in the same `{id, text, source}`-cored item shape the Copilot path emits, so both origins yield versions the rest of the product reads identically. `promote_extracted_requirements` (`POST /api/documents/{document_id}/promote-requirements`) turns that into a **DRAFT** version — deliberately not APPROVED, because machine extraction is a proposal and the workspace's single active version should only change once a human accepts it. `approve_requirement_version` (`POST /api/requirement-versions/{requirement_version_id}/approve`) then activates it and supersedes the prior approved set; the Copilot's approval path works *from an interview*, so without this an extraction-sourced version could be created but never activated. Both approval paths now share `_supersede_prior_approved_versions`, which keeps the one-active-version invariant in a single place. The UI surfaces "Create Requirements Draft" on the source-document canvas only when a promotable payload exists — extraction needs an LLM provider at upload time, so absence is legitimate and an always-failing button would be worse than none.)*
-  *(Partial: `ProductService._extract_requirements_summary`
-  (`graph_analytics_ai/product/service.py:3590`) invokes the existing
-  `RequirementsExtractor` (`graph_analytics_ai/ai/documents/extractor.py`) on upload and
-  stores its `to_summary_dict()` under `metadata.extracted_requirements`. Extraction is
-  best-effort — it needs an LLM provider, so it degrades to text-only when unavailable and
-  never fails the upload. Remaining gap: the extracted requirements are stored for review
-  but cannot yet be promoted into an approvable `RequirementVersion`; that approval flow is
-  owned by the Requirements Copilot today and joining the two paths is a separate feature.)*
+- **FR-15:** The system extracts structured requirements using existing document extraction logic, and those requirements can be promoted into an approvable `RequirementVersion`. *(Implemented. Extraction ran on upload and was persisted, but only as `ExtractedRequirements.to_summary_dict()` — a shape built for LLM prompting that reports **counts** (`requirements_by_type`, `success_criteria_count`) and drops requirement text entirely. Nothing read it, and it could not have seeded a requirement version even if something had: the content was gone. `_extracted_requirements_payload` (`graph_analytics_ai/product/service.py:5611`) now also stores a lossless payload under `metadata.extracted_requirements_draft`, in the same `{id, text, source}`-cored item shape the Copilot path emits, so both origins yield versions the rest of the product reads identically. `promote_extracted_requirements` (`graph_analytics_ai/product/service.py:5666`; `POST /api/documents/{document_id}/promote-requirements`, routed at `graph_analytics_ai/product/api.py:138`) turns that into a **DRAFT** version — deliberately not APPROVED, because machine extraction is a proposal and the workspace's single active version should only change once a human accepts it. `approve_requirement_version` (`graph_analytics_ai/product/service.py:5729`; `POST /api/requirement-versions/{requirement_version_id}/approve`, routed at `graph_analytics_ai/product/api.py:146`) then activates it and supersedes the prior approved set; the Copilot's approval path works *from an interview*, so without this an extraction-sourced version could be created but never activated. Both approval paths now share `_supersede_prior_approved_versions` (`graph_analytics_ai/product/service.py:5777`), which keeps the one-active-version invariant in a single place. The UI surfaces "Create Requirements Draft" (`frontend/src/components/workspace/SourceDocumentCanvas.tsx:57`) on the source-document canvas only when a promotable payload exists — extraction needs an LLM provider at upload time, so absence is legitimate and an always-failing button would be worse than none. Extraction is best-effort throughout: `_extract_requirements` (`graph_analytics_ai/product/service.py:5586`) catches every exception and returns `None`, so a missing provider or a failed extraction never blocks the upload — the document is still stored with its extracted text.)*
 - **FR-16:** Users can approve requirement versions.
 - **FR-17:** Approved requirement versions are immutable. *(Implemented:
   `ProductRepository.update_requirement_version` in
@@ -1299,7 +1291,7 @@ older requirement, this section wins.
   tenant-scoped, and MUST warn when an analysis would span tenants rather than
   silently aggregating across them. An analysis that silently spans tenants is a
   wrong answer, not a slow one.
-  *(Implemented: `graph_analytics_ai/product/service.py:6558`. FR-65b is
+  *(Implemented: `graph_analytics_ai/product/service.py:6559`. FR-65b is
   unassigned; the lettering skips it.)*
 - **FR-66 (Per-named-graph profiles):** A connection profile may have
   zero or more `GraphProfile` rows per database — one per named graph
@@ -1456,7 +1448,7 @@ older requirement, this section wins.
   confirmation`.
 
   *(Partial: `_schema_observations_from_graph_profile`
-  (`graph_analytics_ai/product/service.py:6746`) now reads the conceptual
+  (`graph_analytics_ai/product/service.py:6747`) now reads the conceptual
   schema rather than only raw collection lists — it surfaces entity types,
   relationship types with from→to entities, `graph_purpose`, and cross-graph
   links from any GraphSet containing the profile, and `_build_requirements_draft`
