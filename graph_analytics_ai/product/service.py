@@ -5469,9 +5469,10 @@ class ProductService:
         FR-15: structured requirements extraction runs best-effort and
         is stored under ``metadata["extracted_requirements"]``. It needs
         an LLM provider, so it is expected to be unavailable in many
-        environments — failure never blocks the upload. Promoting an
-        extraction into an approvable ``RequirementVersion`` is a
-        separate flow (the Requirements Copilot owns that today).
+        environments — failure never blocks the upload. A lossless draft
+        payload is stored alongside the lossy summary under
+        ``metadata["extracted_requirements_draft"]``; promoting it into a
+        DRAFT ``RequirementVersion`` is ``promote_extracted_requirements``.
         """
 
         if not filename or not filename.strip():
