@@ -8,6 +8,12 @@
 
 **Changelog:**
 
+*Each entry records what that version changed and is not edited afterwards. Where
+later work makes an entry inaccurate, the correction is appended as a dated
+annotation rather than rewritten — see the `(Since 0.8.1: ...)` note under 0.8.1 and
+the status note under 0.7. Rewriting an entry would falsify the record of what the
+version actually changed.*
+
 - **0.8.2 (2026-12-01)** — One addition and one correction, both from
   accepted `/prd-sync` patches. (1) **NFR-25 (Continuously verified
   deployment)** — the deployed service must be re-verified on a schedule,
