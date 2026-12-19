@@ -351,9 +351,9 @@ class GAEOrchestrator:
         #
         # Why it matters: a FinReflect demo run deployed 34 engines at ~55s each
         # for analyses that all read the same two collections, and the platform
-        # started returning 503s partway through. patch_empty_adtech_reports.py
-        # already works around this by grouping below run_analysis; this puts
-        # the same saving where the agents actually call.
+        # started returning 503s partway through. A since-retired patch script
+        # worked around this by grouping below run_analysis; this puts the
+        # same saving where the agents actually call.
         self.reuse_engine = reuse_engine
         self._shared_engine_id: Optional[str] = None
         self._shared_graph_ids: Dict[tuple, str] = {}

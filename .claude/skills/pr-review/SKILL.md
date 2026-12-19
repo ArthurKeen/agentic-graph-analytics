@@ -38,7 +38,7 @@ these passed its tests or a reading of the diff:
   over the terminal `FAILED`, and `_wait_for_completion` counts `CLEANING_UP` as
   success. **Every layer was correct in isolation**; the failure was destroyed
   between them. Read what ran, not what the summary line claimed.
-- **`scripts/patch_empty_adtech_reports.py` exists** because six of ten AdTech
+- **`scripts/patch_empty_adtech_reports.py` existed** (retired 2026-12-18) because six of ten AdTech
   reports came back `result_count = 0` — and it was patched by regenerating the
   reports rather than fixing the status handling. A cosmetic patch for a masking
   bug is itself a finding.

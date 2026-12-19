@@ -38,7 +38,7 @@ result_count=0`.
 
 Two lessons this audit is built on. First, read what runs, not what is claimed:
 the workflow's own summary line said zero errors. Second, this class recurs —
-`scripts/patch_empty_adtech_reports.py` exists because six of ten AdTech reports
+`scripts/patch_empty_adtech_reports.py` existed (retired 2026-12-18) because six of ten AdTech reports
 came back `result_count = 0`, and it was patched by regenerating the reports
 rather than by fixing the status handling. A cosmetic patch for a masking bug is
 itself a finding.
