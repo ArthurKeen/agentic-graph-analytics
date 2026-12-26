@@ -531,15 +531,27 @@ class TestDiscoverGraphProfileV6:
         db = self._lpg_db()
         service = self._service(db, repo)
 
-        # Patch the acquisition entry point used inside discover.
-        from graph_analytics_ai.product import service as service_mod
+        # Patch the acquisition entry point used inside discover. It lives in
+        # ``product.discovery`` with ``_acquire_and_persist_bundle``, which is
+        # the only caller; ``product.service`` does not import the name.
+        from graph_analytics_ai.product import discovery as discovery_mod
+
+        calls = []
 
         def _boom(*args, **kwargs):
+            calls.append(kwargs)
             raise RuntimeError("simulated analyzer failure")
 
-        monkeypatch.setattr(service_mod, "acquire_schema", _boom)
+        monkeypatch.setattr(discovery_mod, "acquire_schema", _boom)
 
         result = service.discover_graph_profile(connection_profile_id="cp-1")
+
+        # Assert the stub actually ran. Without this the test passes with the
+        # patch pointed at the wrong module, because the real acquisition also
+        # leaves the v0.6 fields unset against this stub database -- so every
+        # assertion below holds whether or not the stub was ever reached.
+        assert len(calls) == 1
+
         profile = repo.created_graph_profiles[0]
         # v0.6 fields must be absent so the profile shape matches v0.5.
         assert profile.schema_kind is None

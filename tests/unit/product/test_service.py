@@ -1702,9 +1702,13 @@ def test_discover_graph_profile_threads_force_llm_to_acquire_schema(monkeypatch)
         acquire_schema_calls.append(kwargs)
         raise RuntimeError("stop before real acquisition — force_llm capture is enough")
 
-    import graph_analytics_ai.product.service as service_module
+    # Patch where the call lives: ``_acquire_and_persist_bundle`` moved to
+    # ``product.discovery``, so it resolves ``acquire_schema`` in that
+    # module's namespace. ``product.service`` no longer imports the name,
+    # so patching it there raises AttributeError rather than no-opping.
+    import graph_analytics_ai.product.discovery as discovery_module
 
-    monkeypatch.setattr(service_module, "acquire_schema", fake_acquire_schema)
+    monkeypatch.setattr(discovery_module, "acquire_schema", fake_acquire_schema)
 
     ProductService(
         repository,
