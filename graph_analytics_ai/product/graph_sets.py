@@ -4,12 +4,11 @@ Split out of :mod:`graph_analytics_ai.product.service`.
 :class:`GraphSetMixin` is mixed into ``ProductService``, so its methods keep
 resolving on the same object and no caller changes.
 
-Beyond ``repository`` it uses one method from its host,
+Beyond ``repository`` it uses one method it does not define,
 ``_connect_for_connection_profile``, which opens a database handle for a
-connection profile. That helper stays in ``service.py`` deliberately: three
-methods outside this cluster call it, so it belongs with the connection code
-rather than here. It moves to the connections mixin in a later stage, at which
-point this dependency becomes an explicit mixin-to-mixin one.
+connection profile. It belongs to
+:class:`~graph_analytics_ai.product.connections.ConnectionsMixin`, a sibling
+mixin on the same host, and is called here from ``_probe_cross_graph_edges``.
 """
 
 import logging
