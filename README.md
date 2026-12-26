@@ -2,9 +2,9 @@
 
 **Autonomous AI agents transform business requirements into graph insights**
 
-[![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Version](https://img.shields.io/badge/version-3.2.0-green.svg)](https://github.com/ArthurKeen/graph-analytics-ai)
+[![Version](https://img.shields.io/badge/version-3.1.0-green.svg)](https://github.com/arango-solutions-org/agentic-graph-analytics)
 
 Transform business requirements into actionable graph analytics insights with AI-powered automation. Choose between a traditional workflow orchestrator for full control or an autonomous agentic system for hands-off execution. From requirements documents to intelligence reports in minutes, not weeks.
 
@@ -42,7 +42,7 @@ graph LR
 **Production Ready**
 - Real ArangoDB AMP cluster integration
 - Graph Analytics Engine (GAE) support
-- Multiple LLM providers (OpenAI, Anthropic, Gemini)
+- Multiple LLMs via OpenRouter (OpenAI, Anthropic, Gemini models)
 - Enterprise-grade error handling and checkpointing
 
 **Intelligent Output**
@@ -65,7 +65,7 @@ drive it from Python.
 - Light/dark themes, light by default
 - See [Product UI / Workspace](#product-ui--workspace)
 
-**Analysis Catalog** (NEW v3.2.0)
+**Analysis Catalog** (NEW v3.1.0)
 
 Comprehensive tracking system for all analysis executions with complete lineage and time-series capabilities.
 
@@ -78,7 +78,7 @@ Comprehensive tracking system for all analysis executions with complete lineage 
 - **Universal Support**: Works seamlessly with all three workflow modes (Traditional, Agentic, Parallel)
 
 **Data Model:**
-- 5 ArangoDB collections with optimized indexes
+- 5 document collections + 2 edge collections (named graph `analysis_catalog_graph`) with optimized indexes
 - Star schema design for fast queries
 - Complete foreign key relationships for lineage
 - Flexible metadata storage
@@ -104,8 +104,8 @@ Comprehensive tracking system for all analysis executions with complete lineage 
 
 ```bash
 # Clone repository
-git clone https://github.com/ArthurKeen/graph-analytics-ai.git
-cd graph-analytics-ai
+git clone https://github.com/arango-solutions-org/agentic-graph-analytics.git
+cd agentic-graph-analytics
 
 # Install dependencies
 pip install -e .
@@ -131,20 +131,11 @@ GAE_DEPLOYMENT_MODE=amp
 ARANGO_GRAPH_API_KEY_ID=your_api_key_id
 ARANGO_GRAPH_API_KEY_SECRET=your_api_key_secret
 
-# LLM Configuration (choose one)
-LLM_PROVIDER=openai  # or anthropic, gemini
-
-# OpenAI
-OPENAI_API_KEY=your_openai_key
-OPENAI_MODEL=gpt-4
-
-# Anthropic
-ANTHROPIC_API_KEY=your_anthropic_key
-ANTHROPIC_MODEL=claude-3-sonnet-20240229
-
-# Google Gemini
-GOOGLE_API_KEY=your_google_key
-GEMINI_MODEL=gemini-pro
+# LLM Configuration (OpenRouter is the implemented provider)
+LLM_PROVIDER=openrouter
+OPENROUTER_API_KEY=your_openrouter_key
+# Any OpenRouter model id, e.g. openai/gpt-4o, anthropic/claude-3.5-sonnet
+OPENROUTER_MODEL=google/gemini-2.5-flash
 ```
 
 ### Run Your First Workflow
@@ -163,16 +154,19 @@ Choose the approach that fits your needs:
 from graph_analytics_ai.ai.workflow import WorkflowOrchestrator
 
 # Initialize orchestrator
-orchestrator = WorkflowOrchestrator(graph_name="your_graph")
+orchestrator = WorkflowOrchestrator(output_dir="./workflow_output")
 
 # Run complete workflow with full control
 result = orchestrator.run_complete_workflow(
-    input_files=["requirements.pdf"]
+    business_requirements=["requirements.pdf"],
+    database_endpoint="https://your-cluster:8529",
+    database_name="your_database",
+    database_password="your_password",
 )
 
 # Access results
 print(f"Status: {result.status}")
-print(f"Generated {len(result.reports)} reports")
+print(f"Use cases: {result.use_cases_path}")
 ```
 
 **Option 2: Agentic Workflow (Autonomous)**
@@ -231,21 +225,25 @@ from graph_analytics_ai.ai.workflow import WorkflowOrchestrator
 
 # Initialize with configuration
 orchestrator = WorkflowOrchestrator(
-    graph_name="ecommerce_graph",
-    checkpoint_dir="./checkpoints",
-    enable_retry=True
+    output_dir="./workflow_output",  # outputs and checkpoints
+    enable_checkpoints=True,
+    max_retries=3
 )
 
 # Run complete workflow with checkpointing
 result = orchestrator.run_complete_workflow(
-    input_files=["requirements.pdf"]
+    business_requirements=["requirements.pdf"],
+    database_endpoint="https://your-cluster:8529",
+    database_name="ecommerce_db",
+    database_password="your_password",
 )
 
 # Access detailed results
-for step_name, step_result in result.steps.items():
-    print(f"{step_name}: {step_result.status}")
-    
-print(f"\nGenerated {len(result.reports)} reports")
+for step_name in result.completed_steps:
+    print(f"completed: {step_name}")
+
+print(f"\nPRD: {result.prd_path}")
+print(f"Use cases: {result.use_cases_path}")
 ```
 
 **Individual module usage:**
@@ -303,7 +301,7 @@ state = runner.run()
 # - ExecutionSpecialist: Runs analyses on cluster
 # - ReportingSpecialist: Generates insights
 
-print(f"Workflow Status: {state.status}")
+print(f"Completed steps: {state.completed_steps}")
 for report in state.reports:
     print(f"\n{report.title}")
     for insight in report.insights:
@@ -402,7 +400,7 @@ graph TB
 - All benefits of agentic system PLUS:
 - 40-60% faster execution
 - Parallel schema + requirements analysis
-- Concurrent template execution
+- Concurrent template execution (bounded by `GAE_MAX_CONCURRENT_ANALYSES`, default 2)
 - Simultaneous report generation
 
 ### Agentic Workflow Architecture
@@ -532,7 +530,7 @@ graph TB
 
 **Performance Gains:**
 -  **Initial Analysis**: Schema + Requirements run in parallel → 2x faster
--  **Template Execution**: All templates execute concurrently → Nx faster
+-  **Template Execution**: Templates execute concurrently, up to `GAE_MAX_CONCURRENT_ANALYSES` at a time (default 2)
 -  **Report Generation**: All reports generate simultaneously → Nx faster
 -  **Overall**: 40-60% total time reduction
 
@@ -574,8 +572,8 @@ asyncio.run(main())
 
 | Layer | Technology | Role |
 |-------|-----------|------|
-| **Agent Orchestration** | [LangGraph](https://github.com/langchain-ai/langgraph) | Stateful multi-agent supervisor graph — coordinates 6 specialized agents with conditional routing, self-healing, and parallel execution |
-| **LLM Providers** | OpenAI / Anthropic / Gemini | Inference at every pipeline step (schema analysis, use-case generation, report synthesis) |
+| **Agent Orchestration** | Custom supervisor (`OrchestratorAgent`, `graph_analytics_ai/ai/agents/orchestrator.py`) | Stateful multi-agent supervisor — coordinates 6 specialized agents with conditional routing, self-healing, and parallel execution |
+| **LLM Providers** | OpenRouter (OpenAI / Anthropic / Gemini models) | Inference at every pipeline step (schema analysis, use-case generation, report synthesis) |
 | **Tool Protocol** | [MCP (Model Context Protocol)](https://modelcontextprotocol.io) | Exposes the platform as callable tools to any MCP-compatible AI host (Claude Desktop, Cursor, etc.) |
 
 **Infrastructure Layer**
@@ -586,7 +584,7 @@ asyncio.run(main())
 | **Graph Analytics Engine** | ArangoDB GAE | Executes algorithms (PageRank, WCC, SCC, Label Propagation, Betweenness) on the cluster |
 | **Async Runtime** | Python asyncio + aiohttp | Powers parallel agent execution (40-60% speedup) |
 | **Database Driver** | python-arango | ArangoDB Python client |
-| **CLI** | Click | Command-line interface (`gaai` + `gaai-mcp`) |
+| **CLI** | Click | Command-line interfaces (`gaai`, `gaai-mcp`, `gaai-product-api`) |
 
 ---
 
@@ -598,33 +596,34 @@ The platform includes a comprehensive CLI supporting both workflow modes:
 # Check version
 gaai version
 
-# Run traditional workflow (with checkpointing)
+# Run traditional workflow (checkpoints are written to --output-dir;
+# add --resume to continue from the last one)
 gaai run-workflow \
-  --database graph_db \
-  --graph my_graph \
-  --input requirements.pdf \
-  --output results/ \
-  --checkpoint checkpoints/
+  --database-endpoint https://your-cluster:8529 \
+  --database-name graph_db \
+  --database-password your_password \
+  --requirements requirements.pdf \
+  --output-dir results/
 
-# Run agentic workflow (autonomous)
-gaai run-workflow \
-  --database graph_db \
-  --graph my_graph \
-  --input requirements.pdf \
-  --mode agentic \
-  --output results/
+# Run agentic workflow (autonomous; parallel by default)
+gaai run-agentic \
+  --database-endpoint https://your-cluster:8529 \
+  --database-name graph_db \
+  --database-password your_password \
+  --graph-name my_graph \
+  --requirements requirements.pdf
 
 # Use individual modules
 gaai analyze-schema \
-  --database graph_db \
-  --output schema.json
+  --database-endpoint https://your-cluster:8529 \
+  --database-name graph_db \
+  --output schema.md
 
-gaai parse-requirements \
-  --input requirements.pdf \
-  --output requirements.json
+gaai parse-requirements requirements.pdf \
+  --output requirements.md
 
 # Check workflow status
-gaai status --checkpoint checkpoint.json
+gaai status --output-dir results/
 ```
 
 ### 🛠️ CLI Utilities (NEW in v3.0+)
@@ -762,7 +761,7 @@ env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy \
 cd frontend && npm run dev
 ```
 
-The UI defaults to the API at `http://localhost:8000`; override with
+The UI defaults to the API at `http://127.0.0.1:8000`; override with
 `NEXT_PUBLIC_PRODUCT_API_BASE_URL`. When it finds a live run in
 `agentic` mode it polls `/status` every ~3 seconds and shows executor
 + supervisor metadata in a panel above the DAG.
@@ -818,8 +817,8 @@ Copy this into your `mcp_servers.json` (see [`mcp_config.example.json`](mcp_conf
       "ARANGO_DATABASE": "your_db",
       "ARANGO_USER": "root",
       "ARANGO_PASSWORD": "...",
-      "LLM_PROVIDER": "openai",
-      "OPENAI_API_KEY": "..."
+      "LLM_PROVIDER": "openrouter",
+      "OPENROUTER_API_KEY": "..."
     }
   }
 }
@@ -862,27 +861,27 @@ mcp dev graph_analytics_ai/mcp/server.py
 from graph_analytics_ai.ai.workflow import WorkflowOrchestrator
 
 # Initialize orchestrator
-orchestrator = WorkflowOrchestrator(
-    graph_name="ecommerce_graph",
-    checkpoint_dir="./checkpoints"
-)
+orchestrator = WorkflowOrchestrator(output_dir="./workflow_output")
 
 # Run complete workflow with full control
 result = orchestrator.run_complete_workflow(
-    input_files=["business_requirements.pdf"]
+    business_requirements=["business_requirements.pdf"],
+    database_endpoint="https://your-cluster:8529",
+    database_name="ecommerce_db",
+    database_password="your_password",
 )
 
 # Check status and access results
-if result.success:
+from graph_analytics_ai.ai.workflow import WorkflowStatus
+
+if result.status == WorkflowStatus.COMPLETED:
     print(f"Workflow completed successfully!")
-    print(f"Generated {len(result.reports)} reports")
-    
-    for report in result.reports:
-        print(f"\n{report.title}")
-        print(f"  Insights: {len(report.insights)}")
-        print(f"  Recommendations: {len(report.recommendations)}")
+    print(f"  PRD: {result.prd_path}")
+    print(f"  Use cases: {result.use_cases_path}")
+    print(f"  Schema analysis: {result.schema_path}")
+    print(f"  Requirements: {result.requirements_path}")
 else:
-    print(f"Workflow failed: {result.error}")
+    print(f"Workflow failed: {result.error_message}")
 ```
 
 ### Example 2: E-commerce Analytics (Agentic)
@@ -928,12 +927,14 @@ from graph_analytics_ai.ai.documents.models import (
 )
 
 requirements = ExtractedRequirements(
+    documents=[],
     domain="Social Network",
     summary="Find key influencers",
     objectives=[
         Objective(
             id="OBJ-001",
             title="Identify Top Influencers",
+            description="Rank users by influence in the social graph",
             priority=Priority.CRITICAL
         )
     ]
@@ -959,7 +960,7 @@ for template in templates:
         print(report.summary)
 ```
 
-### Example 5: Report Generation
+### Example 4: Report Generation
 
 ```python
 from graph_analytics_ai.ai.reporting import ReportGenerator, ReportFormat
@@ -977,7 +978,7 @@ with open('report.md', 'w') as f:
     f.write(markdown)
 ```
 
-### Example 6: Interactive HTML Reports with Charts  NEW
+### Example 5: Interactive HTML Reports with Charts  NEW
 
 ```python
 from graph_analytics_ai.ai.reporting import (
@@ -1033,8 +1034,8 @@ from graph_analytics_ai.ai.llm import create_llm_provider
 
 # Custom provider
 provider = create_llm_provider(
-    provider_type="openai",
-    model="gpt-4-turbo-preview",
+    provider="openrouter",
+    model="openai/gpt-4o",
     temperature=0.7,
     max_tokens=2000
 )
@@ -1069,16 +1070,17 @@ orchestrator = OrchestratorAgent(
 from graph_analytics_ai.ai.workflow import WorkflowOrchestrator
 
 orchestrator = WorkflowOrchestrator(
+    output_dir="./workflow_output",
     llm_provider=provider,
-    db_connection=db,
-    checkpoint_dir="./checkpoints",
-    enable_retry=True,
+    enable_checkpoints=True,
     max_retries=3
 )
 
 result = orchestrator.run_complete_workflow(
-    input_files=["requirements.pdf"],
-    graph_name="my_graph"
+    business_requirements=["requirements.pdf"],
+    database_endpoint="https://your-cluster:8529",
+    database_name="my_database",
+    database_password="your_password",
 )
 ```
 
@@ -1274,7 +1276,7 @@ asyncio.run(main())
 ### Project Structure
 
 ```
-graph-analytics-ai/
+agentic-graph-analytics/
 ├── graph_analytics_ai/          # Main package
 │   ├── ai/                       # AI components
 │   │   ├── agents/              # Agentic workflow (Phase 10)
@@ -1285,14 +1287,18 @@ graph-analytics-ai/
 │   │   ├── llm/                 # LLM abstraction (Phase 1)
 │   │   ├── schema/              # Schema analysis (Phase 2)
 │   │   ├── documents/           # Document processing (Phase 3)
-│   │   ├── prd/                 # PRD generation (Phase 4)
-│   │   ├── generation/          # Use case generation (Phase 5)
+│   │   ├── generation/          # PRD (prd.py) + use case generation (Phases 4-5)
 │   │   ├── workflow/            # Workflow orchestration (Phase 6)
 │   │   ├── templates/           # Template generation (Phase 7)
 │   │   ├── execution/           # Analysis execution (Phase 8)
-│   │   └── reporting/           # Report generation (Phase 9)
-│   ├── db_connection.py         # Database utilities
-│   └── cli.py                   # CLI interface
+│   │   ├── reporting/           # Report generation (Phase 9)
+│   │   └── cli.py               # `gaai` CLI
+│   ├── catalog/                 # Analysis Catalog
+│   ├── mcp/                     # MCP server (`gaai-mcp`)
+│   ├── product/                 # Workspace API (`gaai-product-api`)
+│   ├── cli/                     # CLI utilities (test_connection, gae_cleanup)
+│   └── db_connection.py         # Database utilities
+├── frontend/                    # Next.js workspace UI
 ├── tests/                       # Test suite
 ├── examples/                    # Example scripts
 ├── docs/                        # Documentation
@@ -1402,8 +1408,8 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ##  Support
 
-- **Issues**: [GitHub Issues](https://github.com/ArthurKeen/graph-analytics-ai/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/ArthurKeen/graph-analytics-ai/discussions)
+- **Issues**: [GitHub Issues](https://github.com/arango-solutions-org/agentic-graph-analytics/issues)
+- **Discussions**: [GitHub Discussions](https://github.com/arango-solutions-org/agentic-graph-analytics/discussions)
 - **Email**: support@graph-analytics-ai.com
 
 ---
@@ -1421,9 +1427,9 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 - [x] Analysis execution
 - [x] Report generation
 - [x] Agentic workflow
+- [x] Parallel agent execution
 
 ### Future Enhancements 
-- [ ] Parallel agent execution
 - [ ] Agent learning from history
 - [ ] Human-in-the-loop workflows
 - [ ] Advanced visualization
@@ -1435,13 +1441,13 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ##  Statistics
 
-- **~15,000+** lines of production code
-- **2** workflow modes (traditional orchestrator + agentic)
+- **~50,000** lines of Python in `graph_analytics_ai/`
+- **3** workflow modes (traditional orchestrator, agentic, parallel agentic)
 - **6** specialized AI agents (for agentic mode)
 - **7** core modules (schema, documents, PRD, use cases, templates, execution, reporting)
 - **10** complete implementation phases
 - **90%+** test coverage
-- **4** LLM providers supported (OpenAI, Anthropic, Gemini, + custom)
+- **1** LLM provider implemented (OpenRouter, which serves OpenAI, Anthropic, Gemini and other models)
 - **Multiple** output formats (Markdown, JSON, HTML, Text)
 
 ---
@@ -1454,7 +1460,7 @@ If you find this project useful, please consider giving it a star!
 
 **Built with  by the Graph Analytics AI team**
 
-**Version 3.0.0** | **100% Complete** | **Production Ready** 
+**Version 3.1.0** | **100% Complete** | **Production Ready** 
 
 ---
 
