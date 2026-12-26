@@ -78,6 +78,7 @@ from .models import (
     create_workflow_run,
     current_timestamp,
 )
+from .audit import AuditMixin
 from .connections import ConnectionsMixin
 from .discovery import DiscoveryMixin
 from .graph_sets import GraphSetMixin
@@ -114,7 +115,12 @@ _SUPPORTED_BUNDLE_SCHEMA_VERSIONS = frozenset(
 
 
 class ProductService(
-    ConnectionsMixin, DiscoveryMixin, GraphSetMixin, RetentionMixin, UseCaseMixin
+    AuditMixin,
+    ConnectionsMixin,
+    DiscoveryMixin,
+    GraphSetMixin,
+    RetentionMixin,
+    UseCaseMixin,
 ):
     """Use-case oriented product operations for the future UI API."""
 
@@ -528,24 +534,25 @@ class ProductService(
         # Cascade: sections and charts first, then their manifest, then the
         # executions, then the run itself — so a failure part-way never leaves
         # a manifest pointing at rows that are already gone.
-        # FR-53: a cascade that stops half way has still deleted rows, and the
-        # audit event is written after it. Record what was removed before
-        # re-raising, or those deletions leave no trace.
-        deleted_sections = 0
-        deleted_charts = 0
-        cascade_error: Optional[Exception] = None
-        try:
+        #
+        # FR-53: the whole cascade runs inside _audited_delete, so the record
+        # of it exists before the first row is removed. The counts below are
+        # what was PLANNED; the helper writes the actuals afterwards, from the
+        # progress mapping, whether the cascade finished or raised part-way.
+        def _cascade(progress: Dict[str, Any]) -> None:
+            progress["sections_deleted"] = 0
+            progress["charts_deleted"] = 0
             for report in reports:
                 for section_id in report.section_ids or []:
                     if self.repository.delete_document_by_key(
                         REPORT_SECTIONS_COLLECTION, section_id
                     ):
-                        deleted_sections += 1
+                        progress["sections_deleted"] += 1
                 for chart_id in report.chart_ids or []:
                     if self.repository.delete_document_by_key(
                         CHART_SPECS_COLLECTION, chart_id
                     ):
-                        deleted_charts += 1
+                        progress["charts_deleted"] += 1
                 self.repository.delete_document_by_key(
                     REPORT_MANIFESTS_COLLECTION, report.report_id
                 )
@@ -554,35 +561,20 @@ class ProductService(
                     ANALYSIS_EXECUTIONS_COLLECTION, execution.analysis_execution_id
                 )
             self.repository.delete_document_by_key(WORKFLOW_RUNS_COLLECTION, run_id)
-        except Exception as exc:  # noqa: BLE001 - recorded, then re-raised
-            cascade_error = exc
 
-        details: Dict[str, Any] = {
-            "status": getattr(run.status, "value", run.status),
-            "reports_deleted": len(reports),
-            "executions_deleted": len(executions),
-            "sections_deleted": deleted_sections,
-            "charts_deleted": deleted_charts,
-        }
-        if cascade_error is not None:
-            # The counts above are what was ATTEMPTED; say so, since the
-            # cascade stopped before finishing them.
-            details["failed"] = True
-            details["error"] = str(cascade_error)
-
-        self.repository.create_audit_event(
-            create_audit_event(
-                workspace_id=run.workspace_id,
-                actor=actor or "system",
-                action="delete_workflow_run",
-                target_type="workflow_run",
-                target_id=run_id,
-                details=details,
-            )
+        self._audited_delete(
+            workspace_id=run.workspace_id,
+            actor=actor,
+            action="delete_workflow_run",
+            target_type="workflow_run",
+            target_id=run_id,
+            details={
+                "status": getattr(run.status, "value", run.status),
+                "reports_deleted": len(reports),
+                "executions_deleted": len(executions),
+            },
+            delete=_cascade,
         )
-
-        if cascade_error is not None:
-            raise cascade_error
         return {
             "run_id": run_id,
             "workspace_id": run.workspace_id,
@@ -671,21 +663,21 @@ class ProductService(
                 f"referenced by {'; '.join(blockers)}. Remove those first."
             )
 
-        self.repository.delete_document_by_key(
-            GRAPH_PROFILES_COLLECTION, graph_profile_id
-        )
-        self.repository.create_audit_event(
-            create_audit_event(
-                workspace_id=profile.workspace_id,
-                actor=actor or "system",
-                action="delete_graph_profile",
-                target_type="graph_profile",
-                target_id=graph_profile_id,
-                details={
-                    "graph_name": profile.graph_name,
-                    "connection_profile_id": profile.connection_profile_id,
-                },
-            )
+        # FR-53: audit before removing, via the shared helper in
+        # product/audit.py.
+        self._audited_delete(
+            workspace_id=profile.workspace_id,
+            actor=actor,
+            action="delete_graph_profile",
+            target_type="graph_profile",
+            target_id=graph_profile_id,
+            details={
+                "graph_name": profile.graph_name,
+                "connection_profile_id": profile.connection_profile_id,
+            },
+            delete=lambda _progress: self.repository.delete_document_by_key(
+                GRAPH_PROFILES_COLLECTION, graph_profile_id
+            ),
         )
         return {
             "graph_profile_id": graph_profile_id,

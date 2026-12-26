@@ -277,47 +277,52 @@ class RetentionMixin:
         if dry_run:
             return result
 
-        # FR-53: whatever happens, the deletions that DID happen get recorded.
-        # The storage layer now raises on a real failure rather than reporting
-        # "already gone", which is correct, but an exception escaping here
-        # would skip the audit event entirely and leave the rows that were
-        # already deleted with no surviving record of it.
-        removed = 0
-        sweep_error: Optional[Exception] = None
-        try:
+        # FR-53: the sweep runs inside _audited_delete, so the record of it
+        # exists before the first row is removed. This matters more here than
+        # anywhere else, because one of the categories this sweep deletes is
+        # the audit log itself -- a sweep that removed audit events and then
+        # failed to write its own event destroyed the only account of what it
+        # had done.
+        #
+        # The pre-event carries the planned counts; the helper writes the
+        # actual `removed` afterwards from the progress mapping, whether the
+        # sweep finished or raised part-way.
+        # `removed` is read back after a failure as well as a success, so the
+        # sweep counts into the helper's own progress mapping and we keep a
+        # reference to it rather than a second copy that could disagree.
+        progress: Dict[str, Any] = {}
+
+        def _sweep(tracker: Dict[str, Any]) -> None:
+            progress["tracker"] = tracker
+            tracker["removed"] = 0
             for items in result["candidates"].values():
                 for item in items:
                     if self.repository.delete_document_by_key(
                         item["collection"], item["id"]
                     ):
-                        removed += 1
-        except Exception as exc:  # noqa: BLE001 - recorded, then re-raised
+                        tracker["removed"] += 1
+
+        sweep_error: Optional[Exception] = None
+        try:
+            self._audited_delete(
+                workspace_id=workspace_id,
+                actor=actor,
+                action="apply_retention_policy",
+                target_type="workspace",
+                target_id=workspace_id,
+                details={"counts": result["counts"]},
+                delete=_sweep,
+            )
+        except Exception as exc:  # noqa: BLE001 - recorded by the helper
             sweep_error = exc
 
-        result["removed"] = removed
-
-        details: Dict[str, Any] = {"removed": removed, "counts": result["counts"]}
-        if sweep_error is not None:
-            details["failed"] = True
-            details["error"] = str(sweep_error)
+        result["removed"] = progress.get("tracker", {}).get("removed", 0)
 
         # Only a completed sweep marks the workspace as swept. A partial one
         # must be retried, so last_applied_at stays where it was.
         if sweep_error is None:
             policy.last_applied_at = now
             self.repository.update_retention_policy(policy)
+            return result
 
-        self.repository.create_audit_event(
-            create_audit_event(
-                workspace_id=workspace_id,
-                actor=actor or "system",
-                action="apply_retention_policy",
-                target_type="workspace",
-                target_id=workspace_id,
-                details=details,
-            )
-        )
-
-        if sweep_error is not None:
-            raise sweep_error
-        return result
+        raise sweep_error

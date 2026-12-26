@@ -43,7 +43,6 @@ from .models import (
     ConnectionProfile,
     ConnectionVerificationStatus,
     DeploymentMode,
-    create_audit_event,
     create_connection_profile,
     current_timestamp,
 )
@@ -200,22 +199,23 @@ class ConnectionsMixin:
                 f"Delete those first."
             )
 
-        self.repository.delete_document_by_key(
-            CONNECTION_PROFILES_COLLECTION, connection_profile_id
-        )
-        self.repository.create_audit_event(
-            create_audit_event(
-                workspace_id=profile.workspace_id,
-                actor=actor or "system",
-                action="delete_connection_profile",
-                target_type="connection_profile",
-                target_id=connection_profile_id,
-                details={
-                    "name": profile.name,
-                    "endpoint": profile.endpoint,
-                    "database": profile.database,
-                },
-            )
+        # FR-53: the audit event goes in BEFORE the row does, via the shared
+        # helper in product/audit.py. See that module for why the inverse
+        # failure is the acceptable one.
+        self._audited_delete(
+            workspace_id=profile.workspace_id,
+            actor=actor,
+            action="delete_connection_profile",
+            target_type="connection_profile",
+            target_id=connection_profile_id,
+            details={
+                "name": profile.name,
+                "endpoint": profile.endpoint,
+                "database": profile.database,
+            },
+            delete=lambda _progress: self.repository.delete_document_by_key(
+                CONNECTION_PROFILES_COLLECTION, connection_profile_id
+            ),
         )
         return {
             "connection_profile_id": connection_profile_id,
