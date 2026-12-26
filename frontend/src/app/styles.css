@@ -1,76 +1,119 @@
-/* ArangoDB application palette.
+/* Arango design system palette, mapped onto this app's --aga-* token names.
  *
- * These are the brand's *application* colours (white canvas, green reserved
- * for actions), NOT the arango.ai marketing palette. The app previously used
- * the marketing scheme — electric lime (#b9ff3f) on dark avocado — which is
- * built for a landing page and reads as garish across a dense analytics UI.
+ * The values come from the Arango design system (tokens.css): teal #00576e is
+ * the primary action colour, lime #befe99 is the dark-surface accent, and the
+ * greys are the slate ramp. The app previously used a green ramp (#006532 /
+ * #007339) that belongs to no Arango palette, which is the main reason the UI
+ * did not read as an Arango product.
+ *
+ * Token NAMES are unchanged on purpose: every rule in this file already reads
+ * them, so retuning the values restyles the whole app without touching a
+ * single component.
  *
  * Do not introduce shades outside these groups; add a token instead.
  */
 :root {
   color-scheme: light;
 
-  /* Greens — primary and actions */
-  --aga-accent: #006532;        /* links, borders, active states */
-  --aga-accent-strong: #005329; /* hover for primary green */
-  --aga-brand: #007339;         /* logo/chart brand green */
-  --aga-accent-soft: #f4fef2;   /* selected tabs, chips, pills */
-  /* Filled primary buttons keep the true brand green in BOTH themes, with
-   * white text. --aga-accent is free to lighten in dark mode for legibility
-   * as text/border, which would fail white-on-fill contrast. */
-  --aga-accent-fill: #006532;
-  --aga-accent-fill-text: #ffffff;
+  /* Fonts. --font-inter and --font-geist-mono are defined by next/font and the
+   * geist package in layout.tsx, which self-host the files and emit them into
+   * the static export.
+   *
+   * These compose those variables rather than restating the family names. Both
+   * are defined in a class on <html>, which has the same specificity as :root,
+   * so a competing declaration here would win on source order and the fonts
+   * would be preloaded and then never applied. The trailing stacks are what
+   * renders if the variable is absent, not a second opinion about the face. */
+  --aga-font-sans: var(--font-inter, Inter), ui-sans-serif, system-ui,
+    -apple-system, "Segoe UI", sans-serif;
+  --aga-font-mono: var(--font-geist-mono, ui-monospace), SFMono-Regular, Menlo,
+    monospace;
 
-  /* Grays — text and layout */
+  /* Teal: primary and actions */
+  --aga-accent: #00576e;        /* links, borders, active states */
+  --aga-accent-strong: #014654; /* hover: one step darker, never transparent */
+  --aga-brand: #00576e;         /* logo/chart brand */
+  --aga-accent-soft: #eefbd5;   /* selected tabs, chips, pills */
+  --aga-accent-fill: #00576e;
+  --aga-accent-fill-text: #f8fafc;
+
+  /* Greys: text and layout (slate ramp) */
   --aga-bg: #ffffff;            /* page background */
   --aga-panel: #ffffff;         /* elevated surfaces: menus, overlays */
-  --aga-panel-soft: #f8f8f8;    /* panels, tables, code blocks */
-  --aga-panel-raised: #ffffff;  /* cards on the canvas */
-  --aga-border: #e5e5e5;
-  --aga-text: #282828;
-  --aga-text-dark: #282828;
-  --aga-muted: #9a9a9a;
-  --aga-text-muted: #9a9a9a;
-  --aga-hover: #f4fef2;
+  --aga-panel-soft: #f1f5f9;    /* panels, tables, code blocks */
+  --aga-panel-raised: #f8fafc;  /* cards on the canvas */
+  --aga-border: #e2e8f0;
+  --aga-text: #1d293d;
+  --aga-text-dark: #1d293d;
+  --aga-muted: #62748e;
+  --aga-text-muted: #62748e;
+  --aga-hover: #f1f5f9;
 
-  /* Interface specifics — used sparingly */
-  --aga-danger: #da1a20;
-  --aga-error: #da1a20;
-  --aga-success: #006532;
-  --aga-warning: #b45309;
+  /* Status. These are read as both color: and border-color:, so they carry the
+   * design system's *-text values, which hold contrast as text on white. The
+   * brighter fill shades would not. */
+  --aga-danger: #9f0712;
+  --aga-error: #9f0712;
+  --aga-success: #008236;
+  --aga-warning: #ca3500;
 
   --aga-shadow: 0 2px 8px rgb(0 0 0 / 8%);
+
+  /* The rail is dark teal in both themes, like the Arango Platform, so these
+   * sit outside the light/dark split and are not overridden below. */
+  --aga-rail-from: #014654;        /* gradient top */
+  --aga-rail-to: #012d3a;          /* gradient bottom (teal 950) */
+  /* The design system's sidebar-foreground is #f8fafc. Pure white here because
+   * #f8fafc on the specified hover fill (#06838a, teal 600) measures 4.34:1,
+   * just under the system's own 4.5:1 floor; white makes it 4.54:1. Darkening
+   * the hover fill instead would pass contrast but leave the hover nearly
+   * invisible against the teal 900 rail (1.29:1), so the text moved, not the
+   * fill. The difference from #f8fafc is not perceptible. */
+  --aga-rail-text: #ffffff;
+  --aga-rail-muted: rgb(248 250 252 / 72%);
+  --aga-rail-hover: #06838a;       /* teal 600 */
+  --aga-rail-selected: #befe99;    /* lime */
+  --aga-rail-selected-text: #014654;
+  --aga-rail-border: rgb(255 255 255 / 10%);
+  /* Status on the rail. Lightened so they hold contrast on dark teal. */
+  --aga-rail-danger: #ffa2a2;
+  --aga-rail-success: #7bf1a8;
+  --aga-rail-warning: #ffb86a;
+  --aga-rail-accent-strong: #d4ffb8;
 }
 
-/* Dark mode is opt-in and applies to the WHOLE app — rail and canvas together.
- * Set by the ThemeToggle and re-applied before paint by the inline script in
- * layout.tsx; light stays the default, so bare :root above is the light theme.
+/* Dark mode is opt-in and applies to the canvas. The rail is already dark in
+ * both themes, so it is unaffected.
  *
  * Only the tokens change here. Every rule in this file already reads them, so
  * there are no per-component dark overrides to keep in sync. */
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --aga-accent: #4caf7d;        /* lightened so it is legible ON dark */
-  --aga-accent-strong: #6fc79a;
-  --aga-brand: #4caf7d;
-  --aga-accent-soft: rgb(76 175 125 / 16%);
+  --aga-accent: #befe99;        /* lime: the dark-mode primary */
+  --aga-accent-strong: #b0eb8f;
+  --aga-brand: #befe99;
+  /* A tint, not the solid lime the design system uses for menu hover: these
+   * backgrounds carry --aga-text, which would be unreadable on a lime fill. */
+  --aga-accent-soft: rgb(190 254 153 / 16%);
+  --aga-accent-fill: #befe99;
+  --aga-accent-fill-text: #014654;
 
-  --aga-bg: #151d25;
-  --aga-panel: #1e2a36;       /* elevated: rows, menus, overlays */
-  --aga-panel-soft: #101822;  /* recessed: rail, tables, code blocks */
-  --aga-panel-raised: #1e2a36;
-  --aga-border: #2a3a47;
-  --aga-text: #e6edf3;
-  --aga-text-dark: #e6edf3;
-  --aga-muted: #93a1ad;
-  --aga-text-muted: #93a1ad;
-  --aga-hover: rgb(255 255 255 / 8%);
+  --aga-bg: #020618;
+  --aga-panel: #0f172b;       /* elevated: rows, menus, overlays */
+  --aga-panel-soft: #1d293d;  /* recessed: tables, code blocks */
+  --aga-panel-raised: #0f172b;
+  --aga-border: rgb(255 255 255 / 10%);
+  --aga-text: #f8fafc;
+  --aga-text-dark: #f8fafc;
+  --aga-muted: #90a1b9;
+  --aga-text-muted: #90a1b9;
+  --aga-hover: #1d293d;
 
-  --aga-danger: #f28b82;
-  --aga-error: #f28b82;
-  --aga-success: #4caf7d;
-  --aga-warning: #e0a458;
+  --aga-danger: #ff6467;
+  --aga-error: #ff6467;
+  --aga-success: #05df72;
+  --aga-warning: #ff8904;
 
   --aga-shadow: 0 2px 8px rgb(0 0 0 / 45%);
 }
@@ -111,9 +154,12 @@ body {
    * tinted every panel sitting on top of it. */
   background: var(--aga-bg);
   color: var(--aga-text);
-  font-family:
-    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
-    sans-serif;
+  font-family: var(--aga-font-sans);
+  /* sm (14/20) is the design system's default UI text. The page previously
+   * inherited the browser's 16px while nearly every rule set 13px, the scale's
+   * minimum, so the UI read as captions at every level. */
+  font-size: 14px;
+  line-height: 20px;
 }
 
 button {
@@ -133,11 +179,43 @@ button {
 }
 
 .asset-explorer {
-  /* The rail follows the active theme rather than being permanently dark: a
-   * dark rail beside a white canvas reads as two half-themed apps. */
-  border-right: 1px solid var(--aga-border);
-  background: var(--aga-panel-soft);
-  color: var(--aga-text);
+  /* The rail is dark teal in both themes, as in the Arango Platform. It is the
+   * strongest signal that this is an Arango product.
+   *
+   * Everything inside it reads the same --aga-* tokens as the canvas, so the
+   * rail re-points those tokens at its own dark palette rather than restyling
+   * each child. Add a rule for a new rail element and it inherits this.
+   *
+   * Reverted here: an earlier version let the rail follow the active theme, on
+   * the grounds that a dark rail beside a white canvas reads as two half-themed
+   * apps. The platform pairs them deliberately, and matching it is what makes
+   * the app look native. */
+  --aga-text: var(--aga-rail-text);
+  --aga-text-dark: var(--aga-rail-text);
+  --aga-muted: var(--aga-rail-muted);
+  --aga-text-muted: var(--aga-rail-muted);
+  --aga-border: var(--aga-rail-border);
+  --aga-panel: rgb(255 255 255 / 6%);
+  --aga-panel-soft: rgb(255 255 255 / 4%);
+  --aga-panel-raised: rgb(255 255 255 / 6%);
+  --aga-hover: var(--aga-rail-hover);
+  --aga-accent: var(--aga-rail-selected);
+  --aga-accent-strong: var(--aga-rail-accent-strong);
+  --aga-accent-soft: rgb(190 254 153 / 16%);
+  --aga-accent-fill: var(--aga-rail-selected);
+  --aga-accent-fill-text: var(--aga-rail-selected-text);
+  --aga-danger: var(--aga-rail-danger);
+  --aga-error: var(--aga-rail-danger);
+  --aga-success: var(--aga-rail-success);
+  --aga-warning: var(--aga-rail-warning);
+
+  border-right: 1px solid var(--aga-rail-border);
+  background-image: linear-gradient(
+    to bottom,
+    var(--aga-rail-from),
+    var(--aga-rail-to)
+  );
+  color: var(--aga-rail-text);
   padding: 16px;
   overflow-y: auto;
   /* Allow the grid track to shrink so this column can scroll independently. */
@@ -157,23 +235,25 @@ button {
   flex: 0 0 auto;
 }
 
-/* Exactly one logo variant is visible per theme. Light is the default, so the
- * dark-canvas (white-wordmark) variant is hidden until data-theme="dark". */
+/* The rail is dark in both themes, so the white-wordmark logo is the only one
+ * that applies. The recoloured light variant is never shown; its <img> stays
+ * in the markup, hidden, so the theme split is easy to restore. */
+.workspace-brand-logo--on-light {
+  display: none;
+}
+
 .workspace-brand-logo--on-dark {
-  display: none;
-}
-
-:root[data-theme="dark"] .workspace-brand-logo--on-light {
-  display: none;
-}
-
-:root[data-theme="dark"] .workspace-brand-logo--on-dark {
   display: block;
 }
 
 .asset-explorer h1 {
-  margin: 0 0 4px;
-  font-size: 18px;
+  margin: 0;
+  /* lg (18/28) is a section title. The rail's heading sits under the logo and
+   * labels the app, so it steps down to base. */
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 24px;
+  letter-spacing: -0.4px;
 }
 
 .asset-explorer p,
@@ -183,20 +263,19 @@ button {
 
 .setup-actions {
   display: grid;
-  gap: 6px;
-  margin: 14px 0 4px;
+  gap: 8px;
+  margin: 16px 0 4px;
 }
 
 .analyze-actions {
   display: grid;
   gap: 8px;
-  margin: 12px 0 6px;
+  margin: 16px 0 8px;
 }
 
 .actions-label {
   font-size: 13px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-weight: 500;
   color: var(--aga-muted);
 }
 
@@ -361,7 +440,7 @@ button {
   border-radius: 6px;
   background: var(--aga-panel-soft);
   color: var(--aga-text);
-  font-size: 13px;
+  font-size: 14px;
   white-space: nowrap;
   padding: 4px 8px;
   cursor: pointer;
@@ -394,7 +473,7 @@ button {
 }
 
 .asset-group-head h2,
-.asset-group-toggle h2 { margin: 0; font-size: 15px; }
+.asset-group-toggle h2 { margin: 0; font-size: 14px; font-weight: 500; }
 
 .asset-group-toggle:hover h2,
 .asset-group-toggle:focus-visible h2 { color: var(--aga-accent); }
@@ -762,7 +841,7 @@ button {
 }
 
 .markdown-view .md-inline-code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--aga-font-mono);
   font-size: 13px;
   background: var(--aga-hover);
   border: 1px solid var(--aga-border);
@@ -771,7 +850,7 @@ button {
 }
 
 .markdown-view .md-code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--aga-font-mono);
   font-size: 13px;
   background: rgba(0, 0, 0, 0.35);
   border: 1px solid var(--aga-border);
@@ -799,7 +878,6 @@ button {
   border-radius: 999px;
   font-size: 13px;
   border: 1px solid var(--aga-border);
-  backdrop-filter: blur(6px);
   box-shadow: var(--aga-shadow);
 }
 
@@ -850,7 +928,7 @@ button {
 }
 
 .data-source-banner-database {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--aga-font-mono);
   font-size: 13px;
   background: var(--aga-hover);
   padding: 1px 6px;
@@ -864,7 +942,7 @@ button {
   color: inherit;
   border-radius: 999px;
   padding: 2px 10px;
-  font-size: 13px;
+  font-size: 14px;
   cursor: pointer;
 }
 
@@ -1686,8 +1764,8 @@ button {
   background: var(--aga-panel-soft);
   color: var(--aga-text);
   padding: 6px 8px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.8rem;
+  font-family: var(--aga-font-mono);
+  font-size: 13px;
 }
 
 .catalog-table td[data-status="approved"] {
@@ -1832,7 +1910,7 @@ button {
   border-radius: 6px;
   background: var(--aga-panel-soft);
   color: var(--aga-text);
-  font-size: 13px;
+  font-size: 14px;
   padding: 6px 12px;
   cursor: pointer;
 }
@@ -1864,7 +1942,7 @@ button {
   border-radius: 8px;
   background: transparent;
   color: var(--aga-text);
-  font-size: 13px;
+  font-size: 14px;
   cursor: pointer;
   padding: 9px 10px;
   text-align: left;
