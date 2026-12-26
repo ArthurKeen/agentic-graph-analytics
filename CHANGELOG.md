@@ -28,6 +28,10 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   pull request can merge (#53)
 
 ### Fixed
+- `cross_reference_results` and `get_results_with_details` (and the `GAEManager`
+  methods that wrap them) placed `LIMIT` after the query's `RETURN`, so every call
+  passing `limit=` failed with an AQL syntax error; the limit is now bound and applied
+  before `RETURN`, and tests run the queries on a real ArangoDB in CI
 - Every hard-delete path writes its audit event before deleting, and records a
   `<action>_failed` event if the delete then fails (FR-53) (#57)
 

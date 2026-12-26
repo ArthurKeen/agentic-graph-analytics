@@ -45,6 +45,8 @@ class TestCrossReferenceResults:
         assert "pagerank_results" in executed_query
         assert "wcc_results" in executed_query
         assert "FILTER r.pagerank_influence >= 0.5" in executed_query
+        assert executed_query.index("LIMIT @limit") < executed_query.rindex("RETURN")
+        assert mock_db.aql.execute.call_args.kwargs["bind_vars"] == {"limit": 100}
 
     def test_cross_reference_no_filters(self):
         """Test cross-referencing without filters."""
@@ -56,6 +58,8 @@ class TestCrossReferenceResults:
         assert result == []
         executed_query = mock_db.aql.execute.call_args[0][0]
         assert "FILTER" not in executed_query or "FILTER r2 != null" in executed_query
+        assert "LIMIT" not in executed_query
+        assert mock_db.aql.execute.call_args.kwargs["bind_vars"] == {}
 
     def test_cross_reference_custom_join_fields(self):
         """Test cross-referencing with custom join fields."""
@@ -188,7 +192,10 @@ class TestGetResultsWithDetails:
 
         executed_query = mock_db.aql.execute.call_args[0][0]
         assert "FILTER r.pagerank_influence >= 0.5" in executed_query
-        assert "LIMIT 100" in executed_query
+        # AQL requires RETURN to be last: a LIMIT after it is a syntax error that
+        # this mock cannot detect (see test_queries_arango.py for the real check).
+        assert executed_query.index("LIMIT @limit") < executed_query.rindex("RETURN")
+        assert mock_db.aql.execute.call_args.kwargs["bind_vars"] == {"limit": 100}
 
     def test_get_results_default_fields(self):
         """Test with default vertex fields."""

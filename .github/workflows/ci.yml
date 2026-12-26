@@ -68,12 +68,13 @@ jobs:
           -H 'Content-Type: application/json' \
           -d "{\"name\": \"$ARANGO_TEST_DB\"}"
 
-    - name: Run database-backed storage tests
+    - name: Run database-backed tests
       # These suites skip themselves when ARANGO_TEST_URL is unset, which is
       # how they sat unexecuted while the index-creation regression (#25) went
       # unnoticed. The guard below fails the build if they ever skip again.
       run: |
         pytest tests/catalog/test_storage.py tests/product/test_storage.py \
+          tests/test_queries_arango.py \
           -q --junitxml=db-tests.xml
         python - <<'GUARD'
         import sys, xml.etree.ElementTree as ET

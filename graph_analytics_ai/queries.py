@@ -5,10 +5,24 @@ Provides utilities for querying and cross-referencing GAE result collections.
 """
 
 import logging
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Optional, Any, Tuple
 from arango.database import StandardDatabase
 
 logger = logging.getLogger(__name__)
+
+
+def _limit_clause(limit: Optional[int]) -> Tuple[str, Dict[str, Any]]:
+    """Return the ``LIMIT`` clause and its bind variables for an optional limit.
+
+    The clause must be placed before the query's top-level ``RETURN``: AQL
+    requires ``RETURN`` to be the last operation, so a trailing ``LIMIT`` is a
+    syntax error (ERR 1501). The value is bound rather than interpolated so a
+    non-integer cannot change the query text. A falsy limit (``None`` or ``0``)
+    means no limit, as it always has.
+    """
+    if not limit:
+        return "", {}
+    return "LIMIT @limit", {"limit": limit}
 
 
 def cross_reference_results(
@@ -56,7 +70,7 @@ def cross_reference_results(
     # Build query
     filter1_clause = f"FILTER {filter1}" if filter1 else ""
     filter2_clause = f"FILTER {filter2}" if filter2 else ""
-    limit_clause = f"LIMIT {limit}" if limit else ""
+    limit_clause, bind_vars = _limit_clause(limit)
 
     # Get join key fields
     key1, key2 = list(join_fields.items())[0]
@@ -71,15 +85,15 @@ def cross_reference_results(
           RETURN r2_inner
       )
       FILTER r2 != null
+      {limit_clause}
       RETURN {{
         id: r1.{key1},
         result1: r1,
         result2: r2
       }}
-      {limit_clause}
     """
 
-    return list(db.aql.execute(query))
+    return list(db.aql.execute(query, bind_vars=bind_vars))
 
 
 def get_top_influential_connected(
@@ -216,19 +230,19 @@ def get_results_with_details(
 
     field_join = ", ".join(field_returns)
     filter_clause = f"FILTER {result_filter}" if result_filter else ""
-    limit_clause = f"LIMIT {limit}" if limit else ""
+    limit_clause, bind_vars = _limit_clause(limit)
 
     query = f"""
     FOR r IN {result_collection}
       {filter_clause}
       LET person = DOCUMENT(r.id)
       FILTER person != null
+      {limit_clause}
       RETURN {{
         result_id: r.id,
         {field_join},
         result_data: r
       }}
-      {limit_clause}
     """
 
-    return list(db.aql.execute(query))
+    return list(db.aql.execute(query, bind_vars=bind_vars))
