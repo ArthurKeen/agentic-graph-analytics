@@ -40,7 +40,7 @@ asyncio.run(main())
 
 ```python
 import asyncio
-from graph_analytics_ai.ai.agents import run_agentic_workflow_async
+from graph_analytics_ai.ai.agents.runner import run_agentic_workflow_async
 
 async def main():
  state = await run_agentic_workflow_async(
@@ -304,11 +304,11 @@ state = await runner.run_async(enable_parallelism=False)
 
 ### Control Concurrency
 
-The system automatically manages concurrency, but you can control the number of concurrent executions:
+The system automatically manages concurrency, but you can cap how many analyses are executed (and therefore run concurrently in Phase 4):
 
 ```python
-runner = AgenticWorkflowRunner(
- max_executions=5 # Limit to 5 concurrent template executions
+state = await runner.run_async(
+ max_executions=5 # Execute at most 5 analyses
 )
 ```
 
@@ -452,7 +452,7 @@ asyncio.run(main()) # Correct
 **Solution**: Install the required dependency:
 
 ```bash
-pip install aiohttp>=3.9.0
+pip install "aiohttp>=3.9.0"
 ```
 
 Or install from requirements:
@@ -484,7 +484,7 @@ runner = AgenticWorkflowRunner(
 ### Dependencies
 
 Parallel execution requires:
-- Python 3.7+ (asyncio support)
+- Python 3.10+ (the package's `python_requires`)
 - `aiohttp>=3.9.0` (async HTTP requests)
 
 ### Architecture Changes
@@ -516,7 +516,7 @@ Parallel execution requires:
 
 ```python
 import asyncio
-from graph_analytics_ai.ai.agents import run_agentic_workflow_async
+from graph_analytics_ai.ai.agents.runner import run_agentic_workflow_async
 
 async def main():
  state = await run_agentic_workflow_async(
@@ -611,7 +611,7 @@ A: No. The same LLM calls and database queries are made, just executed in parall
 A: Yes. All state updates are thread-safe, and error handling is preserved.
 
 **Q: What if I don't have `aiohttp` installed?** 
-A: The system automatically falls back to synchronous execution using `requests`.
+A: The async path of the OpenRouter provider raises `LLMProviderError` ("aiohttp is required for async requests"). Install `aiohttp`, or use the synchronous `runner.run()`, which uses `requests`.
 
 **Q: Can I mix sync and async agents?** 
 A: Yes. Async methods automatically wrap sync agents using `run_in_executor()`.

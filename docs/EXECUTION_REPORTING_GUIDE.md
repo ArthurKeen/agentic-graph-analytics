@@ -7,7 +7,7 @@ The Graph Analytics AI Platform now includes comprehensive execution reporting t
 ## Features
 
 ### Automatic Metrics Collection
-- **Phase-level timing**: Deploy, Load, Execute, Store
+- **Phase-level timing**: Load, Execute, Store
 - **Cost tracking**: Engine deployment and runtime costs (AMP only)
 - **Performance metrics**: Throughput calculations (vertices/sec, edges/sec)
 - **Error tracking**: Detailed error logs per algorithm
@@ -16,7 +16,7 @@ The Graph Analytics AI Platform now includes comprehensive execution reporting t
 ### Professional Reports
 - **Markdown format**: Human-readable reports with tables and charts
 - **Configurable sections**: Choose what to include in reports
-- **Multiple output formats**: Markdown, JSON, HTML (coming soon)
+- **Output format**: Markdown (`ReportConfig.format` is not yet honoured by `ExecutionReportFormatter`; raw metrics can be embedded as a JSON block)
 - **Visual elements**: ASCII bar charts for timing distribution
 
 ## Quick Start
@@ -24,9 +24,10 @@ The Graph Analytics AI Platform now includes comprehensive execution reporting t
 ### Basic Usage
 
 ```python
-from graph_analytics_ai import GAEOrchestrator
+from graph_analytics_ai import GAEOrchestrator, AnalysisStatus
 from graph_analytics_ai.ai.execution.metrics import ExecutionSummary, TimingBreakdown
-from graph_analytics_ai.ai.reporting import ExecutionReportFormatter, ReportConfig
+from graph_analytics_ai.ai.reporting import ExecutionReportFormatter
+from graph_analytics_ai.ai.reporting.config import ReportConfig
 
 # Run GAE analysis (automatically tracks metrics)
 orchestrator = GAEOrchestrator()
@@ -38,7 +39,7 @@ summary = ExecutionSummary(
  started_at=result.start_time,
  completed_at=result.end_time,
  templates_executed=1,
- templates_succeeded=1 if result.status == "completed" else 0
+ templates_succeeded=1 if result.status == AnalysisStatus.COMPLETED else 0
 )
 
 # Add timing breakdown
@@ -61,7 +62,9 @@ Path("execution_report.md").write_text(report_md)
 ### Configurable Reports
 
 ```python
-from graph_analytics_ai.ai.reporting import ReportConfig, ReportSection
+# ReportSection here is the config enum; the package-level
+# graph_analytics_ai.ai.reporting.ReportSection is a different class.
+from graph_analytics_ai.ai.reporting.config import ReportConfig, ReportSection
 
 # Minimal executive summary only
 minimal_config = ReportConfig(
@@ -132,9 +135,9 @@ Example:
 - Retry attempts
 
 ### Error Log
-- List of all errors encountered
-- Algorithm-specific error messages
-- Timestamp and context
+- Total error count
+- Numbered list of all errors encountered
+- Algorithm-specific error messages (prefixed with the algorithm name)
 
 ### Raw Metrics (Optional)
 - Complete JSON dump of all metrics
@@ -297,11 +300,11 @@ summary = ExecutionSummary(
  workflow_id="pagerank_analysis_001",
  started_at=datetime(2025, 12, 18, 10, 0, 0),
  completed_at=datetime(2025, 12, 18, 10, 2, 15),
- templates_executed=1,
- templates_succeeded=1
+ templates_executed=1
 )
 
-# Add algorithm stats
+# Add algorithm stats (add_algorithm_stats increments
+# templates_succeeded / templates_failed itself)
 summary.add_algorithm_stats(AlgorithmExecutionStats(
  algorithm="pagerank",
  job_id="job_abc123",
@@ -327,7 +330,6 @@ summary = ExecutionSummary(
  started_at=datetime(2025, 12, 18, 10, 0, 0),
  completed_at=datetime(2025, 12, 18, 10, 15, 30),
  templates_executed=3,
- templates_succeeded=3,
  engine_size="e16",
  deployment_mode="amp"
 )
@@ -419,8 +421,8 @@ See module docstrings for complete API documentation:
 
 ## Related Documentation
 
-- [Testing and Reporting Analysis](../TESTING_AND_REPORTING_ANALYSIS.md)
-- [Implementation Summary](../IMPLEMENTATION_SUMMARY.md)
+- [Testing and Reporting Analysis](archive/implementation-history/TESTING_AND_REPORTING_ANALYSIS.md)
+- [Implementation Summary](archive/implementation-history/IMPLEMENTATION_SUMMARY.md)
 - [Integration Tests](../tests/integration/README.md)
 
 ---

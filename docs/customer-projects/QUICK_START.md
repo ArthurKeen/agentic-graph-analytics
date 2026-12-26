@@ -43,38 +43,38 @@ from graph_analytics_ai.ai.agents.runner import AgenticWorkflowRunner
 from graph_analytics_ai.db_connection import get_db_connection
 
 def main():
- # Load requirements document
- docs_dir = Path(__file__).parent.parent / "docs"
- requirements_file = docs_dir / "business_requirements.md"
- 
- with open(requirements_file, 'r') as f:
- requirements_content = f.read()
- 
- # Initialize agentic workflow runner
- runner = AgenticWorkflowRunner(
- db_connection=get_db_connection(),
- graph_name="YourGraphName" # Change this
- )
- 
- # Run workflow
- final_state = runner.run(
- input_documents=[{
- "path": str(requirements_file),
- "content": requirements_content,
- "type": "text/markdown"
- }],
- max_executions=3
- )
- 
- # Display results
- print(f" Workflow Complete!")
- print(f"Status: {final_state.status}")
- print(f"Reports: {len(final_state.reports)}")
- 
- return final_state
+    # Load requirements document
+    docs_dir = Path(__file__).parent.parent / "docs"
+    requirements_file = docs_dir / "business_requirements.md"
+
+    with open(requirements_file, 'r') as f:
+        requirements_content = f.read()
+
+    # Initialize agentic workflow runner
+    runner = AgenticWorkflowRunner(
+        db_connection=get_db_connection(),
+        graph_name="YourGraphName"  # Change this
+    )
+
+    # Run workflow
+    final_state = runner.run(
+        input_documents=[{
+            "path": str(requirements_file),
+            "content": requirements_content,
+            "type": "text/markdown"
+        }],
+        max_executions=3
+    )
+
+    # Display results
+    print(f" Workflow Complete!")
+    print(f"Completed steps: {final_state.completed_steps}")
+    print(f"Reports: {len(final_state.reports)}")
+
+    return final_state
 
 if __name__ == "__main__":
- main()
+    main()
 ```
 
 ---
@@ -93,10 +93,10 @@ GAE_DEPLOYMENT_MODE=amp
 ARANGO_GRAPH_API_KEY_ID=your_api_key_id
 ARANGO_GRAPH_API_KEY_SECRET=your_api_key_secret
 
-# LLM Configuration
-LLM_PROVIDER=openai
-OPENAI_API_KEY=your_openai_key
-OPENAI_MODEL=gpt-4
+# LLM Configuration (openrouter is the only provider module that ships)
+LLM_PROVIDER=openrouter
+OPENROUTER_API_KEY=your_openrouter_key
+OPENROUTER_MODEL=google/gemini-2.5-flash
 ```
 
 ---
@@ -228,16 +228,16 @@ python scripts/run_analysis.py
 
 ```
 customer-graph-analytics/
- README.md
- requirements.txt
- .env
- docs/
- business_requirements.md
- scripts/
- run_analysis.py
- config/
- outputs/
- notebooks/
+  README.md
+  requirements.txt
+  .env
+  docs/
+    business_requirements.md
+  scripts/
+    run_analysis.py
+  config/
+  outputs/
+  notebooks/
 ```
 
 ---
@@ -278,8 +278,12 @@ state = runner.run()
 ```python
 from graph_analytics_ai.ai.workflow.orchestrator import WorkflowOrchestrator
 
-orchestrator = WorkflowOrchestrator(graph_name="MyGraph")
-result = orchestrator.run_complete_workflow(input_files=["requirements.pdf"])
+orchestrator = WorkflowOrchestrator(output_dir="./workflow_output")
+result = orchestrator.run_complete_workflow(
+    business_requirements=["requirements.pdf"],
+    database_endpoint="https://your-cluster.arangodb.cloud:8529",
+    database_name="your_database",
+)
 ```
 
 **Benefits:** Step-by-step control, easy debugging
@@ -342,8 +346,7 @@ pwd
 
 1. Check library documentation: `agentic-graph-analytics/README.md`
 2. Review examples: `agentic-graph-analytics/examples/`
-3. Read archived migration plan: `docs/archive/premion-use-case/PREMION_MIGRATION_PLAN.md`
-4. Check archived cleanup summary: `docs/archive/premion-use-case/CLEANUP_SUMMARY.md`
+3. Check archived cleanup summary: `docs/archive/implementation-history/PREMION_CLEANUP_SUMMARY.md`
 
 ---
 

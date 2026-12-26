@@ -19,7 +19,7 @@ The `agentic-graph-analytics` library now generates **beautiful, interactive HTM
 
 ```bash
 cd ~/code/agentic-graph-analytics
-git pull origin feature/ai-foundation-phase1
+git pull origin main
 ```
 
 ### 2. Install Plotly (One-Time)
@@ -124,9 +124,8 @@ print(f" Generated report with {len(charts)} interactive charts!")
 
 Full details available in the library repo:
 
-- **Quick Start**: `CHART_GENERATION_QUICK_START.md`
 - **User Guide**: `docs/INTERACTIVE_REPORT_GENERATION.md`
-- **Customer Instructions**: `docs/CUSTOMER_PROJECT_INSTRUCTIONS.md` (updated)
+- **Customer Instructions**: `docs/customer-projects/INSTRUCTIONS.md` (updated)
 - **Example Code**: `examples/chart_report_example.py`
 
 ---
@@ -146,7 +145,7 @@ Yes: `ReportGenerator(enable_charts=False)`
 No significant impact. Chart generation takes ~1-2 seconds for 100K+ results.
 
 ### Can I customize chart appearance?
-Yes! See `HTMLReportFormatter(theme="modern")` options in the docs.
+Not yet. `HTMLReportFormatter(theme=...)` accepts `modern`, `classic` or `dark`, but the value is stored and never applied, so every report uses the same styling.
 
 ---
 
@@ -163,7 +162,7 @@ Yes! See `HTMLReportFormatter(theme="modern")` options in the docs.
 ## Support
 
 Questions? See:
-- `docs/CUSTOMER_PROJECT_INSTRUCTIONS.md` in the library repo
+- `docs/customer-projects/INSTRUCTIONS.md` in the library repo
 - `docs/INTERACTIVE_REPORT_GENERATION.md` for full guide
 - Or contact library team
 
@@ -171,7 +170,7 @@ Questions? See:
 
 ## Action Items
 
-- [ ] Update library: `git pull origin feature/ai-foundation-phase1`
+- [ ] Update library: `git pull origin main`
 - [ ] Install Plotly: `pip install plotly`
 - [ ] Re-run household analysis to generate charts
 - [ ] Review HTML reports in browser

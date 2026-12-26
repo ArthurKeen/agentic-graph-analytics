@@ -218,8 +218,8 @@ results = queries.cross_reference_results(
     db,
     'pagerank_results',
     'wcc_results',
-    filter1='r.pagerank_influence >= 0.000002',
-    filter2="w.component_id == 'persons/00Hj-5Cag'",
+    filter1='r1.pagerank_influence >= 0.000002',  # collection1 docs are bound to r1
+    filter2="r2_inner.component_id == 'persons/00Hj-5Cag'",  # collection2 docs are bound to r2_inner
     limit=100
 )
 
@@ -396,6 +396,7 @@ config = AnalysisConfig(
     vertex_collections=["persons"],
     edge_collections=["edges"],
     algorithm="pagerank",
+    result_field="pagerank_influence",  # the query helpers read this field
     target_collection="pagerank_results"
 )
 result = orchestrator.run_analysis(config)

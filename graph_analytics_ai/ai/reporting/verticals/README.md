@@ -26,7 +26,7 @@ verticals/
 
 ## Load Priority
 
-When a workflow requests an industry vertical, the platform checks in this order:
+When `get_industry_prompt_with_custom()` (in `custom_verticals.py`) resolves an industry vertical, it checks in this order:
 
 1. **Client project custom vertical** (`.graph-analytics/industry_vertical.json`)
 2. **Platform custom vertical** (this directory)
@@ -36,6 +36,14 @@ This means:
 - Client projects can override platform verticals with their own customizations
 - Platform verticals are available as defaults for new projects
 - Built-in verticals are always available as fallback
+
+> **Not yet wired into the workflow:** nothing in the package calls
+> `get_industry_prompt_with_custom()` yet. `ReportingAgent` resolves its prompt
+> with `get_industry_prompt()` (built-in registry only), and
+> `AgenticWorkflowRunner` takes no `industry` argument. The `AgenticWorkflowRunner(industry=...)`
+> examples below therefore raise `TypeError` today. Pattern detectors for
+> `eda_ic_design` do run: `ReportingAgent` auto-selects that industry when the
+> schema has `RTL_*` or `FSM_*` vertex collections.
 
 ---
 
@@ -205,13 +213,14 @@ if verticals["project_custom"]:
 
 ## Current Verticals in Registry
 
-As of February 11, 2026:
+As of December 26, 2026 (`list_supported_industries()` in `prompts.py`; JSON files in this directory):
 
-**Built-in Verticals (5):**
+**Built-in Verticals (6):**
 - adtech (Ad-Tech / Identity Resolution)
 - fintech (FinTech / Financial Services)
 - fraud_intelligence (Fraud Intelligence - Indian Banking)
 - social (Social Networks)
+- corporate_disclosure (Corporate Disclosure / SEC Filings)
 - generic (Generic Analysis)
 
 **Platform Custom Verticals (1):**

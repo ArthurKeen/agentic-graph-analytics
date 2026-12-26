@@ -349,8 +349,8 @@ def cross_reference_results(
 - `db` (StandardDatabase): ArangoDB database connection
 - `collection1` (str): First result collection name
 - `collection2` (str): Second result collection name
-- `filter1` (Optional[str]): Optional AQL filter for collection1 (e.g., `"r.pagerank_influence >= 0.000002"`)
-- `filter2` (Optional[str]): Optional AQL filter for collection2 (e.g., `"w.component_id == 'persons/xxx'"`)
+- `filter1` (Optional[str]): Optional AQL filter for collection1. Collection1 documents are bound to `r1` (e.g., `"r1.pagerank_influence >= 0.000002"`)
+- `filter2` (Optional[str]): Optional AQL filter for collection2. Collection2 documents are bound to `r2_inner` (e.g., `"r2_inner.component_id == 'persons/xxx'"`)
 - `join_fields` (Optional[Dict[str, str]]): Optional dict mapping collection1 fields to collection2 fields. Defaults to `{'id': 'id'}`
 - `limit` (Optional[int]): Optional limit on number of results
 
@@ -369,8 +369,8 @@ results = queries.cross_reference_results(
     db,
     'pagerank_results',
     'wcc_results',
-    filter1='r.pagerank_influence >= 0.000002',
-    filter2="w.component_id == 'persons/00Hj-5Cag'",
+    filter1='r1.pagerank_influence >= 0.000002',
+    filter2="r2_inner.component_id == 'persons/00Hj-5Cag'",
     limit=100
 )
 for result in results:
@@ -517,7 +517,7 @@ def export_results_to_csv(
 - `query` (Optional[str]): Optional custom AQL query. If None, exports all results
 - `fields` (Optional[List[str]]): Optional list of fields to export. If None, exports all fields
 - `include_headers` (bool): Whether to include CSV headers. Default: `True`
-- `join_vertex` (bool): Whether to join with vertex collection for additional details. Default: `False`
+- `join_vertex` (bool): Whether to join with vertex collection for additional details. Default: `False`. Only applies when `query` is None; a custom `query` is run as given
 - `vertex_collection` (str): Vertex collection name if joining. Default: `'persons'`
 - `vertex_fields` (Optional[List[str]]): Optional list of vertex fields to include
 
@@ -533,9 +533,7 @@ count = export.export_results_to_csv(
     db,
     'pagerank_results',
     'top_influencers.csv',
-    query="FOR r IN pagerank_results FILTER r.pagerank_influence >= 0.000002 SORT r.pagerank_influence DESC LIMIT 1000 RETURN r",
-    join_vertex=True,
-    vertex_fields=['NameEx.GdValue.FullName', 'PrimarySpecialties']
+    query="FOR r IN pagerank_results FILTER r.pagerank_influence >= 0.000002 SORT r.pagerank_influence DESC LIMIT 1000 RETURN r"
 )
 print(f"Exported {count} rows")
 ```
@@ -568,7 +566,7 @@ def export_results_to_json(
 - `output_path` (Union[str, Path]): Path to output JSON file
 - `query` (Optional[str]): Optional custom AQL query. If None, exports all results
 - `pretty` (bool): Whether to pretty-print JSON. Default: `True`
-- `join_vertex` (bool): Whether to join with vertex collection. Default: `False`
+- `join_vertex` (bool): Whether to join with vertex collection. Default: `False`. Only applies when `query` is None; a custom `query` is run as given
 - `vertex_collection` (str): Vertex collection name if joining. Default: `'persons'`
 - `vertex_fields` (Optional[List[str]]): Optional list of vertex fields to include
 

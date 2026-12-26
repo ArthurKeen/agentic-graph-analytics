@@ -156,9 +156,7 @@ Largest community: 45,000 members
 ### SCC (Strongly Connected Components)
 
 **Charts Generated:**
-- Same as WCC, with SCC-specific context
-- Emphasizes bidirectional relationships
-- Highlights cycle detection
+- Same charts as WCC (`generate_scc_charts` delegates to `generate_wcc_charts`)
 
 ---
 
@@ -211,6 +209,9 @@ formatter = HTMLReportFormatter(theme="classic")
 formatter = HTMLReportFormatter(theme="dark")
 ```
 
+> Note: `theme` is stored on the formatter but not yet applied to the
+> generated HTML, so all three values currently render the same layout.
+
 ### Chart Customization
 
 ```python
@@ -250,13 +251,14 @@ runner = AgenticWorkflowRunner(
  enable_tracing=True
 )
 
-result = runner.run(
- use_case_file="use_cases.md",
- output_dir="./workflow_output"
+state = runner.run(
+ input_documents=documents, # list of requirement-document dicts
+ max_executions=3
 )
 
-# Reports automatically generated with charts
-# Located in: ./workflow_output/reports/*.html
+# Reports (with chart HTML in report.metadata["charts"]) are in state.reports.
+# runner.export_reports(state, "./workflow_output/reports") writes them as
+# Markdown; render HTML with HTMLReportFormatter as shown below.
 ```
 
 ### Manual Report Generation
@@ -421,7 +423,8 @@ class ReportGenerator:
  self,
  llm_provider: Optional[LLMProvider] = None,
  use_llm_interpretation: bool = True,
- enable_charts: bool = True # NEW: Enable chart generation
+ enable_charts: bool = True, # Enable chart generation
+ industry: str = "generic"
  )
 ```
 
@@ -469,9 +472,9 @@ Have suggestions for chart improvements? Let us know!
 ## Related Documentation
 
 - [Execution Reporting Guide](EXECUTION_REPORTING_GUIDE.md)
-- [Report Generation Guide](../README.md#reporting)
-- [Agentic Workflow Guide](../docs/WORKFLOW_TRACING_GUIDE.md)
-- [Customer Project Instructions](../docs/CUSTOMER_PROJECT_INSTRUCTIONS.md)
+- [Report Generation Guide](../README.md#example-5-report-generation)
+- [Workflow Tracing Guide](WORKFLOW_TRACING_GUIDE.md)
+- [Customer Project Instructions](customer-projects/INSTRUCTIONS.md)
 
 ---
 

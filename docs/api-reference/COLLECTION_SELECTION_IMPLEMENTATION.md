@@ -27,7 +27,7 @@ For a media analytics graph:
 
 ### 1. CollectionSelector Class
 
-Created `.//graph_analytics_ai/ai/templates/collection_selector.py`
+Created `graph_analytics_ai/ai/templates/collection_selector.py`
 
 **Features**:
 - Algorithm-specific selection logic based on requirements
@@ -62,7 +62,7 @@ If no hints provided, the system auto-classifies based on:
 
 ### 4. Integration with TemplateGenerator
 
-Modified `.//graph_analytics_ai/ai/templates/generator.py`:
+Modified `graph_analytics_ai/ai/templates/generator.py`:
 
 ```python
 def __init__(
@@ -75,10 +75,12 @@ def __init__(
 ):
  # ... initialization
  self.collection_selector = CollectionSelector()
- self.collection_hints = {
- "satellite_collections": satellite_collections,
- "core_collections": core_collections
- }
+ # Hints only include the lists that were actually passed
+ self.collection_hints = {}
+ if self.satellite_collections:
+ self.collection_hints["satellite_collections"] = self.satellite_collections
+ if self.core_collections:
+ self.collection_hints["core_collections"] = self.core_collections
 ```
 
 The generator now automatically invokes the CollectionSelector for each template and stores selection reasoning in metadata.
@@ -212,7 +214,7 @@ Updated `README.md`:
 1. `graph_analytics_ai/ai/templates/collection_selector.py` (580 lines)
 2. `tests/unit/ai/templates/test_collection_selector.py` (495 lines)
 3. `docs/COLLECTION_SELECTION_GUIDE.md` (600+ lines)
-4. `docs/COLLECTION_SELECTION_IMPLEMENTATION.md` (this file)
+4. `docs/api-reference/COLLECTION_SELECTION_IMPLEMENTATION.md` (this file)
 
 ### Modified
 1. `graph_analytics_ai/ai/templates/generator.py`
@@ -290,35 +292,28 @@ generator = TemplateGenerator(
 The collection selection is **fully automated** within the workflow:
 
 ```python
-# Traditional Orchestrator
-orchestrator = WorkflowOrchestrator(graph_name="my_graph")
-result = orchestrator.run_complete_workflow(
- input_files=["requirements.pdf"]
-)
-# Collection selection happens automatically in template generation phase
-
 # Agentic Workflow
 runner = AgenticWorkflowRunner(graph_name="my_graph")
 state = runner.run()
-# Agents automatically use CollectionSelector
+# The TemplateAgent builds a TemplateGenerator, which uses CollectionSelector
 ```
 
-Users can also configure it explicitly:
+The traditional `WorkflowOrchestrator.run_complete_workflow()` stops after
+use-case generation (it does not generate templates), so collection selection
+does not run there.
+
+Users can also configure the hints explicitly; `AgenticWorkflowRunner` passes
+them through to the TemplateAgent's `TemplateGenerator`:
 
 ```python
-from graph_analytics_ai.ai.templates import TemplateGenerator
+from graph_analytics_ai.ai.agents import AgenticWorkflowRunner
 
-generator = TemplateGenerator(
+runner = AgenticWorkflowRunner(
  graph_name="my_graph",
  satellite_collections=["metadata"],
  core_collections=["users", "products"]
 )
-
-# Pass to workflow
-orchestrator = WorkflowOrchestrator(
- graph_name="my_graph",
- template_generator=generator
-)
+state = runner.run()
 ```
 
 ## Next Steps for Testing
@@ -381,7 +376,7 @@ This addresses your concern about WCC including satellite collections and ensure
 
 ## Questions?
 
-See the [Collection Selection Guide](./COLLECTION_SELECTION_GUIDE.md) for:
+See the [Collection Selection Guide](../COLLECTION_SELECTION_GUIDE.md) for:
 - Detailed usage examples
 - Algorithm-specific selection rules
 - Best practices
