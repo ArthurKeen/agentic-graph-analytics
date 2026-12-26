@@ -215,27 +215,29 @@ graph_analytics_ai/
  db_connection.py # ArangoDB connection
  gae_connection.py # GAE connection (AMP & self-managed)
  gae_orchestrator.py # Workflow orchestration
- llm/ # LLM provider abstraction (v2.0)
+ ai/ # AI-assisted workflow
+ llm/ # LLM provider abstraction
  base.py # Base LLM provider interface
- openai_provider.py
- anthropic_provider.py
+ openrouter.py # OpenRouter provider (the implemented one)
  factory.py
- schema/ # Schema analysis (v2.0)
+ schema/ # Schema analysis
  extractor.py # Extract schema from ArangoDB
  analyzer.py # Analyze schema structure
- prd/ # PRD generation (v2.0)
- generator.py # Generate PRDs
- modifier.py # Modify PRDs based on schema
- usecases/ # Use case generation (v2.0)
- generator.py # Generate use cases
- templates/ # Template generation (v2.0)
+ documents/ # Requirements document parsing
+ generation/ # PRD and use case generation
+ prd.py
+ use_cases.py
+ templates/ # Template generation
  generator.py # Generate GAE templates
- reporting/ # Report generation (v2.0)
+ reporting/ # Report generation
  generator.py # Generate reports
- interpreter.py # Interpret results
- workflow/ # Workflow orchestration (v2.0)
+ workflow/ # Linear workflow orchestration
  orchestrator.py # Main workflow orchestrator
  steps.py # Individual workflow steps
+ agents/ # Agentic workflow (AgenticWorkflowRunner)
+ catalog/ # Analysis catalog
+ product/ # Product API (gaai-product-api)
+ mcp/ # MCP server (gaai-mcp)
 ```
 
 ### 6.2 Connection Abstraction
@@ -339,12 +341,13 @@ The library provides an AI-assisted workflow that automates the complete process
 
 ### 8.3 LLM Provider Support
 
-The library is **LLM-agnostic** and supports:
+The library is designed to be **LLM-agnostic**; the implemented provider is:
 
-- **OpenAI** (GPT-4, GPT-3.5, GPT-4 Turbo)
-- **Anthropic** (Claude 3, Claude 2)
-- **Generic REST API** - Any LLM provider with REST API
-- **Custom Providers** - Extensible interface for custom implementations
+- **OpenRouter** - any OpenRouter model id (OpenAI, Anthropic, Google and others)
+- **Custom Providers** - Extensible interface (`graph_analytics_ai/ai/llm/base.py`) for custom implementations
+
+`create_llm_provider()` also names `openai` and `anthropic`, but their provider modules
+are not in this package, so selecting them fails.
 
 Customers provide their own LLM API keys and configuration.
 
@@ -353,43 +356,38 @@ Customers provide their own LLM API keys and configuration.
 **LLM Configuration:**
 ```bash
 # LLM Provider Selection
-LLM_PROVIDER=openai # openai, anthropic, generic
-LLM_API_KEY=your-api-key-here
-LLM_MODEL=gpt-4 # Model name (provider-specific)
-LLM_BASE_URL= # For generic provider
+LLM_PROVIDER=openrouter
+OPENROUTER_API_KEY=your-api-key-here # or LLM_API_KEY
+OPENROUTER_MODEL=google/gemini-2.5-flash # or LLM_MODEL
 LLM_MAX_TOKENS=4000
 LLM_TEMPERATURE=0.7
-
-# Workflow Configuration
-WORKFLOW_OUTPUT_DIR=./workflow_output
-WORKFLOW_CHECKPOINT_ENABLED=true
 ```
+
+The output directory and checkpointing are constructor arguments of
+`WorkflowOrchestrator` (`output_dir`, `enable_checkpoints`), not environment variables.
+See [Environment Variables](../ENVIRONMENT_VARIABLES.md) for the full list.
 
 ### 8.5 Usage Example
 
 ```python
-from graph_analytics_ai.workflow import AIWorkflowOrchestrator
+from graph_analytics_ai.ai.workflow import WorkflowOrchestrator
 
-# Initialize AI workflow
-workflow = AIWorkflowOrchestrator(
- llm_provider="openai",
- llm_api_key=os.getenv("LLM_API_KEY"),
- output_dir="./workflow_output"
-)
+# Initialize AI workflow (LLM provider comes from the environment)
+workflow = WorkflowOrchestrator(output_dir="./workflow_output")
 
 # Run complete workflow
 result = workflow.run_complete_workflow(
- business_requirements="path/to/requirements.md",
- database_name="customer_db"
+ business_requirements=["path/to/requirements.md"],
+ database_endpoint=os.getenv("ARANGO_ENDPOINT"),
+ database_name="customer_db",
+ database_password=os.getenv("ARANGO_PASSWORD")
 )
 
-# Or run individual steps
-schema = workflow.analyze_schema(database_name="customer_db")
-prd = workflow.generate_prd(business_requirements="path/to/requirements.md")
-use_cases = workflow.generate_use_cases(prd=prd, schema=schema)
-templates = workflow.generate_templates(use_cases=use_cases)
-results = workflow.run_analyses(templates=templates)
-report = workflow.generate_report(results=results, requirements="path/to/requirements.md")
+# Or run the autonomous agentic workflow
+from graph_analytics_ai.ai.agents import AgenticWorkflowRunner
+
+runner = AgenticWorkflowRunner(graph_name="customer_graph")
+state = runner.run(input_documents=["path/to/requirements.md"])
 ```
 
 ### 8.6 Architecture Components
@@ -437,7 +435,7 @@ This project is an excellent candidate for agentic workflow because:
 - Quality assurance important (validation at each step)
 - Explainability valuable (understand agent reasoning)
 
-See `AGENTIC_WORKFLOW_ANALYSIS.md` for detailed analysis and architecture proposal.
+Both modes are implemented; see the [Agentic Workflow Guide](../user-guide/AGENTIC_WORKFLOW.md).
 
 ---
 
@@ -447,7 +445,7 @@ See `AGENTIC_WORKFLOW_ANALYSIS.md` for detailed analysis and architecture propos
 
 - **Temporal Analysis:** Support for time-series graph analysis
 - **Graph Filtering:** AQL-based filtering before graph loading
-- **Additional Algorithms:** Betweenness centrality, additional community detection algorithms
+- **Additional Algorithms:** additional community detection algorithms
 - **Scheduling:** Support for scheduled analysis runs
 - **Monitoring:** Integration with monitoring systems
 - **Caching:** Result caching for repeated analyses
@@ -469,6 +467,9 @@ See `AGENTIC_WORKFLOW_ANALYSIS.md` for detailed analysis and architecture propos
 ---
 
 ## 10. Implementation Roadmap
+
+*This is the original plan. All seven phases shipped in v3.0.0 (December 2025); the
+current version is 3.1.0. See the [Changelog](../../CHANGELOG.md).*
 
 ### Phase 1: Foundation (v1.1.0) - Q1 2026
 - LLM abstraction layer
@@ -523,11 +524,13 @@ See `AGENTIC_WORKFLOW_ANALYSIS.md` for detailed analysis and architecture propos
 - ArangoDB Graph Analytics Engine: https://docs.arangodb.com/stable/arangograph/graph-analytics/
 - ArangoDB Python Driver: https://python-arango.readthedocs.io/
 - Oasisctl CLI: https://github.com/arangodb-managed/oasisctl
-- AI Workflow Implementation Plan: See `AI_WORKFLOW_PLAN.md`
+- AI Workflow Implementation Plan: See `docs/archive/planning/AI_WORKFLOW_PLAN.md`
 
 ---
 
 ## 12. Version History
+
+*Superseded by the [Changelog](../../CHANGELOG.md), which records v3.0.0 and later.*
 
 ### Version 2.0.0 (Planned - Q3 2026)
 - Complete AI-assisted workflow automation

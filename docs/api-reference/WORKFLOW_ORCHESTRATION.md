@@ -88,7 +88,7 @@ gaai run-workflow \
 For programmatic access:
 
 ```python
-from graph_analytics_ai.ai.workflow import WorkflowOrchestrator
+from graph_analytics_ai.ai.workflow import WorkflowOrchestrator, WorkflowStatus
 
 # Create orchestrator
 orchestrator = WorkflowOrchestrator(
@@ -334,7 +334,7 @@ from graph_analytics_ai.ai.llm import create_llm_provider
 
 # Create custom provider
 llm_provider = create_llm_provider(
- provider_type="openrouter",
+ provider="openrouter",
  api_key="your-key",
  model="anthropic/claude-3.5-sonnet"
 )
@@ -506,14 +506,11 @@ for req_path in requirements:
  if not Path(req_path).exists():
  raise FileNotFoundError(f"Requirements file not found: {req_path}")
 
-# Test database connection
+# Test database connection (get_db_connection() takes no arguments;
+# it reads ARANGO_ENDPOINT, ARANGO_DATABASE, ARANGO_USER, ARANGO_PASSWORD from the environment)
 from graph_analytics_ai.db_connection import get_db_connection
 try:
- db = get_db_connection(
- endpoint=database_endpoint,
- database=database_name,
- password=database_password
- )
+ db = get_db_connection()
  db.aql.execute("RETURN 1")
 except Exception as e:
  raise ConnectionError(f"Cannot connect to database: {e}")
@@ -604,12 +601,12 @@ gaai run-workflow ...
 
 ## Examples
 
-See [examples/workflow_examples.py](../examples/workflow_examples.py) for:
+See [examples/workflow_example.py](../../examples/workflow_example.py) for:
 - Complete workflow execution
-- Error handling patterns
+- Progress monitoring
 - Resume from checkpoint
 - Custom step execution
-- Integration examples
+- Error handling patterns
 
 ## API Reference
 
@@ -657,6 +654,6 @@ Individual step executors.
 ## Support
 
 For issues or questions:
-- GitHub Issues: https://github.com/ArthurKeen/graph-analytics-ai/issues
-- Documentation: https://github.com/ArthurKeen/graph-analytics-ai/docs
+- GitHub Issues: https://github.com/arango-solutions-org/agentic-graph-analytics/issues
+- Documentation: https://github.com/arango-solutions-org/agentic-graph-analytics/tree/main/docs
 

@@ -52,11 +52,17 @@ runner = AgenticWorkflowRunner(
 )
 
 state = await runner.run_async(
-    input_files=["docs/business_requirements.md"]
+    input_documents=["docs/business_requirements.md"]
 )
 ```
 
-**That's it!** The platform automatically finds and uses your custom vertical.
+> **Not yet wired:** this step does not work today. `AgenticWorkflowRunner`
+> takes no `industry` argument (`graph_analytics_ai/ai/agents/runner.py`), so the
+> call above raises `TypeError`, and the reporting agent resolves prompts from
+> the built-in registry only. "Integration with AgenticWorkflowRunner" is still
+> an open Phase 2 item (below). Until then, load the JSON and call
+> `register_custom_vertical(vertical)` from `graph_analytics_ai.ai.reporting`,
+> then build a `ReportingAgent(llm_provider, industry=vertical["metadata"]["name"])`.
 
 ---
 
@@ -168,11 +174,11 @@ agentic-graph-analytics/
       reporting/
         custom_verticals.py            ← NEW: Loading utilities
         vertical_schema.py             ← NEW: JSON schema
-        verticals/                     ← NEW: Platform registry (future)
+        verticals/                     ← NEW: Platform registry (eda_ic_design.json)
+    cli/
+      generate_vertical.py             ← NEW: CLI command
   templates/
     business_requirements_template.md  ← NEW: Enhanced template
-  cli/
-    generate_vertical.py               ← NEW: CLI command
 ```
 
 ---
@@ -233,7 +239,6 @@ if vertical:
 - [x] Registration with platform
 - [x] CLI: generate-vertical command
 - [x] Enhanced business requirements template
-- [x] Test script
 
 ### 🚧 Coming in Phase 2
 
@@ -248,18 +253,6 @@ if vertical:
 ---
 
 ## Testing
-
-### Test Vertical Generation
-
-```bash
-cd ~/code/agentic-graph-analytics
-python test_custom_vertical.py
-```
-
-**Expected output:**
-- Generates sample supply chain vertical
-- Saves to `test_vertical_output/supply_chain_vertical.json`
-- Shows summary and prompt excerpt
 
 ### Test with Real Project
 
@@ -353,11 +346,10 @@ Regulations:
 
 ### For Users
 
-1. ✅ Try generating a vertical with the sample test script
-2. ✅ Enhance your business requirements document
-3. ✅ Generate your custom vertical
-4. ✅ Review and refine the JSON
-5. ✅ Use in your workflow
+1. ✅ Enhance your business requirements document
+2. ✅ Generate your custom vertical
+3. ✅ Review and refine the JSON
+4. ✅ Use in your workflow (see the "Not yet wired" note in step 3 of Quick Start)
 
 ### For Development
 

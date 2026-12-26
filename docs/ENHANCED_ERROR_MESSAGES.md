@@ -218,6 +218,6 @@ The enhanced error messages are tested in:
 
 - Add interactive credential checker CLI tool
 - Add automatic credential fix suggestions
-- Add connection test utility
+- ~~Add connection test utility~~ (done: `python -m graph_analytics_ai.cli.test_connection`, see [CLI Utilities Guide](CLI_UTILITIES_GUIDE.md))
 - Add credential validation in configuration loading
 

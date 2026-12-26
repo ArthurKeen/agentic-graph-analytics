@@ -107,7 +107,6 @@ generator = ReportGenerator(enable_charts=False)
 ### More Information
 
 - **Full Guide**: See `docs/INTERACTIVE_REPORT_GENERATION.md` in the library repo
-- **Quick Reference**: See `CHART_GENERATION_QUICK_START.md`
 - **Example Code**: See `examples/chart_report_example.py`
 
 ---
@@ -128,7 +127,7 @@ cd ~/code/your-customer-project
 
 # If you installed the library in editable mode
 cd ~/code/agentic-graph-analytics
-git pull origin feature/ai-foundation-phase1
+git pull origin main
 
 # The collection selection feature is now available
 ```
@@ -265,19 +264,19 @@ templates = generator.generate_templates(use_cases, schema)
 
 # 3. Review selections before execution
 for template in templates:
- algo = template.algorithm.algorithm.value
- colls = template.config.vertex_collections
- reasoning = template.metadata.get('collection_selection_reasoning', 'N/A')
- 
- print(f"\n{template.name}")
- print(f" Algorithm: {algo}")
- print(f" Collections: {colls}")
- print(f" Reasoning: {reasoning}")
- 
- # Check for exclusions
- excluded = template.metadata.get('excluded_collections', {})
- if excluded.get('vertices'):
- print(f" Excluded: {excluded['vertices']}")
+    algo = template.algorithm.algorithm.value
+    colls = template.config.vertex_collections
+    reasoning = template.metadata.get('collection_selection_reasoning', 'N/A')
+
+    print(f"\n{template.name}")
+    print(f" Algorithm: {algo}")
+    print(f" Collections: {colls}")
+    print(f" Reasoning: {reasoning}")
+
+    # Check for exclusions
+    excluded = template.metadata.get('excluded_collections', {})
+    if excluded.get('vertices'):
+        print(f" Excluded: {excluded['vertices']}")
 ```
 
 ### Pattern 2: Testing Selections First
@@ -303,29 +302,20 @@ print(f"Estimated size: {wcc_selection.estimated_graph_size}")
 
 ### Pattern 3: Workflow Integration
 
-If your workflow uses `WorkflowOrchestrator`:
+`WorkflowOrchestrator` takes no `graph_name` or `template_generator` argument,
+and its workflow stops at use cases. To get collection roles into a full run,
+pass them to `AgenticWorkflowRunner`, which hands them to its template agent's
+`TemplateGenerator`:
 
 ```python
-from graph_analytics_ai.ai.workflow import WorkflowOrchestrator
-from graph_analytics_ai.ai.templates import TemplateGenerator
+from graph_analytics_ai.ai.agents import AgenticWorkflowRunner
 
-# Create configured generator
-generator = TemplateGenerator(
- graph_name="your_graph",
- satellite_collections=["metadata"],
- core_collections=["entities"]
+runner = AgenticWorkflowRunner(
+    graph_name="your_graph",
+    satellite_collections=["metadata"],
+    core_collections=["entities"]
 )
-
-# Pass to workflow if it accepts a template_generator parameter
-# (Check WorkflowOrchestrator API - this may vary)
-orchestrator = WorkflowOrchestrator(
- graph_name="your_graph",
- template_generator=generator # If supported
-)
-
-# Or generate templates separately and pass them in
-templates = generator.generate_templates(use_cases, schema)
-# ... use templates in your workflow
+state = runner.run(input_documents=["docs/business_requirements.md"])
 ```
 
 ---
@@ -362,11 +352,11 @@ templates = generator.generate_templates(use_cases, schema)
 
 # Review what was classified
 for template in templates:
- if template.algorithm.algorithm == AlgorithmType.WCC:
- print(f"Auto-classified as core: {template.config.vertex_collections}")
- excluded = template.metadata.get('excluded_collections', {})
- if excluded.get('vertices'):
- print(f"Auto-classified as satellite: {excluded['vertices']}")
+    if template.algorithm.algorithm == AlgorithmType.WCC:
+        print(f"Auto-classified as core: {template.config.vertex_collections}")
+        excluded = template.metadata.get('excluded_collections', {})
+        if excluded.get('vertices'):
+            print(f"Auto-classified as satellite: {excluded['vertices']}")
 
 # Then explicitly configure based on what you observed
 ```
@@ -414,15 +404,15 @@ print(" PageRank using full graph")
 ```python
 # Check that reasoning makes sense
 for template in templates:
- reasoning = template.metadata.get('collection_selection_reasoning', '')
- print(f"\n{template.algorithm.algorithm.value}:")
- print(f" {reasoning}")
- 
- # Validate reasoning matches algorithm type
- if template.algorithm.algorithm in [AlgorithmType.WCC, AlgorithmType.SCC]:
- assert "core graph" in reasoning.lower() or "exclude" in reasoning.lower()
- elif template.algorithm.algorithm in [AlgorithmType.PAGERANK, AlgorithmType.BETWEENNESS_CENTRALITY]:
- assert "complete graph" in reasoning.lower() or "full graph" in reasoning.lower()
+    reasoning = template.metadata.get('collection_selection_reasoning', '')
+    print(f"\n{template.algorithm.algorithm.value}:")
+    print(f" {reasoning}")
+
+    # Validate reasoning matches algorithm type
+    if template.algorithm.algorithm in [AlgorithmType.WCC, AlgorithmType.SCC]:
+        assert "core graph" in reasoning.lower() or "exclude" in reasoning.lower()
+    elif template.algorithm.algorithm in [AlgorithmType.PAGERANK, AlgorithmType.BETWEENNESS_CENTRALITY]:
+        assert "complete graph" in reasoning.lower() or "full graph" in reasoning.lower()
 ```
 
 ---
@@ -507,9 +497,9 @@ from graph_analytics_ai.ai.templates import TemplateGenerator, AlgorithmType
 extractor = SchemaExtractor(db_connection)
 schema = extractor.extract()
 
-# 2. Generate use cases (from your requirements)
+# 2. Generate use cases (requirements: ExtractedRequirements; schema_analysis optional)
 use_case_generator = UseCaseGenerator()
-use_cases = use_case_generator.generate(requirements, schema)
+use_cases = use_case_generator.generate(requirements)
 
 # 3. Create template generator with collection roles
 generator = TemplateGenerator(
@@ -535,34 +525,34 @@ templates = generator.generate_templates(use_cases, schema)
 # 5. Review selections
 print("\n=== Collection Selections ===")
 for template in templates:
- print(f"\n{template.name}")
- print(f" Algorithm: {template.algorithm.algorithm.value}")
- print(f" Vertex Collections: {template.config.vertex_collections}")
- 
- reasoning = template.metadata.get('collection_selection_reasoning', 'N/A')
- print(f" Reasoning: {reasoning}")
- 
- excluded = template.metadata.get('excluded_collections', {})
- if excluded.get('vertices'):
- print(f" Excluded Vertices: {excluded['vertices']}")
- if excluded.get('edges'):
- print(f" Excluded Edges: {excluded['edges']}")
- 
- size = template.metadata.get('estimated_graph_size', {})
- if size:
- print(f" Graph Size: {size.get('vertices', 0)} vertices, {size.get('edges', 0)} edges")
+    print(f"\n{template.name}")
+    print(f" Algorithm: {template.algorithm.algorithm.value}")
+    print(f" Vertex Collections: {template.config.vertex_collections}")
 
-# 6. Execute templates
+    reasoning = template.metadata.get('collection_selection_reasoning', 'N/A')
+    print(f" Reasoning: {reasoning}")
+
+    excluded = template.metadata.get('excluded_collections', {})
+    if excluded.get('vertices'):
+        print(f" Excluded Vertices: {excluded['vertices']}")
+    if excluded.get('edges'):
+        print(f" Excluded Edges: {excluded['edges']}")
+
+    size = template.metadata.get('estimated_graph_size', {})
+    if size:
+        print(f" Graph Size: {size.get('vertices', 0)} vertices, {size.get('edges', 0)} edges")
+
+# 6. Execute templates (GAE settings come from the environment)
 from graph_analytics_ai.ai.execution import AnalysisExecutor
 
-executor = AnalysisExecutor(gae_connection)
+executor = AnalysisExecutor()
 results = []
 
 for template in templates:
- print(f"\nExecuting: {template.name}")
- result = executor.execute(template)
- results.append(result)
- print(f" Status: {result.status}")
+    print(f"\nExecuting: {template.name}")
+    result = executor.execute_template(template)
+    results.append(result)
+    print(f" Status: {result.job.status}")
 
 # 7. Generate reports
 from graph_analytics_ai.ai.reporting import ReportGenerator, HTMLReportFormatter
@@ -572,22 +562,22 @@ report_gen = ReportGenerator(enable_charts=True)
 reports = []
 
 for result in results:
- report = report_gen.generate_report(result, context={
- "use_case": {"title": result.job.template_name},
- "requirements": {"domain": "your domain"}
- })
- reports.append(report)
- 
- # Save as HTML with charts
- formatter = HTMLReportFormatter()
- charts = report.metadata.get('charts', {})
- html = formatter.format_report(report, charts=charts)
- 
- filename = f"{result.job.template_name.replace(' ', '_')}_report.html"
- with open(filename, 'w') as f:
- f.write(html)
- 
- print(f" Saved: {filename} ({len(charts)} charts)")
+    report = report_gen.generate_report(result, context={
+        "use_case": {"title": result.job.template_name},
+        "requirements": {"domain": "your domain"}
+    })
+    reports.append(report)
+
+    # Save as HTML with charts
+    formatter = HTMLReportFormatter()
+    charts = report.metadata.get('charts', {})
+    html = formatter.format_report(report, charts=charts)
+
+    filename = f"{result.job.template_name.replace(' ', '_')}_report.html"
+    with open(filename, 'w') as f:
+        f.write(html)
+
+    print(f" Saved: {filename} ({len(charts)} charts)")
 
 print(f"\n Generated {len(reports)} HTML reports with interactive charts")
 ```

@@ -1,8 +1,8 @@
 # Quick Reference Guide
 
-**Last Updated**: December 22, 2025
+**Last Updated**: December 26, 2026
 
-Complete quick reference for the Graph Analytics AI Platform. For detailed documentation, see the [Documentation Index](docs/README.md).
+Complete quick reference for the Graph Analytics AI Platform. For detailed documentation, see the [Documentation Index](README.md).
 
 ---
 
@@ -47,30 +47,20 @@ GAE_DEPLOYMENT_MODE=amp
 ARANGO_GRAPH_API_KEY_ID=your_api_key_id
 ARANGO_GRAPH_API_KEY_SECRET=your_api_key_secret
 
-# LLM Provider (choose one)
-LLM_PROVIDER=openrouter # or: openai, anthropic, gemini
+# LLM Provider (OpenRouter is the implemented provider)
+LLM_PROVIDER=openrouter
 
-# OpenRouter (recommended)
+# Any OpenRouter model id, e.g. openai/gpt-4o, anthropic/claude-3.5-sonnet
 OPENROUTER_API_KEY=your_key
-OPENROUTER_MODEL=google/gemini-flash-1.5-8b
+OPENROUTER_MODEL=google/gemini-2.5-flash
 
-# OR OpenAI
-OPENAI_API_KEY=your_key
-OPENAI_MODEL=gpt-4
-
-# OR Anthropic
-ANTHROPIC_API_KEY=your_key
-ANTHROPIC_MODEL=claude-3-sonnet-20240229
-
-# OR Google Gemini
-GOOGLE_API_KEY=your_key
-GEMINI_MODEL=gemini-pro
+# Full list with defaults: ENVIRONMENT_VARIABLES.md
 ```
 
 ### Test Connection
 
 ```bash
-python test_connection.py
+python -m graph_analytics_ai.cli.test_connection
 
 # Expected output:
 # Successfully connected to ArangoDB!
@@ -98,14 +88,14 @@ runner = AgenticWorkflowRunner(
  satellite_collections=["metadata"] # Reference data
 )
 
-# Run complete workflow
-result = runner.run(
- use_case_file="requirements.md",
- output_dir="./output"
+# Run complete workflow (requirement documents as paths)
+state = runner.run(
+ input_documents=["requirements.md"],
+ max_executions=3
 )
 
 # Reports with interactive charts automatically generated!
-# Location: ./output/reports/*.html
+print(f"Generated {len(state.reports)} reports")
 ```
 
 ### Traditional Workflow
@@ -113,13 +103,16 @@ result = runner.run(
 ```python
 from graph_analytics_ai.ai.workflow import WorkflowOrchestrator
 
-orchestrator = WorkflowOrchestrator(graph_name="your_graph")
+orchestrator = WorkflowOrchestrator(output_dir="./workflow_output")
 
 result = orchestrator.run_complete_workflow(
- input_files=["requirements.pdf"]
+ business_requirements=["requirements.pdf"],
+ database_endpoint="https://your-cluster.arangodb.cloud:8529",
+ database_name="your_database",
+ database_password="your_password"
 )
 
-print(f"Generated {len(result.reports)} reports")
+print(f"Status: {result.status}, outputs in {result.output_dir}")
 ```
 
 ---
@@ -164,7 +157,7 @@ with open('report.html', 'w') as f:
 generator = ReportGenerator(enable_charts=False)
 ```
 
-**Full Guide**: [Interactive Report Generation](docs/INTERACTIVE_REPORT_GENERATION.md)
+**Full Guide**: [Interactive Report Generation](INTERACTIVE_REPORT_GENERATION.md)
 
 ---
 
@@ -210,7 +203,7 @@ print(f"WCC uses: {wcc.vertex_collections}")
 print(f"WCC excludes: {wcc.excluded_vertices}")
 ```
 
-**Full Guide**: [Collection Selection Guide](docs/COLLECTION_SELECTION_GUIDE.md)
+**Full Guide**: [Collection Selection Guide](COLLECTION_SELECTION_GUIDE.md)
 
 ---
 
@@ -228,14 +221,13 @@ runner = AgenticWorkflowRunner(
  enable_debug_mode=True # Extra verbose logging
 )
 
-result = runner.run("use_cases.md")
+state = runner.run(input_documents=["use_cases.md"])
 
 # Print trace summary
 runner.print_trace_summary()
 
-# Export trace
-runner.export_trace("trace.json", format="json")
-runner.export_trace("trace.html", format="html")
+# Export trace (formats: json, html, svg, markdown; default: all)
+runner.export_trace("./traces", formats=["json", "html"])
 ```
 
 ### Trace Formats
@@ -245,7 +237,7 @@ runner.export_trace("trace.html", format="html")
 - **SVG** - Workflow diagram
 - **Debug Log** - Detailed text log
 
-**Full Guide**: [Workflow Tracing Guide](docs/WORKFLOW_TRACING_GUIDE.md)
+**Full Guide**: [Workflow Tracing Guide](WORKFLOW_TRACING_GUIDE.md)
 
 ---
 
@@ -263,8 +255,8 @@ pytest tests/unit/ai/templates/
 # With coverage
 pytest --cov=graph_analytics_ai
 
-# Integration tests (requires DB)
-pytest tests/integration/
+# Integration tests (requires DB, LLM key; skipped without the flag)
+pytest tests/integration/ --run-integration
 ```
 
 ### Run Examples
@@ -280,17 +272,6 @@ python examples/chart_report_example.py
 python examples/basic_usage.py
 ```
 
-### Generate Documentation
-
-```bash
-# API documentation
-pdoc graph_analytics_ai --html --output-dir docs/api/
-
-# Or use Sphinx
-cd docs/
-make html
-```
-
 ---
 
 ## Troubleshooting
@@ -299,7 +280,7 @@ make html
 
 ```bash
 # Test database connection
-python test_connection.py
+python -m graph_analytics_ai.cli.test_connection
 
 # Check environment variables
 python -c "import os; from dotenv import load_dotenv; load_dotenv(); \
@@ -342,26 +323,26 @@ python -c "import os; from dotenv import load_dotenv; load_dotenv(); \
 ## Documentation Links
 
 ### Getting Started
-- [Project Overview](docs/getting-started/PROJECT_OVERVIEW.md)
-- [Quick Start](docs/getting-started/QUICK_START.md)
-- [Environment Setup Guide](docs/getting-started/ENV_SETUP_GUIDE.md)
+- [Project Overview](getting-started/PROJECT_OVERVIEW.md)
+- [Quick Start](getting-started/QUICK_START.md)
+- [Environment Setup Guide](getting-started/ENV_SETUP_GUIDE.md)
 
 ### User Guides
-- [Agentic Workflow](docs/user-guide/AGENTIC_WORKFLOW.md)
-- [Interactive Reports](docs/INTERACTIVE_REPORT_GENERATION.md)
-- [Collection Selection](docs/COLLECTION_SELECTION_GUIDE.md)
-- [Workflow Tracing](docs/WORKFLOW_TRACING_GUIDE.md)
-- [Execution Reporting](docs/EXECUTION_REPORTING_GUIDE.md)
+- [Agentic Workflow](user-guide/AGENTIC_WORKFLOW.md)
+- [Interactive Reports](INTERACTIVE_REPORT_GENERATION.md)
+- [Collection Selection](COLLECTION_SELECTION_GUIDE.md)
+- [Workflow Tracing](WORKFLOW_TRACING_GUIDE.md)
+- [Execution Reporting](EXECUTION_REPORTING_GUIDE.md)
 
 ### For Customer Projects
-- [Customer Project Instructions](docs/CUSTOMER_PROJECT_INSTRUCTIONS.md)
-- [Quick Start for Customers](CUSTOMER_PROJECT_QUICK_START.md)
+- [Customer Project Instructions](customer-projects/INSTRUCTIONS.md)
+- [Quick Start for Customers](customer-projects/QUICK_START.md)
 
 ### Development
-- [Contributing](docs/development/CONTRIBUTING.md)
-- [Testing](docs/development/TESTING.md)
-- [Code Quality](docs/development/CODE_QUALITY.md)
-- [Roadmap](docs/development/ROADMAP.md)
+- [Contributing](development/CONTRIBUTING.md)
+- [Testing](development/TESTING.md)
+- [Code Quality](development/CODE_QUALITY.md)
+- [Roadmap](development/ROADMAP.md)
 
 ### API Reference
 - [Result Management](api-reference/RESULT_MANAGEMENT_API.md)
@@ -378,13 +359,9 @@ pytest --cov # With coverage
 python setup.py sdist # Build distribution
 
 # Testing
-python test_connection.py # Test DB connection
+python -m graph_analytics_ai.cli.test_connection # Test DB connection
 python examples/agentic_workflow_example.py # Run demo
 python examples/chart_report_example.py # Generate charts
-
-# Documentation
-cd docs && make html # Generate Sphinx docs
-pdoc graph_analytics_ai # Generate API docs
 
 # Git
 git status # Check status
@@ -397,14 +374,14 @@ git push # Push to remote
 
 ## Support
 
-- **Documentation**: See [docs/README.md](docs/README.md)
+- **Documentation**: See [docs/README.md](README.md)
 - **Issues**: Report bugs on GitHub
-- **Examples**: See [examples/](examples/) directory
-- **Tests**: See [tests/](tests/) directory
+- **Examples**: See [examples/](../examples/) directory
+- **Tests**: See [tests/](../tests/) directory
 
 ---
 
 **Version**: 1.1.0 
-**Last Updated**: December 22, 2025 
+**Last Updated**: December 26, 2026
 **Status**: Production Ready 
 

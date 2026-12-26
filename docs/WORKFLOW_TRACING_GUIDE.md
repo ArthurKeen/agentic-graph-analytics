@@ -511,8 +511,9 @@ AgenticWorkflowRunner(
  graph_name: str = "graph",
  core_collections: Optional[List[str]] = None,
  satellite_collections: Optional[List[str]] = None,
- enable_tracing: bool = True, # NEW
- enable_debug_mode: bool = False # NEW
+ enable_tracing: bool = True,
+ enable_debug_mode: bool = False,
+ catalog: Optional[Any] = None
 )
 ```
 
@@ -597,13 +598,13 @@ runner = AgenticWorkflowRunner(enable_tracing=True)
 **Solutions:**
 1. Disable debug mode if not needed
 2. Don't enable state snapshots for long workflows
-3. Filter events when exporting
+3. Export only the formats you need (`formats=[...]`); `export_trace` has no event filter
 
 ### Missing LLM Token Counts
 
 **Problem:** Token counts show as 0
 
-**Solution:** Token counts depend on LLM provider response. Some providers don't return token usage. Estimates are used when actual counts unavailable.
+**Solution:** Token counts depend on the LLM provider response; no estimate is substituted when usage is missing, so the count stays 0. Note that agent LLM-call events currently read `input_tokens`/`output_tokens` from the response, while `LLMResponse` defines `prompt_tokens`/`completion_tokens`, so traced token counts (and the cost estimate derived from them) are currently always 0.
 
 ### Export Fails
 
@@ -620,12 +621,9 @@ runner.export_trace("./traces")
 
 ## Examples
 
-See `examples/tracing_demo.py` for complete examples of:
-- Basic tracing usage
-- Performance analysis
-- Trace replay
-- Comparison workflows
-- Debug mode usage
+The usage patterns above cover basic tracing, performance analysis, trace replay,
+comparison and debug mode. There is no standalone tracing example script in the
+repository.
 
 ---
 
@@ -655,5 +653,5 @@ The tracing system provides comprehensive observability without significant over
 5. **Analyze** agent interactions
 6. **Compare** different runs
 
-For questions or issues, see the [main documentation](../README.md) or [file an issue](https://github.com/ArthurKeen/graph-analytics-ai/issues).
+For questions or issues, see the [main documentation](../README.md) or [file an issue](https://github.com/arango-solutions-org/agentic-graph-analytics/issues).
 

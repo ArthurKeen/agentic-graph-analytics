@@ -14,7 +14,7 @@ python scripts/oasis_token_helper.py
 export OASIS_TOKEN=$(python scripts/oasis_token_helper.py --quiet)
 
 # Now run your workflows
-python scripts/run_household_analysis.py
+python your_analysis.py
 ```
 
 ### Method 2: Use in Python Code
@@ -33,7 +33,7 @@ else:
     exit(1)
 
 # Now use agentic-graph-analytics normally
-from graph_analytics_ai import GAEConnection
+from graph_analytics_ai import GAEManager
 # ... rest of your code
 ```
 
@@ -120,7 +120,7 @@ If you encounter certificate errors with `oasisctl`:
 # Generate token once (may need to do on different machine or with workarounds)
 python scripts/oasis_token_helper.py
 
-# Token is now cached for 24 hours
+# Token is now cached for 22 hours (24-hour lifetime, refreshed 2 hours early)
 # All subsequent runs use the cache automatically
 ```
 
@@ -162,7 +162,7 @@ if [ $? -ne 0 ]; then
 fi
 
 # Run your analysis
-python scripts/run_household_analysis.py "$@"
+python your_analysis.py "$@"
 ```
 
 ### Example 2: Python Workflow
@@ -191,13 +191,9 @@ def main():
     os.environ["OASIS_TOKEN"] = token
     
     # Now run your workflow
-    from graph_analytics_ai.ai.workflow import run_agentic_workflow
+    from graph_analytics_ai.ai.agents.runner import run_agentic_workflow
     
-    result = run_agentic_workflow(
-        requirements_document="requirements.md",
-        graph_name="household_graph",
-        output_dir="./output"
-    )
+    result = run_agentic_workflow(graph_name="household_graph")
     
     print(f"Workflow completed: {result}")
     return 0
@@ -221,7 +217,7 @@ ensure-token:
 .PHONY: run-analysis
 run-analysis: ensure-token
 	@export OASIS_TOKEN=$$(python scripts/oasis_token_helper.py --quiet) && \
-		python scripts/run_household_analysis.py
+		python your_analysis.py
 
 # Check token status
 .PHONY: token-status
@@ -319,7 +315,7 @@ env:
 
 steps:
   - name: Run Analysis
-    run: python scripts/run_household_analysis.py
+    run: python your_analysis.py
 ```
 
 No need to run the helper in CI - just set `OASIS_TOKEN` as a secret.

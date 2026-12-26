@@ -38,7 +38,7 @@ OPENROUTER_MODEL=google/gemini-flash-1.5-8b
 # Optional settings
 ARANGO_VERIFY_SSL=true
 ARANGO_TIMEOUT=30
-LOG_LEVEL=INFO
+LOG_LEVEL=INFO   # not read by the library
 ```
 
 ### Step 3: Create Customer Project .env (Production Credentials)
@@ -77,7 +77,8 @@ ARANGO_TIMEOUT=30
 
 ### Step 4: Create .env.example Files (For Version Control)
 
-**Library project** (`~/code/agentic-graph-analytics/.env.example`):
+**Library project** (`~/code/agentic-graph-analytics/.env.example`, already tracked in
+this repo with every variable documented; the minimum is):
 
 ```bash
 # Copy this to .env and fill in your test credentials
@@ -146,7 +147,6 @@ OPENROUTER_MODEL=google/gemini-flash-1.5-8b
 
 ARANGO_VERIFY_SSL=true
 ARANGO_TIMEOUT=30
-LOG_LEVEL=INFO
 EOF
 ```
 
@@ -209,7 +209,7 @@ python scripts/run_analysis.py
 
 ## Security Best Practices
 
-1. ✅ **Never commit .env files** - Already in .gitignore
+1. ✅ **Never commit .env files** - `.env` and `*.backup` are in .gitignore
 2. ✅ **Use .env.example** - Template without real credentials
 3. ✅ **Separate credentials** - Library vs customer projects
 4. ✅ **Rotate keys regularly** - Update production credentials periodically
@@ -264,8 +264,8 @@ python -c "import os; from dotenv import load_dotenv; \
 pwd
 
 # Should be one of:
-# /Users/arthurkeen/code/agentic-graph-analytics  (library)
-# /Users/arthurkeen/code/your-customer-project         (customer)
+# ~/code/agentic-graph-analytics  (library)
+# ~/code/your-customer-project    (customer)
 ```
 
 ---

@@ -61,7 +61,7 @@ The agents do the tedious part — mapping business questions onto the right alg
 
 ### 4. Run it, and watch it work
 
-Launch a run and you get a **live pipeline view**: every step, its status, what it produced, what it warned about. Steps can be retried, paused and resumed. If something fails at step four, you don't start over.
+Launch a run and you get a **live pipeline view**: every step, its status, what it produced, what it warned about. A failed run can be retried, and a paused step resumes where it stopped.
 
 Three execution modes, depending on what you need:
 
@@ -103,10 +103,11 @@ A few things that only matter once you're past the demo:
 
 ## Start from a vertical, not from zero
 
-Some domains ask the same questions repeatedly. Rather than rediscovering them each time, the product ships five industry verticals with specialised analysis prompts and pattern detectors:
+Some domains ask the same questions repeatedly. Rather than rediscovering them each time, the product ships six industry verticals, each with a specialised analysis prompt — and for Ad-Tech and fraud intelligence, pattern detectors that flag the domain's tell-tale structures in the results:
 
 - **Ad-Tech / identity resolution** — audience overlap, identity stitching, influence ranking across the ad supply chain.
 - **FinTech / financial services** — exposure paths, counterparty networks, concentration risk.
+- **Corporate disclosure** — dependency, exposure and risk chains across companies' SEC filings.
 - **Fraud intelligence** — mule-account rings, device and IP clustering, coordinated-behaviour detection.
 - **Social networks** — community structure, influence, information flow.
 - **Generic** — a sensible default when your domain is none of the above.

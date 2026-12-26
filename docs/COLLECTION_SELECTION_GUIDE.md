@@ -47,7 +47,7 @@ print(f"Excluded: {selection.excluded_vertices}")
 
 print(f"Reasoning: {selection.reasoning}")
 # Output: "wcc analysis focuses on core graph connectivity. Excluded 3 satellite/metadata
-# collections and 1 peripheral edges. This ensures the algorithm finds meaningful
+# collections and 0 peripheral edges. This ensures the algorithm finds meaningful
 # components in the primary graph structure."
 
 # Option 2: Use the class directly
@@ -74,7 +74,7 @@ print(f"Selected vertices: {selection.vertex_collections}")
 **Selection strategy**:
 - Include: Core collections, bridge collections
 - Exclude: Satellite collections, metadata collections
-- Edges: Only those connecting included vertices
+- Edges: All edge collections (filtering edges by endpoint is not implemented yet, so `excluded_edges` is always empty)
 
 **Reasoning**: WCC finds groups of connected entities. Satellite collections (like lookup tables or metadata) would create false components or noise.
 
@@ -92,8 +92,8 @@ print(f"Selected vertices: {selection.vertex_collections}")
 **Selection strategy**:
 - Include: Core collections, bridge collections
 - Exclude: Satellite collections, metadata collections
-- Edges: Directed edges connecting included vertices
-- Requires: Directed edges
+- Edges: All edge collections (not filtered by endpoint yet)
+- Requires: Directed edges (declared as `needs_directed` in `ALGORITHM_REQUIREMENTS`, not enforced by the selector)
 
 **Reasoning**: Similar to WCC but stricter - needs directed edges for mutual connectivity.
 
@@ -133,7 +133,7 @@ print(f"Selected vertices: {selection.vertex_collections}")
 **Selection strategy**:
 - Include: Core collections, bridge collections
 - Exclude: Satellite collections
-- Edges: Edges with sufficient connectivity (min_edge_count: 2)
+- Edges: All edge collections (`min_edge_count: 2` is declared in `ALGORITHM_REQUIREMENTS` but not enforced by the selector)
 
 **Reasoning**: Communities form in the main graph structure. Satellites don't participate in community formation.
 
@@ -218,7 +218,7 @@ selection = selector.select_collections(
 
 # Override if needed
 selection.vertex_collections.append("special_collection")
-selection.excluded_vertices.remove("important_satellite")
+selection.excluded_vertices.remove("important_satellite (satellite)")  # entries are "name (role)"
 
 # Use modified selection in your template
 config = TemplateConfig(

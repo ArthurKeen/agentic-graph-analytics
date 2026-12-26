@@ -1,5 +1,12 @@
 # Getting Started with Implementation
 
+> **Historical document.** This is the phase-status note from December 11, 2025, when
+> 2 of 10 phases were complete; it is not a current setup guide. To get started now,
+> see the Quick Start in the [project README](../../README.md#quick-start), the
+> [Environment Setup Guide](ENV_SETUP_GUIDE.md) and
+> [Environment Variables](../ENVIRONMENT_VARIABLES.md). The `docs/planning/` documents
+> it cites have since been removed or archived under `docs/archive/planning/`.
+
 **Status:** Phase 1 (Foundation) Complete! 
 **Date:** December 11, 2025 
 

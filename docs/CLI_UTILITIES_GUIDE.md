@@ -85,10 +85,11 @@ export OASIS_TOKEN_CACHE_DIR="$HOME/my_cache"
 ### Python API
 
 ```python
+from pathlib import Path
 from graph_analytics_ai.auth import TokenHelper
 
-# Create helper with custom cache
-helper = TokenHelper(cache_dir="/custom/path")
+# Create helper with custom cache (cache_dir must be a Path, not a str)
+helper = TokenHelper(cache_dir=Path("/custom/path"))
 
 # Get token
 token = helper.get_or_refresh_token()
@@ -108,6 +109,7 @@ token = helper.get_token_manual()
 ```python
 #!/usr/bin/env python3
 import os
+import sys
 from graph_analytics_ai.auth import get_or_refresh_token
 
 def main():
@@ -120,12 +122,9 @@ def main():
     os.environ["OASIS_TOKEN"] = token
     
     # Now run your workflow
-    from graph_analytics_ai.ai.workflow import run_agentic_workflow
+    from graph_analytics_ai.ai.agents.runner import run_agentic_workflow
     
-    result = run_agentic_workflow(
-        requirements_document="requirements.md",
-        graph_name="my_graph"
-    )
+    result = run_agentic_workflow(graph_name="my_graph")
     
     return 0
 
@@ -389,12 +388,9 @@ def main():
     
     # 3. Run your analysis
     print("\n3. Running analysis...")
-    from graph_analytics_ai.ai.workflow import run_agentic_workflow
+    from graph_analytics_ai.ai.agents.runner import run_agentic_workflow
     
-    result = run_agentic_workflow(
-        requirements_document="requirements.md",
-        graph_name="my_graph"
-    )
+    result = run_agentic_workflow(graph_name="my_graph")
     
     print("✅ Analysis complete!")
     return 0
@@ -412,7 +408,7 @@ if __name__ == "__main__":
 1. **Cache tokens locally** - Reduces API calls and avoids rate limits
 2. **Use environment variables in CI/CD** - Don't generate tokens in pipelines
 3. **Check token status regularly** - Avoid expired token errors
-4. **Secure your cache directory** - Default `~/.cache/oasis` has restricted permissions
+4. **Secure your cache directory** - Default `~/.cache/oasis` is created with your default permissions (umask); restrict it yourself if needed
 
 ### Connection Testing
 
@@ -451,8 +447,8 @@ python -m graph_analytics_ai.auth.oasis_token_helper
 ```python
 from graph_analytics_ai.gae_connection import GAEManager
 gae = GAEManager()
-print(f"GAE Endpoint: {gae.endpoint}")
-print(f"Deployment ID: {gae.deployment_id}")
+print(f"Deployment URL: {gae.deployment_url}")
+print(f"Management API: {gae.base_url}")
 ```
 
 ---

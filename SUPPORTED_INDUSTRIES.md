@@ -2,7 +2,7 @@
 
 ## Overview
 
-The platform currently supports **6 major industry verticals** with specialized analysis prompts and pattern detectors:
+The platform currently supports **6 built-in industry verticals** with specialized analysis prompts. Ad-Tech and Fraud Intelligence also have dedicated pattern detectors (see [Pattern Detectors by Industry](#pattern-detectors-by-industry)):
 
 ---
 
@@ -239,11 +239,25 @@ this so out-degree is not misread as importance.
 | **Corporate Disclosure** | `corporate_disclosure` | `finreflect`, `sec_filings`, `disclosure` | ✅ Production |
 | **Generic** | `generic` | `default` | ✅ Production |
 
+In addition, one **platform custom vertical** ships as JSON in
+`graph_analytics_ai/ai/reporting/verticals/`: `eda_ic_design` (IC Design & EDA).
+It has pattern detectors (keys `eda_ic_design` and `eda`) and is auto-selected by
+the reporting agent when the schema has `RTL_*` or `FSM_*` vertex collections.
+See `graph_analytics_ai/ai/reporting/verticals/README.md`.
+
 ---
 
 ## Usage
 
 ### Python API
+
+> **Not yet wired:** `AgenticWorkflowRunner.__init__` does not accept an
+> `industry` argument (`graph_analytics_ai/ai/agents/runner.py`), so the calls
+> below raise `TypeError`. Today the industry is chosen by
+> `ReportingAgent(llm_provider, industry=...)` (prompt + pattern detectors),
+> `ReportGenerator(industry=...)` (pattern detectors only), or
+> `gaai discovery-from-catalog --industry <key>`. The runner always builds its
+> `ReportingAgent` with `industry="generic"`.
 
 ```python
 from graph_analytics_ai.ai.agents import AgenticWorkflowRunner
@@ -285,38 +299,48 @@ runner = AgenticWorkflowRunner(
 from graph_analytics_ai.ai.reporting.prompts import list_supported_industries
 
 print(list_supported_industries())
-# Output: ['adtech', 'advertising', 'aml', 'banking', 'community', 
-#          'default', 'financial_services', 'fintech', 'fraud', 
-#          'fraud_intelligence', 'generic', 'identity_resolution', 
-#          'indian_banking', 'social', 'social_network']
+# Output: ['adtech', 'advertising', 'aml', 'banking', 'community',
+#          'corporate_disclosure', 'default', 'disclosure',
+#          'financial_services', 'finreflect', 'fintech', 'fraud',
+#          'fraud_intelligence', 'generic', 'identity_resolution',
+#          'indian_banking', 'sec_filings', 'social', 'social_network']
 ```
 
 ---
 
 ## Pattern Detectors by Industry
 
+Detectors are registered in `ALGORITHM_PATTERNS`
+(`graph_analytics_ai/ai/reporting/algorithm_insights.py`). An industry/algorithm
+pair with no entry (including every FinTech, Social, Corporate Disclosure and
+Generic pair) gets no detector output; its insights come from the LLM prompt alone.
+
 ### WCC (Weakly Connected Components)
 
 | Industry | Patterns Detected |
 |----------|-------------------|
-| **AdTech** | Botnets, Over-aggregation, Fragmentation, Bridge analysis |
-| **Fraud Intelligence** | Money mule networks, Benami clusters, Isolated actors |
-| **Generic** | Standard component analysis |
+| **AdTech** (`adtech`) | Over-aggregation, Fragmentation (singleton rate), Healthy household distribution |
+| **Fraud Intelligence** (`fraud_intelligence`, `fraud`, `aml`, `indian_banking`) | Money mule networks, Benami clusters, Isolated actors |
+| **EDA / IC Design** (`eda_ic_design`, `eda`) | Orphaned spec islands, Integration fragmentation |
 
 ### PageRank
 
 | Industry | Patterns Detected |
 |----------|-------------------|
-| **AdTech** | Over-leveraged IPs, Mega-households, Singleton analysis |
-| **Fraud Intelligence** | Transaction hubs, Concentration risk, Normal distribution |
-| **Generic** | Standard centrality analysis |
+| **AdTech** (`adtech`) | Influence concentration (top-10 share), Node-type skew (IP/Site dominance) |
+| **Fraud Intelligence** (`fraud_intelligence`, `fraud`, `aml`, `indian_banking`) | Transaction hubs, Concentration risk, Normal distribution |
+| **EDA / IC Design** (`eda_ic_design`, `eda`) | Interface chokepoints (ports/signals), Blast-radius concentration |
 
-### Cycle Detection
+### SCC (Strongly Connected Components)
 
 | Industry | Patterns Detected |
 |----------|-------------------|
-| **Fraud Intelligence** | Circular trading (round-trip money laundering) |
-| **Generic** | Standard cycle detection |
+| **EDA / IC Design** (`eda_ic_design`, `eda`) | Cross-IP dependency cycles |
+
+There is no cycle-detection algorithm or detector: circular trading for Fraud
+Intelligence is described in its prompt, not detected in code. The algorithms
+the engine runs are `pagerank`, `wcc`, `scc`, `label_propagation` and
+`betweenness` (`ALGORITHM_RESULT_FIELDS` in `graph_analytics_ai/gae_orchestrator.py`).
 
 ---
 
@@ -344,6 +368,14 @@ This writes: `.graph-analytics/industry_vertical.json`
 2. Run the agentic workflow with either:
    - `industry="auto"` (auto-detect + generate if missing), or
    - `industry="<your_industry_key>"` (loads `.graph-analytics/industry_vertical.json` when present)
+
+   > **Not yet wired:** neither form works today. Nothing in the package handles
+   > `industry="auto"`, the runner takes no `industry` argument, and the
+   > reporting agent resolves prompts with `get_industry_prompt` (built-ins
+   > only), not `get_industry_prompt_with_custom`. To use a generated vertical
+   > now, load it and call `register_custom_vertical(...)` (both in
+   > `graph_analytics_ai.ai.reporting`), then build a
+   > `ReportingAgent(llm_provider, industry=<its metadata.name>)`.
 
 See `docs/guides/CUSTOM_VERTICALS_QUICKSTART.md` for the full walkthrough.
 
@@ -403,6 +435,6 @@ Potential future verticals:
 
 ---
 
-**Last Updated:** February 11, 2026
+**Last Updated:** December 26, 2026
 
-**Total Supported Industries:** 5 primary verticals, 15+ keyword aliases
+**Total Supported Industries:** 6 built-in verticals and 13 aliases (19 keys), plus 1 platform custom vertical (`eda_ic_design`)

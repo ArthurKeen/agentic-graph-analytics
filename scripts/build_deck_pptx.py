@@ -486,23 +486,30 @@ def build() -> pathlib.Path:
     s = new_slide(prs, number=10, section="Verticals")
     y = eyebrow(s, "Time to value")
     y = headline(s, "Start from a vertical, not from zero", y)
-    y = lede(s, "Five industry verticals ship with specialised analysis prompts and pattern "
-                "detectors. Custom verticals can be generated per project, and a domain’s use "
-                "cases and templates travel as a portable project bundle.", y)
-    # Five cards share the content width, so the copy here is deliberately
-    # terser than the HTML deck's — long bodies wrap badly at ~1.9in.
+    y = lede(s, "Six industry verticals ship with specialised prompts; Ad-Tech and fraud add "
+                "pattern detectors. Custom verticals can be generated per project, and a domain’s "
+                "use cases and templates travel as a portable project bundle.", y)
+    # Six cards in one row would be ~1.55in wide, where the bodies wrap badly,
+    # so they sit in two compact rows of three. The fixed height, smaller type
+    # and tightened row gap are what keep the closing lede on the slide; check
+    # the slide's lowest shape against the footer rule after changing any copy.
+    compact = dict(height=Inches(1.05), title_size=13, body_size=11)
     y = card_row(s, [
         ("Ad-Tech & identity",
          "Audience overlap, identity stitching, influence ranking."),
         ("FinTech",
          "Exposure paths, counterparty networks, concentration risk."),
+        ("Corporate disclosure",
+         "Dependency, exposure and risk chains across SEC filings."),
+    ], y, **compact)
+    y = card_row(s, [
         ("Fraud intelligence",
          "Mule-account rings, device and IP clustering."),
         ("Social networks",
          "Community structure, influence, information flow."),
         ("Generic",
          "A sensible default for any other domain."),
-    ], y + Inches(0.1))
+    ], y - Inches(0.2), **compact)
     lede(s, "Bundles import as drafts, never as approved work — a starter pack is a starting "
             "point, not something that quietly starts running. Importing cannot execute code: "
             "a file that tries to smuggle executable content is rejected rather than run. The "
@@ -527,7 +534,7 @@ def build() -> pathlib.Path:
     y = metrics(s, [
         ("5", "stages, one console"),
         ("3", "run modes"),
-        ("3", "vertical starter bundles"),
+        ("6", "industry verticals"),
         ("0", "lines of code to write"),
     ], y - Inches(0.05))
     lede(s, "Runs on ArangoDB — a database that stores data as a network of connected "

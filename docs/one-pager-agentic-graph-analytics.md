@@ -37,7 +37,7 @@ Those algorithms are a solved problem — PageRank, community detection, shortes
 
 ## Start from a vertical, not from zero
 
-Five industry verticals ship with specialised analysis prompts and pattern detectors — **Ad-Tech / identity resolution**, **FinTech / financial services**, **fraud intelligence**, **social networks**, and a generic default — and custom verticals can be generated per project. You can also import a portable project bundle carrying a domain's use cases and templates. Bundles import as drafts, never as approved work, and cannot execute code — a file smuggling executable content is rejected rather than run. The format is documented, so your team's accumulated templates become the next project's starting point.
+Six industry verticals ship with specialised analysis prompts — **Ad-Tech / identity resolution**, **FinTech / financial services**, **corporate disclosure**, **fraud intelligence**, **social networks**, and a generic default, with pattern detectors for Ad-Tech and fraud — and custom verticals can be generated per project. You can also import a portable project bundle carrying a domain's use cases and templates. Bundles import as drafts, never as approved work, and cannot execute code — a file smuggling executable content is rejected rather than run. The format is documented, so your team's accumulated templates become the next project's starting point.
 
 ## Who it is for
 

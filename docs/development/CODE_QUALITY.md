@@ -314,7 +314,7 @@ def process(self, message, state):
    - Parallel execution
 
 3. **Static Analysis** (MEDIUM)
-   - Add mypy for type checking
+   - Make mypy blocking (it runs in CI with `|| true`, so it is advisory today)
    - Add pylint
    - Pre-commit hooks
 
@@ -326,9 +326,9 @@ def process(self, message, state):
 
 - **pytest** - Testing framework
 - **pytest-cov** - Coverage reporting
-- **black** - Code formatting
-- **mypy** - Type checking (recommended)
-- **pylint** - Linting (recommended)
+- **black** - Code formatting (`black --check` fails CI)
+- **flake8** - Linting (CI fails on `E9,F63,F7,F82`; everything else is report-only)
+- **mypy** - Type checking (runs in CI, advisory)
 
 ### Commands
 
@@ -336,15 +336,17 @@ def process(self, message, state):
 # Run tests with coverage
 pytest --cov=graph_analytics_ai tests/
 
-# Format code
-black graph_analytics_ai/
+# Format code (CI runs: black --check graph_analytics_ai tests)
+black graph_analytics_ai tests
 
-# Type checking (if mypy installed)
-mypy graph_analytics_ai/
+# Type checking (advisory in CI)
+mypy graph_analytics_ai --ignore-missing-imports
 
-# Linting (if pylint installed)
-pylint graph_analytics_ai/
+# Linting (the selection CI fails on)
+flake8 graph_analytics_ai tests --count --select=E9,F63,F7,F82 --show-source --statistics
 ```
+
+The gates above are defined in `.github/workflows/ci.yml`.
 
 ---
 
