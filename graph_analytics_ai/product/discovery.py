@@ -23,12 +23,12 @@ of them, ``test_discover_succeeds_when_acquisition_raises``, also had to be
 strengthened: it passed with its patch deliberately misdirected, so it was
 proving nothing about the stub either before or after the move.
 
-Beyond ``repository`` and ``schema_extractor_factory`` it uses one method from
-its host, ``_open_profile``, which resolves a connection profile to a live
-database handle. That helper stays in ``service.py`` deliberately: three
-methods outside this cluster call it, so it belongs with the connection code.
-It moves to the connections mixin in a later stage, at which point this
-dependency becomes an explicit mixin-to-mixin one.
+Beyond ``repository`` and ``schema_extractor_factory`` it uses one method it
+does not define, ``_open_profile``, which resolves a connection profile to a
+live database handle. It belongs to
+:class:`~graph_analytics_ai.product.connections.ConnectionsMixin`, a sibling
+mixin on the same host, and is called here from ``discover_graph_profile``,
+``get_graph_profile_schema_change`` and ``list_connection_profile_graphs``.
 
 ``create_graph_set`` and ``list_graph_sets`` come from
 :class:`~graph_analytics_ai.product.graph_sets.GraphSetMixin`, a sibling mixin

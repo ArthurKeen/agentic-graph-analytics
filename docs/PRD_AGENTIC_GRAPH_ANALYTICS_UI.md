@@ -571,7 +571,7 @@ version without losing prior context, audit trail, or domain.
 - **FR-6:** Connection profiles store non-secret descriptors and secret references.
 - **FR-7:** The backend can test database, graph inventory, and GAE access. *(Implemented:
   DB verification + named-graph inventory as before, plus a best-effort GAE reachability probe
-  — `ProductService._check_gae_access` in `graph_analytics_ai/product/service.py:3059`,
+  — `ProductService._check_gae_access` in `graph_analytics_ai/product/connections.py:471`,
   surfaced as `ConnectionVerificationResult.gae_status` and rendered by the `gaeStatus` block
   in `frontend/src/components/workspace/ConnectionProfileCanvas.tsx:136`. The probe never
   raises and never blocks the DB result. Note GAE credentials are deployment-wide env vars
@@ -584,7 +584,7 @@ version without losing prior context, audit trail, or domain.
   returned by the API or shown in the UI; unset variables degrade to empty strings so the form
   falls back to its own placeholders. *(Implemented: `GET /api/connections/defaults` in
   `graph_analytics_ai/product/api.py:211`; `ProductService.get_connection_defaults` in
-  `graph_analytics_ai/product/service.py:2870`; prefill effect ("Prefill from the deployment
+  `graph_analytics_ai/product/connections.py:282`; prefill effect ("Prefill from the deployment
   environment") in `frontend/src/components/workspace/CreateConnectionProfileOverlay.tsx:75`;
   tested in `tests/unit/product/test_get_connection_defaults.py`.)*
 - **FR-8b (Zero-config connect):** When the deployment's own environment
@@ -630,7 +630,7 @@ version without losing prior context, audit trail, or domain.
 
 - **FR-13:** Users can upload Markdown, PDF, DOCX, and TXT documents. *(Implemented:
   `POST /api/workspaces/{workspace_id}/documents` → `ProductService.upload_source_document` in
-  `graph_analytics_ai/product/service.py:3115`. Content is base64-encoded in a JSON body
+  `graph_analytics_ai/product/service.py:2657`. Content is base64-encoded in a JSON body
   rather than multipart — every other route in this API is JSON-only
   (`fastapi_app._request_json`), so multipart would fork the dispatcher for one endpoint. UI:
   `frontend/src/components/workspace/UploadSourceDocumentOverlay.tsx`, reached from the
@@ -645,7 +645,7 @@ version without losing prior context, audit trail, or domain.
   the extracted text is persisted; the raw upload is staged in a temp file for parsing and
   deleted immediately, since ArangoDB is product-metadata storage, not a blob store. Parse
   failures are recorded on `metadata.extraction_errors` rather than losing the row.)*
-- **FR-15:** The system extracts structured requirements using existing document extraction logic, and those requirements can be promoted into an approvable `RequirementVersion`. *(Implemented. Extraction ran on upload and was persisted, but only as `ExtractedRequirements.to_summary_dict()` — a shape built for LLM prompting that reports **counts** (`requirements_by_type`, `success_criteria_count`) and drops requirement text entirely. Nothing read it, and it could not have seeded a requirement version even if something had: the content was gone. `_extracted_requirements_payload` (`graph_analytics_ai/product/service.py:3278`) now also stores a lossless payload under `metadata.extracted_requirements_draft`, in the same `{id, text, source}`-cored item shape the Copilot path emits, so both origins yield versions the rest of the product reads identically. `promote_extracted_requirements` (`graph_analytics_ai/product/service.py:3333`; `POST /api/documents/{document_id}/promote-requirements`, routed at `graph_analytics_ai/product/api.py:138`) turns that into a **DRAFT** version — deliberately not APPROVED, because machine extraction is a proposal and the workspace's single active version should only change once a human accepts it. `approve_requirement_version` (`graph_analytics_ai/product/service.py:3396`; `POST /api/requirement-versions/{requirement_version_id}/approve`, routed at `graph_analytics_ai/product/api.py:146`) then activates it and supersedes the prior approved set; the Copilot's approval path works *from an interview*, so without this an extraction-sourced version could be created but never activated. Both approval paths now share `_supersede_prior_approved_versions` (`graph_analytics_ai/product/service.py:3444`), which keeps the one-active-version invariant in a single place. The UI surfaces "Create Requirements Draft" (`frontend/src/components/workspace/SourceDocumentCanvas.tsx:57`) on the source-document canvas only when a promotable payload exists — extraction needs an LLM provider at upload time, so absence is legitimate and an always-failing button would be worse than none. Extraction is best-effort throughout: `_extract_requirements` (`graph_analytics_ai/product/service.py:3253`) catches every exception and returns `None`, so a missing provider or a failed extraction never blocks the upload — the document is still stored with its extracted text.)*
+- **FR-15:** The system extracts structured requirements using existing document extraction logic, and those requirements can be promoted into an approvable `RequirementVersion`. *(Implemented. Extraction ran on upload and was persisted, but only as `ExtractedRequirements.to_summary_dict()` — a shape built for LLM prompting that reports **counts** (`requirements_by_type`, `success_criteria_count`) and drops requirement text entirely. Nothing read it, and it could not have seeded a requirement version even if something had: the content was gone. `_extracted_requirements_payload` (`graph_analytics_ai/product/service.py:2820`) now also stores a lossless payload under `metadata.extracted_requirements_draft`, in the same `{id, text, source}`-cored item shape the Copilot path emits, so both origins yield versions the rest of the product reads identically. `promote_extracted_requirements` (`graph_analytics_ai/product/service.py:2875`; `POST /api/documents/{document_id}/promote-requirements`, routed at `graph_analytics_ai/product/api.py:138`) turns that into a **DRAFT** version — deliberately not APPROVED, because machine extraction is a proposal and the workspace's single active version should only change once a human accepts it. `approve_requirement_version` (`graph_analytics_ai/product/service.py:2938`; `POST /api/requirement-versions/{requirement_version_id}/approve`, routed at `graph_analytics_ai/product/api.py:146`) then activates it and supersedes the prior approved set; the Copilot's approval path works *from an interview*, so without this an extraction-sourced version could be created but never activated. Both approval paths now share `_supersede_prior_approved_versions` (`graph_analytics_ai/product/service.py:2986`), which keeps the one-active-version invariant in a single place. The UI surfaces "Create Requirements Draft" (`frontend/src/components/workspace/SourceDocumentCanvas.tsx:57`) on the source-document canvas only when a promotable payload exists — extraction needs an LLM provider at upload time, so absence is legitimate and an always-failing button would be worse than none. Extraction is best-effort throughout: `_extract_requirements` (`graph_analytics_ai/product/service.py:2795`) catches every exception and returns `None`, so a missing provider or a failed extraction never blocks the upload — the document is still stored with its extracted text.)*
 - **FR-16:** Users can approve requirement versions.
 - **FR-17:** Approved requirement versions are immutable. *(Implemented:
   `ProductRepository.update_requirement_version` in
@@ -737,7 +737,7 @@ version without losing prior context, audit trail, or domain.
   The two conditions are checked separately because a planned list can carry both, and a
   membership test alone passed a list whose other entry happened to match. Clauses 1 and 2
   remain open: the unvalidated value is still produced, and it round-trips through import,
-  which reads it back into `graph_algorithms` (`graph_analytics_ai/product/service.py:1881`).
+  which reads it back into `graph_algorithms` (`graph_analytics_ai/product/service.py:1718`).
   The substitution is recorded, not prevented. Reproduced while reviewing PR #30. Tracked as a
   drift alert on FR-18a.)*
 - **FR-19:** Users can manually create and edit draft use cases. *(Implemented:
@@ -767,13 +767,13 @@ version without losing prior context, audit trail, or domain.
   *(Implemented: parameters are stored flat on the product `AnalysisTemplate` (rather than the
   AI layer's nested `AlgorithmParameters`) so a single field can be patched without
   round-tripping a nested structure. `ProductService.update_analysis_template`
-  (`graph_analytics_ai/product/service.py:1556`) backs the per-row parameter editor ("Save
+  (`graph_analytics_ai/product/service.py:1393`) backs the per-row parameter editor ("Save
   Params") in `frontend/src/components/workspace/UseCaseTemplateCanvas.tsx:533`, which
   validates JSON client-side before submitting. Editing a DRAFT mutates it in place; editing
   an APPROVED template versions it instead — see FR-25.)*
 - **FR-24:** The system validates graph, algorithm, parameter, and result storage compatibility.
 - **FR-25:** Approved templates are versioned and immutable for completed runs.
-  *(Implemented: `approve_analysis_template` (`graph_analytics_ai/product/service.py:1668`)
+  *(Implemented: `approve_analysis_template` (`graph_analytics_ai/product/service.py:1505`)
   freezes a template, and editing an approved one creates the next version in the same lineage
   while the original flips to SUPERSEDED with a `superseded_by` pointer — so a completed run
   still resolves the exact row it executed, with the parameters it ran. `lineage_id` is stable
@@ -784,7 +784,7 @@ version without losing prior context, audit trail, or domain.
   editing an approved template produced v2 as a draft and left v1 superseded with its original
   `damping_factor` intact.)*
 - **FR-26:** The system can import supported template dictionaries from existing projects without executing arbitrary code.
-  *(Implemented: `import_analysis_templates` (`graph_analytics_ai/product/service.py:1699`)
+  *(Implemented: `import_analysis_templates` (`graph_analytics_ai/product/service.py:1536`)
   reads **only** the whitelisted fields in `IMPORTABLE_TEMPLATE_FIELDS` off each dict. Nothing
   in the payload is eval'd, exec'd, imported by name, or used to construct a caller-named
   type, so a dictionary carrying `__class__`, `cmd`, or `eval` keys is inert data — those keys
@@ -812,7 +812,7 @@ version without losing prior context, audit trail, or domain.
   outputs, so the existing step-detail panel renders them with no UI change.)*
 - **FR-30:** Users can cancel, retry, or resume runs where supported. *(Implemented:
   cancel via `ProductService.cancel_workflow_run`; retry and resume both go through
-  `update_workflow_step` (`graph_analytics_ai/product/service.py:2441`), which already
+  `update_workflow_step` (`graph_analytics_ai/product/service.py:2278`), which already
   handled `PAUSED → RUNNING` identically to `FAILED → RUNNING` (without the retry_count
   bump). The gap was purely presentational — the UI labelled every action "Retry Run"
   regardless of step status, so resume looked unimplemented.
@@ -827,7 +827,7 @@ version without losing prior context, audit trail, or domain.
   (`graph_analytics_ai/product/agentic_run_supervisor.py:723`). The service
   mirrors each GAE result into the workspace-scoped product catalog and
   appends its ID to `WorkflowRun.analysis_execution_ids`
-  (`graph_analytics_ai/product/service.py:2134` and `:2139`). Recording is
+  (`graph_analytics_ai/product/service.py:1971` and `:1976`). Recording is
   idempotent by GAE job ID; catalog-write failures become run warnings rather
   than changing a successful analysis into a failed run.)*
 
@@ -889,7 +889,7 @@ FR-31b/FR-31c and FR-34.
   PARALLEL_AGENTIC through `run_async` on a per-run event loop (worker threads
   have none), degrading to the sequential path if a runner lacks `run_async`.
   `_build_canonical_agentic_dag(parallel=True)`
-  (`graph_analytics_ai/product/service.py:1289`) emits the real shape — schema
+  (`graph_analytics_ai/product/service.py:1126`) emits the real shape — schema
   analysis and requirements extraction as concurrent roots converging on
   use-case generation, rather than a chain implying a dependency that does not
   exist. Sequential AGENTIC mode is unchanged, pinned by a test.)*
@@ -942,7 +942,7 @@ FR-31b/FR-31c and FR-34.
 
 - **FR-45:** Users can browse epochs, executions, templates, use cases, and
   requirements. *(Implemented: `ProductService.browse_analysis_catalog`
-  (`graph_analytics_ai/product/service.py:2302`) returns all five as records — templates and
+  (`graph_analytics_ai/product/service.py:2139`) returns all five as records — templates and
   use cases became real entities with FR-19..FR-26, replacing the bare ID strings this
   requirement was previously held Partial for. The "Epochs" and "Executions" cards render in
   `AnalysisCatalogCanvas` (`frontend/src/components/workspace/AnalysisCatalogCanvas.tsx:148`
@@ -954,7 +954,7 @@ FR-31b/FR-31c and FR-34.
   looking complete.)*
 - **FR-46:** Users can search executions by algorithm, status, epoch, date,
   graph, and workspace. *(Implemented: `ProductService.list_analysis_executions`
-  (`graph_analytics_ai/product/service.py:2271`) applies all six filters to workspace-scoped
+  (`graph_analytics_ai/product/service.py:2108`) applies all six filters to workspace-scoped
   rows, backed by the workspace/status/algorithm/epoch/graph/ date index
   (`ensure_persistent_indexes`, `graph_analytics_ai/product/storage/arangodb.py:208`). The
   filter bar above "Executions" in
@@ -966,13 +966,13 @@ FR-31b/FR-31c and FR-34.
   1.)*
 - **FR-47:** Users can view lineage from report to execution to template to use
   case to requirement. *(Implemented: `ProductService.get_analysis_lineage`
-  (`graph_analytics_ai/product/service.py:2422`) returns the ID chain plus the matching report
+  (`graph_analytics_ai/product/service.py:2259`) returns the ID chain plus the matching report
   and execution records; the "Trace" action per execution row renders it as an ordered
   "Lineage" trail in `frontend/src/components/workspace/AnalysisCatalogCanvas.tsx:380` via
   `getAnalysisLineage` (`frontend/src/lib/product-api/client.ts:415`). Template and use case
   render as IDs — the trail states this inline — until their product entities ship.)*
 - **FR-48:** Users can compare executions across epochs. *(Implemented:
-  `ProductService.compare_analysis_executions` (`graph_analytics_ai/product/service.py:2379`)
+  `ProductService.compare_analysis_executions` (`graph_analytics_ai/product/service.py:2216`)
   validates workspace scope and returns result-count and numeric performance-metric deltas
   against the first selected execution. Users pick executions with per-row checkboxes and
   compare from the "Comparison" card
@@ -994,7 +994,7 @@ FR-31b/FR-31c and FR-34.
   rather than reporting a silent success.
 
   Backend: `import_vertical_project`
-  (`graph_analytics_ai/product/service.py:1794`), exposed at
+  (`graph_analytics_ai/product/service.py:1631`), exposed at
   `POST /api/workspaces/{workspace_id}/vertical-projects/import`. No concrete
   source format existed for this requirement — the sibling repos it referred to
   are not present — so rather than guess at a third party's layout the product
@@ -1272,7 +1272,7 @@ older requirement, this section wins.
   tenant-scoped, and MUST warn when an analysis would span tenants rather than
   silently aggregating across them. An analysis that silently spans tenants is a
   wrong answer, not a slow one.
-  *(Implemented: `_validate_workspace_id` (`graph_analytics_ai/product/service.py:4223`). FR-65b is
+  *(Implemented: `_validate_workspace_id` (`graph_analytics_ai/product/service.py:3755`). FR-65b is
   unassigned; the lettering skips it.)*
 - **FR-66 (Per-named-graph profiles):** A connection profile may have
   zero or more `GraphProfile` rows per database — one per named graph
@@ -1309,7 +1309,7 @@ older requirement, this section wins.
   workspace-scoped, adding one does NOT change what is rendered until the active profile is
   changed — the UI MUST make the active profile visible rather than implying the newest
   connection is in use. *(Implemented: `ProductService.set_active_graph_profile`,
-  `graph_analytics_ai/product/service.py:324`; selector fed from `selectableGraphProfiles` at
+  `graph_analytics_ai/product/service.py:315`; selector fed from `selectableGraphProfiles` at
   `frontend/src/components/workspace/WorkspaceShell.tsx:788`. The final clause is written from
   an observed support question: a second connection profile was added and the UI was reported
   as "staying on" the first graph, which is this requirement working as designed.)*
@@ -1521,10 +1521,10 @@ older requirement, this section wins.
   `origin="autonomous"` so unattended runs do not accumulate in the curated Requirements list
   (FR-17*). *(Implemented. Entry point `POST
   /api/workspaces/{workspace_id}/autonomous-analysis` → `ProductService.autonomous_analysis`
-  (`graph_analytics_ai/product/service.py:1093`), reachable from the sidebar Analyze group
+  (`graph_analytics_ai/product/service.py:930`), reachable from the sidebar Analyze group
   (`isStartingAutonomousAnalysis`, `frontend/src/components/workspace/AssetExplorer.tsx:289`);
   the brief is built from the observed schema by `_build_autonomous_brief`
-  (`graph_analytics_ai/product/service.py:1202`); use cases are planned from real collection
+  (`graph_analytics_ai/product/service.py:1039`); use cases are planned from real collection
   counts and relationship types by `plan_use_cases`
   (`graph_analytics_ai/ai/generation/autonomous_plan.py:281`), and the chosen targets now
   reach execution — `_resolve_requested_collections`
@@ -1533,10 +1533,10 @@ older requirement, this section wins.
   whitelist is enforced in `_coerce_use_case` and verified non-vacuous; with no provider
   configured the mode falls back to `generate_discovery_use_cases`; autonomous artifacts are
   tagged `origin="autonomous"` with `ephemeral` set
-  (`graph_analytics_ai/product/service.py:1154` for the requirement version,
-  `graph_analytics_ai/product/service.py:1174` for the run) and ephemeral versions are
+  (`graph_analytics_ai/product/service.py:991` for the requirement version,
+  `graph_analytics_ai/product/service.py:1011` for the run) and ephemeral versions are
   filtered out of the curated list in `get_workspace_overview`
-  (`graph_analytics_ai/product/service.py:391`). "Reports what it chose and why": the
+  (`graph_analytics_ai/product/service.py:382`). "Reports what it chose and why": the
   planner's reason is carried on `UseCase.rationale`
   (`graph_analytics_ai/ai/generation/use_cases.py:47`) rather than folded into the
   description, and the Discovery Summary opens with the analysis selected, the algorithm, the
@@ -1583,7 +1583,7 @@ older requirement, this section wins.
   `FAILED` so ten reports claimed completion with zero results (`gae_orchestrator.py`,
   `ai/execution/executor.py`); "Delete Run", which hid a row locally while claiming an
   irreversible action (closed: `delete_workflow_run`,
-  `graph_analytics_ai/product/service.py:635`, wired through `deleteWorkflowRun`
+  `graph_analytics_ai/product/service.py:472`, wired through `deleteWorkflowRun`
   (`frontend/src/components/workspace/useWorkspaceData.ts:764`)); demo fixtures left in place
   when a workspace failed to load, so a live connection profile appeared deleted; FR-37's
   `artifact_refs` written only by tests, so every step reported "Artifacts: 0";
@@ -1788,10 +1788,10 @@ older requirement, this section wins.
   (`graph_analytics_ai/product/fastapi_app.py:250`, `_dispatch_as_caller`); a user without
   access gets 403 naming the database, a request without a login 401. On the platform the
   zero-config connect flow lists the databases the signed-in user can use
-  (`_list_platform_user_databases`, `graph_analytics_ai/product/service.py:2919`) and the UI
+  (`_list_platform_user_databases`, `graph_analytics_ai/product/connections.py:331`) and the UI
   creates a `platform_login` profile (`frontend/src/lib/product-api/client.ts:1583`). (c)
   done: starting a run records who started it (`STARTED_BY_KEY`,
-  `graph_analytics_ai/product/service.py:1367`) and the supervisor opens the run's graph as
+  `graph_analytics_ai/product/service.py:1204`) and the supervisor opens the run's graph as
   that user (`open_as_platform_user`,
   `graph_analytics_ai/product/agentic_run_supervisor.py:878`). (d) not yet done: GAE still
   logs in with the deployment's password (`gae_connection.py`, `/_open/auth`) and loads from
