@@ -45,10 +45,12 @@ acceptable.
 
 ### Verify before claiming done
 If you didn't run it, you didn't ship it. Before saying work is complete: build
-it, test it, actually exercise the changed path, and look at the output. Frontend:
-`npm run type-check`, `lint`, `test`, `build`. Backend: the test suite, `ruff`,
-`mypy`. Claiming "I've implemented X" without verifying X works is not a mistake,
-it's a false statement.
+it, test it, actually exercise the changed path, and look at the output. Frontend
+(`frontend/`): `npm run typecheck`, `test`, `build` (no lint is configured).
+Backend: `pytest`, plus the CI gates in `.github/workflows/ci.yml` — `flake8
+--select=E9,F63,F7,F82` and `black --check graph_analytics_ai tests` fail the
+build; `mypy` is advisory. Claiming "I've implemented X" without verifying X
+works is not a mistake, it's a false statement.
 
 ### Comprehensiveness over simplification
 This is production software; simplification is the enemy of completeness. Every
@@ -92,7 +94,8 @@ the test reads it, and never use `any` to make a mock "flexible" — that disabl
 the safety net. This rule exists because of a real bug: a mocked `ApiError` took
 `(status, message)` while the real class takes `(status, body)`; every test was
 internally consistent, CI was green, and the error-handling assertions proved
-nothing. Jest specifics are in `frontend/AGENTS.md`.
+nothing. The frontend uses vitest (mocks are `vi.fn()`); its tests live in
+`__tests__/` directories beside the source under `frontend/src/`.
 
 ### Checkpoint regularly
 Commit early, push often; large uncommitted changesets are disasters waiting to

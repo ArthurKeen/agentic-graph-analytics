@@ -1,5 +1,10 @@
 # Graph Analytics AI - Development Roadmap
 
+> **Historical plan.** This is the roadmap as written at v1.0.0. Phases 1-7 below all
+> shipped in v3.0.0 (December 2025; see the [Changelog](../../CHANGELOG.md)), and the
+> current version is 3.1.0. Current requirements, and what remains open, are tracked
+> in the [PRD](../PRD_AGENTIC_GRAPH_ANALYTICS_UI.md).
+
 ## Overview
 
 This roadmap outlines the development plan for the Graph Analytics AI library, including both core GAE orchestration features and the AI-assisted workflow automation.
@@ -263,7 +268,7 @@ This roadmap outlines the development plan for the Graph Analytics AI library, i
 - Need for adaptive execution
 - Better quality and explainability
 
-See `AGENTIC_WORKFLOW_ANALYSIS.md` for detailed analysis.
+See the [Agentic Workflow Guide](../user-guide/AGENTIC_WORKFLOW.md) for the implemented design.
 
 ## Future Enhancements (Post v2.1.0)
 
@@ -317,7 +322,7 @@ See `AGENTIC_WORKFLOW_ANALYSIS.md` for detailed analysis.
 ### External
 - LLM API access (OpenAI, Anthropic, or custom)
 - ArangoDB database access
-- Python 3.8+
+- Python 3.10+ (`python_requires` in `setup.py`; CI tests 3.10, 3.11 and 3.12)
 
 ### Internal
 - Existing GAE orchestration (v1.0.0)

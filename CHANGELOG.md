@@ -7,6 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+Changes merged since the version was set to 3.1.0 (#33, 2026-11-19). The 3.1.0 release
+itself, and the work between 3.0.0 and it, are not yet recorded in this file; see
+`git log`.
+
+### Added
+- Scheduled health probe for the deployed service, `scripts/healthz-probe.sh` (#37)
+
+### Changed
+- Workspace UI shell restyled on the Arango design system: self-hosted Inter and
+  Geist Mono, design-system palette and type scale (#54)
+- `graph_analytics_ai/product/service.py` split into modules with no change to the
+  import surface: `views.py` (#50), `RetentionMixin` (#51), `UseCaseMixin` and
+  `GraphSetMixin` (#52), `DiscoveryMixin` (#55), `ConnectionsMixin` (#56)
+- BYOC deploy tool pin bumped to `arango-byoc-deploy` 0df20e4, which refuses a stale
+  bundle (#39); BYOC deploy config `arango-byoc.toml` restored (#35)
+- Contributing guide: a signed Contributor License Agreement is required before a
+  pull request can merge (#53)
+
+### Fixed
+- Every hard-delete path writes its audit event before deleting, and records a
+  `<action>_failed` event if the delete then fails (FR-53) (#57)
+
+- `.env.example` no longer sets `ARANGO_TIMEOUT=30`, which overrode the 300 s
+  default with a value too low for large graphs; `mcp_config.example.json` uses
+  OpenRouter, the only implemented LLM provider; `.env.test` is gitignored
+- Documentation checked against the code: README, contributor and onboarding docs,
+  feature guides, API reference and the published article, one-pager and deck
+
+### Removed
+- Superseded `scripts/byoc_deploy.py` and its tests (#41)
+- Uncollected root-level `test_connection.py` and `test_custom_vertical.py`, and
+  `scripts/patch_empty_adtech_reports.py` (#49); use
+  `python -m graph_analytics_ai.cli.test_connection` to test a connection
+
+---
+
 ## [3.0.0] - 2025-12-12 - MAJOR RELEASE 
 
 ### Added - Complete Platform (All 10 Phases)
@@ -208,9 +246,9 @@ Review new documentation in `docs/` for updated usage patterns.
 
 ## Links
 
-- **Repository:** https://github.com/ArthurKeen/graph-analytics-ai
+- **Repository:** https://github.com/arango-solutions-org/agentic-graph-analytics
 - **Documentation:** [docs/README.md](docs/README.md)
-- **Issues:** https://github.com/ArthurKeen/graph-analytics-ai/issues
+- **Issues:** https://github.com/arango-solutions-org/agentic-graph-analytics/issues
 - **Changelog:** This file
 
 ---

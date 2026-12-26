@@ -7,22 +7,26 @@ This directory contains integration tests that require real external services:
 
 ## Running Integration Tests
 
-Integration tests are marked with `@pytest.mark.integration` and are **skipped by default**.
+Every test in this directory is **skipped by default**: `conftest.py` here skips any
+test whose keywords include `integration` — the `@pytest.mark.integration` marker or
+this directory's name — unless `--run-integration` is passed.
 
-### Run All Tests (Unit + Integration)
-```bash
-pytest tests/ --run-integration
-```
+The `--run-integration` option is registered by `tests/integration/conftest.py`, so
+pytest only recognises it when the path you pass is this directory or a file in it.
+`pytest tests/ --run-integration` fails with "unrecognized arguments".
 
 ### Run Only Integration Tests
 ```bash
-pytest tests/integration/ -v
+pytest tests/integration/ --run-integration -v
 ```
 
 ### Run Specific Integration Test
 ```bash
-pytest tests/integration/test_workflow_e2e.py::test_complete_workflow -v
+pytest tests/integration/test_workflow_e2e.py::TestWorkflowE2E::test_complete_workflow_with_real_services --run-integration -v
 ```
+
+Tests that use the `check_env_vars` fixture also skip themselves when
+`OPENROUTER_API_KEY` or `ARANGO_PASSWORD` is unset.
 
 ## Test Categories
 
@@ -38,19 +42,22 @@ Tests the complete agentic workflow from business requirements to generated outp
 Tests actual GAE algorithm execution with real engines.
 
 **Requirements:**
-- `ARANGO_GRAPH_TOKEN` or ArangoDB credentials
+- `OPENROUTER_API_KEY` and `ARANGO_PASSWORD` (checked by the `check_env_vars` fixture)
+- GAE credentials as read by `GAEConfig`: `GAE_DEPLOYMENT_MODE`, and for AMP
+  `ARANGO_GRAPH_API_KEY_ID` / `ARANGO_GRAPH_API_KEY_SECRET` (`ARANGO_GRAPH_TOKEN` optional)
 - GAE access (AMP or self-managed)
 - Test database with graph data
 
-### LLM Integration Tests (`test_llm_integration.py`)
-Tests LLM provider interactions.
+### Report Quality Tests (`test_report_quality.py`)
+Tests report generation and insight quality against a mocked LLM provider.
 
 **Requirements:**
-- `OPENROUTER_API_KEY` or `OPENAI_API_KEY`
+- None beyond `--run-integration` (the LLM is mocked)
 
 ## Test Configuration
 
-Tests use environment variables for configuration. Create a `.env.test` file:
+Tests use environment variables for configuration. Create a `.env.test` file in the
+repository root (if it is absent, the fixtures fall back to `.env`):
 
 ```bash
 # LLM Configuration
@@ -64,8 +71,9 @@ ARANGO_USER=root
 ARANGO_PASSWORD=test_password
 
 # GAE Configuration (for GAE tests)
-ARANGO_GRAPH_TOKEN=your_token_here
 GAE_DEPLOYMENT_MODE=amp
+ARANGO_GRAPH_API_KEY_ID=your_key_id
+ARANGO_GRAPH_API_KEY_SECRET=your_key_secret
 ```
 
 ## Test Data
@@ -73,7 +81,6 @@ GAE_DEPLOYMENT_MODE=amp
 Test fixtures are in `fixtures/` directory:
 - `test_use_case.md` - Sample business requirements
 - `test_database_setup.py` - Script to create test database
-- `sample_graph_data.json` - Sample graph for testing
 
 ## CI/CD Integration
 
@@ -83,8 +90,13 @@ To run integration tests in CI/CD:
 2. Use test database (not production!)
 3. Run with appropriate markers:
    ```bash
-   pytest tests/ -m "not slow" --run-integration
+   pytest tests/integration/ -m "not slow" --run-integration
    ```
+
+These suites are not run by `.github/workflows/ci.yml`. CI does run the
+database-backed storage suites (`tests/catalog/test_storage.py`,
+`tests/product/test_storage.py`) against an ArangoDB service container; those skip
+themselves when `ARANGO_TEST_URL` is unset, and CI fails the build if any of them skip.
 
 ## Best Practices
 

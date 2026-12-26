@@ -13,9 +13,9 @@
 | Metric | Value | Target | Status |
 |--------|-------|--------|--------|
 | **Test Coverage** | 90%+ | 80%+ | Excellent |
-| **Total Tests** | 150+ | 100+ | Exceeds |
-| **Unit Tests** | 130+ | - | Good |
-| **Integration Tests** | 20+ | - | Good |
+| **Total Tests** | 1,129 collected (2026-12-26) | 100+ | Exceeds |
+| **Unit Tests (`tests/unit/`)** | 827 | - | Good |
+| **Integration Tests (`tests/integration/`)** | 16, skipped without `--run-integration` | - | Good |
 | **Test Runtime** | < 30s | < 60s | Fast |
 
 ---
@@ -35,7 +35,7 @@ pytest --cov=graph_analytics_ai tests/
 pytest tests/unit/ai/agents/test_base.py
 
 # Run specific test
-pytest tests/unit/ai/agents/test_base.py::test_agent_creation
+pytest tests/unit/ai/agents/test_base.py::TestAgentBase::test_import_agent
 
 # Run with verbose output
 pytest -v
@@ -61,6 +61,7 @@ open htmlcov/index.html
 ```
 tests/
  conftest.py # Shared fixtures
+ test_*.py # Core library tests (config, GAE, results, platform auth, ...)
  unit/ # Unit tests
  ai/
  agents/ # Agent tests
@@ -68,15 +69,22 @@ tests/
  schema/ # Schema analysis tests
  documents/ # Document processing tests
  execution/ # Execution tests
+ generation/ # PRD and use-case generation tests
  reporting/ # Reporting tests
  templates/ # Template tests
+ tracing/ # Tracing tests
  workflow/ # Workflow tests
- ...
- integration/ # Integration tests
- test_complete_workflow.py
+ product/ # Product service and API tests
+ catalog/ # Analysis catalog tests (test_storage.py needs ARANGO_TEST_URL)
+ product/ # test_storage.py: product storage against a real ArangoDB
+ integration/ # Integration tests (need --run-integration)
+ conftest.py
+ test_workflow_e2e.py
+ test_gae_execution_e2e.py
+ test_report_quality.py
  fixtures/ # Test data
- sample_documents/
- sample_schemas/
+ test_use_case.md
+ test_database_setup.py
 ```
 
 ---
@@ -335,11 +343,11 @@ pytest --cov=graph_analytics_ai --cov-fail-under=80 tests/
 # 4. Format code
 black graph_analytics_ai/ tests/
 
-# 5. Check types (if mypy installed)
-mypy graph_analytics_ai/
+# 5. Check types (advisory in CI)
+mypy graph_analytics_ai --ignore-missing-imports
 
-# 6. Lint (if pylint installed)
-pylint graph_analytics_ai/
+# 6. Lint (the hard-failing CI selection)
+flake8 graph_analytics_ai tests --count --select=E9,F63,F7,F82 --show-source --statistics
 ```
 
 ### Verify Changes
@@ -347,8 +355,8 @@ pylint graph_analytics_ai/
 # 7. Run only affected tests
 pytest tests/unit/ai/agents/ # If you changed agents
 
-# 8. Run integration tests
-pytest tests/integration/
+# 8. Run integration tests (needs real services; see tests/integration/README.md)
+pytest tests/integration/ --run-integration
 
 # 9. Check for regressions
 pytest --lf # Run last failed tests
@@ -406,36 +414,24 @@ pytest -m "not slow"
 
 ### GitHub Actions Workflow
 
-```yaml
-# .github/workflows/tests.yml
-name: Tests
+CI is defined in `.github/workflows/ci.yml` and runs on pushes and pull requests to
+`main` and `develop`.
 
-on: [push, pull_request]
+**`test` job** (Python 3.10, 3.11 and 3.12):
+- Installs with `pip install -e .` and `pip install -r requirements-dev.txt`
+- Starts an `arangodb:3.12.11` service container and sets `ARANGO_TEST_URL`
+- Runs the database-backed storage suites (`tests/catalog/test_storage.py`,
+  `tests/product/test_storage.py`) and fails the build if any of them skip
+- Runs `pytest --cov=graph_analytics_ai --cov-report=term-missing --cov-report=xml`
+  and uploads coverage to Codecov
 
-jobs:
- test:
- runs-on: ubuntu-latest
- 
- steps:
- - uses: actions/checkout@v2
- 
- - name: Set up Python
- uses: actions/setup-python@v2
- with:
- python-version: '3.8'
- 
- - name: Install dependencies
- run: |
- pip install -e .
- pip install -r requirements-dev.txt
- 
- - name: Run tests
- run: |
- pytest --cov=graph_analytics_ai --cov-report=xml tests/
- 
- - name: Upload coverage
- uses: codecov/codecov-action@v2
-```
+**`lint` job** (Python 3.11):
+- `flake8 graph_analytics_ai tests --select=E9,F63,F7,F82` (fails the build), then a
+  full flake8 pass with `--exit-zero` (report only)
+- `black --check graph_analytics_ai tests` (fails the build)
+- `mypy graph_analytics_ai --ignore-missing-imports || true` (advisory)
+
+Integration tests in `tests/integration/` are not run in CI.
 
 ---
 
@@ -503,11 +499,11 @@ def test_with_temp_file():
 
 ## Test Metrics
 
-### Current Stats (v3.0.0)
+### Current Stats (v3.1.0)
 
-- **Total Tests:** 150+
-- **Unit Tests:** 130+
-- **Integration Tests:** 20+
+- **Total Tests:** 1,129 collected (2026-12-26)
+- **Unit Tests (`tests/unit/`):** 827
+- **Integration Tests (`tests/integration/`):** 16
 - **Coverage:** 90%+
 - **Avg Test Time:** 0.2s
 - **Total Test Time:** < 30s

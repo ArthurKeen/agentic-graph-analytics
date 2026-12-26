@@ -13,26 +13,38 @@ These are the same agreements as for ArangoDB itself. To sign, fill in and sign 
 
 ## Getting Started
 
-1. Fork the repository
-2. Clone your fork: `git clone https://github.com/yourusername/graph-analytics-ai.git`
+1. Fork the repository ([arango-solutions-org/agentic-graph-analytics](https://github.com/arango-solutions-org/agentic-graph-analytics))
+2. Clone your fork: `git clone https://github.com/<your-username>/agentic-graph-analytics.git`
 3. Create a branch: `git checkout -b feature/your-feature-name`
-4. Install in development mode: `pip install -e .[dev]`
+4. Install in development mode: `pip install -e ".[dev]"`
 
 ## Development Setup
 
 ```bash
 # Install dependencies
 pip install -r requirements.txt
-pip install -e .[dev]
+pip install -e ".[dev]"
 
 # Run tests
 pytest
 
-# Run linting
-black graph_analytics_ai/
-flake8 graph_analytics_ai/
-mypy graph_analytics_ai/
+# Run the CI lint gates (.github/workflows/ci.yml)
+black --check graph_analytics_ai tests
+flake8 graph_analytics_ai tests --count --select=E9,F63,F7,F82 --show-source --statistics
+mypy graph_analytics_ai --ignore-missing-imports   # advisory in CI
 ```
+
+The frontend lives in `frontend/` (Next.js, tested with vitest). CI does not build it,
+so run these yourself when you change it:
+
+```bash
+cd frontend
+npm run typecheck
+npm test
+npm run build
+```
+
+See [AGENTS.md](AGENTS.md) for the engineering rules that apply to every change.
 
 ## Code Style
 

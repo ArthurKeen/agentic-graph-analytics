@@ -2,27 +2,70 @@
 
 This file documents all environment variables that can be used to configure the platform.
 
+Test-only variables (`ARANGO_TEST_URL` and friends) are covered in
+[TESTING.md](development/TESTING.md) and `tests/integration/README.md`; one-off scripts
+under `scripts/` read their own.
+
 ## Database Configuration
 
+Read by `ArangoConfig` (`graph_analytics_ai/config.py`).
+
 ```bash
-# ArangoDB connection
-ARANGO_HOST=localhost
-ARANGO_PORT=8529
-ARANGO_USERNAME=root
+# ArangoDB connection (required)
+ARANGO_ENDPOINT=https://your-cluster.arangodb.cloud:8529
 ARANGO_PASSWORD=your_password
-ARANGO_DATABASE=_system
+ARANGO_DATABASE=your_database
+
+# Optional
+ARANGO_USER=root                 # default: root
+ARANGO_VERIFY_SSL=true           # default: true
+ARANGO_TIMEOUT=300               # seconds, default: 300
+
+# Disabling SSL verification is refused when ENVIRONMENT is production/prod
+# (the default). Set ENVIRONMENT=development to allow ARANGO_VERIFY_SSL=false.
+ENVIRONMENT=production
 ```
+
+## GAE Connection
+
+Read by `GAEConfig` (`graph_analytics_ai/config.py`).
+
+```bash
+# amp (default; also managed, arangograph) or self_managed (also self-managed, genai)
+GAE_DEPLOYMENT_MODE=amp
+
+# Required when GAE_DEPLOYMENT_MODE=amp
+ARANGO_GRAPH_API_KEY_ID=your-api-key-id
+ARANGO_GRAPH_API_KEY_SECRET=your-api-key-secret
+
+# Optional (amp only)
+ARANGO_GRAPH_TOKEN=              # pre-generated token; generated via oasisctl if unset
+ARANGO_GAE_PORT=8829             # default: 8829
+```
+
+Self-managed mode needs no extra GAE credentials; it uses the ArangoDB connection above.
 
 ## LLM Configuration
 
+Read by `graph_analytics_ai/ai/llm/factory.py`.
+
 ```bash
-# OpenRouter API configuration
+# Provider: openrouter (default). The factory also names openai and anthropic,
+# but their provider modules are not in this package, so only openrouter works.
+LLM_PROVIDER=openrouter
+
+# API key: <PROVIDER>_API_KEY first, then LLM_API_KEY
 OPENROUTER_API_KEY=your_api_key_here
-LLM_MODEL=anthropic/claude-3.5-sonnet
+
+# Model: <PROVIDER>_MODEL first, then LLM_MODEL, then the provider default
+# (openrouter: google/gemini-2.5-flash). Any OpenRouter model id works.
+OPENROUTER_MODEL=google/gemini-2.5-flash
 
 # LLM Provider settings
-LLM_TEMPERATURE=0.7
-LLM_MAX_TOKENS=4000
+LLM_TEMPERATURE=0.7              # default: 0.7
+LLM_MAX_TOKENS=4000              # default: 4000
+LLM_TIMEOUT=60                   # seconds, default: 60
+LLM_MAX_RETRIES=3                # default: 3
 ```
 
 ## GAE Engine Management
@@ -37,6 +80,27 @@ GAE_AUTO_CLEANUP=true
 # Automatically cleanup existing engines before starting new ones (default: true)
 # Set to "false" to fail fast if engines are already running (prevents accidental double billing)
 GAE_AUTO_CLEANUP_EXISTING=true
+
+# How a graph is loaded into the engine: auto (default), inline_aql or collections
+GAE_LOAD_STRATEGY=auto
+
+# Set to 1/true/yes to force whole-collection loading instead of loaddataaql
+GAE_DISABLE_LOADDATAAQL=
+
+# Analyses run at once on the shared engine in the agentic workflow (default: 2)
+GAE_MAX_CONCURRENT_ANALYSES=2
+
+# Retries for transient engine API errors during rollout (default: 5)
+GAE_ENGINE_API_RETRIES=5
+
+# Log transient engine API errors after retries are exhausted (default: false)
+GAE_LOG_TRANSIENT_ERRORS=false
+
+# Seconds a just-submitted job may report "not found" before it counts as failed (default: 15)
+GAE_JOB_NOT_FOUND_GRACE_SECONDS=15
+
+# Silence urllib3 insecure-request warnings when SSL verification is off (default: true)
+ARANGO_SUPPRESS_INSECURE_WARNINGS=true
 ```
 
 **Important Notes**:
@@ -99,31 +163,86 @@ GAE_PLATFORM_USE_LLM_REPORTING=false
 # Reports will use improved heuristic insights
 ```
 
-## Workflow Configuration
+## Schema Acquisition
 
 ```bash
-# Output directory for workflow artifacts
-WORKFLOW_OUTPUT_DIR=./workflow_output
+# Schema acquisition strategy used by the agentic workflow (default: auto).
+# auto escalates to the LLM on hard collections; heuristic is fast and LLM-free.
+AGA_SCHEMA_STRATEGY=auto
+```
 
-# Enable verbose logging
-WORKFLOW_VERBOSE=true
+## Product API
+
+Read by `graph_analytics_ai/product/` (the `gaai-product-api` server).
+
+```bash
+# Start the agentic run supervisor so AGENTIC runs actually execute (default: off)
+AGA_ENABLE_AGENTIC_SUPERVISOR=1
+
+# Supervisor limits
+AGA_AGENTIC_MAX_WORKERS=2        # concurrent runs, default: 2
+AGA_AGENTIC_MAX_EXECUTIONS=3     # executions per run, 1-5, default: 3
+
+# Permitted CORS origins, comma-separated
+# (default: http://localhost:3000, http://127.0.0.1:3000)
+AGA_PRODUCT_CORS_ORIGINS=http://localhost:3000
+
+# Directory of the exported frontend served by the BYOC app
+AGA_STATIC_DIR=
+```
+
+## Arango Platform (BYOC) Deployment
+
+Read by `graph_analytics_ai/platform_auth.py` and `scripts/platform/entrypoint`.
+`ARANGO_DEPLOYMENT_ENDPOINT`, `ARANGO_DEPLOYMENT_CA` and
+`INTEGRATION_HTTP_ADDRESS(_FULL)` are injected by the platform; the rest are
+overrides.
+
+```bash
+AGA_PLATFORM_AUTH=auto           # set off/0/false/no to disable platform login
+AGA_SERVICE_USER=aga-service     # default: aga-service
+AGA_SIDECAR_TOKEN_LIFETIME_S=3600  # default: 3600
+AGA_PLATFORM_VERIFY_TLS=auto     # auto, on or off
+AGA_PLATFORM_CA_BUNDLE=          # CA bundle path for platform TLS
+
+# Entrypoint
+PORT=8000                        # default: 8000
+SERVICE_URL_PATH_PREFIX=
+AGA_ALLOW_LOOPBACK_ARANGO=       # 1/true/yes allows a localhost ARANGO_ENDPOINT
+AGA_SKIP_INSTALL=                # 1/true/yes skips the dependency install
+UV_BINARY=                       # path to a uv binary
+```
+
+## Oasis Token Helper
+
+Read by `graph_analytics_ai/auth/oasis_token_helper.py`.
+
+```bash
+OASIS_KEY_ID=your-key-id
+OASIS_KEY_SECRET=your-key-secret
+OASIS_TOKEN=                     # use this token instead of generating one
+OASIS_TOKEN_CACHE_DIR=~/.cache/oasis  # default: ~/.cache/oasis
 ```
 
 ## Example .env File
 
-Create a `.env` file in the project root with your configuration:
+Copy `.env.example` to `.env` in the project root and fill in your configuration:
 
 ```bash
 # Database
-ARANGO_HOST=localhost
-ARANGO_PORT=8529
-ARANGO_USERNAME=root
+ARANGO_ENDPOINT=https://your-cluster.arangodb.cloud:8529
+ARANGO_USER=root
 ARANGO_PASSWORD=your_secure_password
 ARANGO_DATABASE=graph_analytics
 
+# GAE
+GAE_DEPLOYMENT_MODE=amp
+ARANGO_GRAPH_API_KEY_ID=your-api-key-id
+ARANGO_GRAPH_API_KEY_SECRET=your-api-key-secret
+
 # LLM
 OPENROUTER_API_KEY=sk-or-v1-xxxxxxxxxxxxx
-LLM_MODEL=anthropic/claude-3.5-sonnet
+LLM_MODEL=google/gemini-2.5-flash
 
 # Reporting (use defaults or customize)
 GAE_PLATFORM_USE_LLM_REPORTING=true
@@ -137,7 +256,7 @@ GAE_PLATFORM_LLM_REPORTING_TIMEOUT=30
 
 The platform automatically loads environment variables from:
 1. System environment variables
-2. `.env` file in the project root (using python-dotenv)
+2. `.env` in the current working directory, or else in the project root (using python-dotenv); variables already set in the environment win
 
 To use a custom .env file location:
 ```python
