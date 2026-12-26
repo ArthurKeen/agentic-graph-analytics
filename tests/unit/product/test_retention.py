@@ -399,15 +399,37 @@ def test_a_sweep_that_dies_half_way_still_records_what_it_deleted():
         service.apply_retention_policy(workspace.workspace_id, dry_run=False)
 
     assert len(repository.deleted) == 3, "three documents were really deleted"
-    events = [
+
+    # FR-53: the record of the sweep exists BEFORE any row is removed, so the
+    # opening event is written even though the sweep then dies. It carries the
+    # planned scope, which is all that is known at that point.
+    opening = [
         event
         for event in repository.audit_events
         if event.action == "apply_retention_policy"
     ]
-    assert len(events) == 1, "the deletions that happened must be recorded"
-    assert events[0].details["removed"] == 3
-    assert events[0].details["failed"] is True
-    assert "unreachable" in events[0].details["error"]
+    assert len(opening) == 1, "the sweep must be recorded before it deletes"
+    assert "removed" not in opening[0].details, (
+        "the opening event cannot know the actual count; claiming one would "
+        "assert a deletion that had not happened yet"
+    )
+
+    # The actual count and the failure land on the correcting event.
+    failed = [
+        event
+        for event in repository.audit_events
+        if event.action == "apply_retention_policy_failed"
+    ]
+    assert len(failed) == 1, "the deletions that happened must be recorded"
+    assert failed[0].details["removed"] == 3
+    assert failed[0].details["failed"] is True
+    assert "unreachable" in failed[0].details["error"]
+
+    # The ordering is the requirement, so assert it directly rather than
+    # inferring it from the events existing.
+    assert (
+        repository.audit_events[0].action == "apply_retention_policy"
+    ), "the opening event must be the first thing written, before the deletes"
 
 
 def test_a_failed_sweep_is_not_marked_as_applied():
