@@ -472,7 +472,7 @@ Have suggestions for chart improvements? Let us know!
 ## Related Documentation
 
 - [Execution Reporting Guide](EXECUTION_REPORTING_GUIDE.md)
-- [Report Generation Guide](../README.md#example-5-report-generation)
+- [Report Generation Guide](../README.md#example-4-report-generation)
 - [Workflow Tracing Guide](WORKFLOW_TRACING_GUIDE.md)
 - [Customer Project Instructions](customer-projects/INSTRUCTIONS.md)
 
