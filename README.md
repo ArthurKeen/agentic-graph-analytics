@@ -630,12 +630,16 @@ gaai status --output-dir results/
 
 The library now includes reusable command-line utilities for common tasks:
 
-**Token Management:**
+**Token Management (AMP):** `GAEManager` gets its token from
+`ARANGO_GRAPH_TOKEN`, then a cache in `~/.cache/oasis`, then `oasisctl`, so with
+`ARANGO_GRAPH_API_KEY_ID`/`_SECRET` set there is nothing to run. The helper is for
+when `oasisctl` fails, and it writes to the same cache
+([guide](docs/OASIS_TOKEN_HELPER_GUIDE.md)):
 ```bash
-# Get or refresh OASIS token for AMP authentication
+# Get or refresh the token, and cache it (offers to take one by hand if oasisctl fails)
 python -m graph_analytics_ai.auth.oasis_token_helper
 
-# Check token status
+# Check where the token comes from and when it expires
 python -m graph_analytics_ai.auth.oasis_token_helper --status
 
 # Force refresh

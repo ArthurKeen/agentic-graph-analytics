@@ -1,321 +1,135 @@
-# OASIS Token Helper Usage Guide
+# OASIS Token Helper Guide
 
-This helper script manages ArangoDB Managed Platform (AMP) authentication tokens with intelligent caching to avoid certificate issues with `oasisctl`.
+On the Arango Managed Platform (AMP), the Graph Analytics Engine API needs an
+access token. `GAEManager` gets one for you through the token helper
+(`graph_analytics_ai.auth.oasis_token_helper`) and caches it on disk. The
+cache exists because `oasisctl`, which mints tokens, fails intermittently on
+macOS with certificate errors; with a cache it runs about once a day.
 
-## Quick Start
+## Where the token comes from
 
-### Method 1: Direct Usage
+`GAEManager` and the helper use the same sources, in this order:
 
-```bash
-# Get or refresh token (interactive)
-python scripts/oasis_token_helper.py
+1. **`ARANGO_GRAPH_TOKEN`**, if set. Its expiry is read from the token's
+   `exp` claim when it has one, so an old token is renewed before it fails.
+   If the token carries no expiry, it is treated as valid for 24 hours from
+   when it was loaded.
+2. **The cache**, `~/.cache/oasis/token.json`, if it holds a token for the
+   same API key that is not within an hour of expiring.
+3. **`oasisctl login`**, using `ARANGO_GRAPH_API_KEY_ID` and
+   `ARANGO_GRAPH_API_KEY_SECRET`. The new token is written to the cache.
 
-# Export to environment
-export OASIS_TOKEN=$(python scripts/oasis_token_helper.py --quiet)
+A token is renewed an hour before it expires, and once more if the API
+answers 401. A renewal first checks the cache: if another process (or the
+CLI below) already cached a different token, that one is used instead of
+calling `oasisctl` again.
 
-# Now run your workflows
-python your_analysis.py
-```
+So with the API key in `.env` you normally need to do nothing. The CLI is
+for the cases where `oasisctl` fails, or where another tool wants the token.
 
-### Method 2: Use in Python Code
-
-```python
-# At the top of your script
-from scripts.oasis_token_helper import get_or_refresh_token
-import os
-
-# Get token and set environment variable
-token = get_or_refresh_token()
-if token:
-    os.environ["OASIS_TOKEN"] = token
-else:
-    print("Failed to obtain token")
-    exit(1)
-
-# Now use agentic-graph-analytics normally
-from graph_analytics_ai import GAEManager
-# ... rest of your code
-```
-
-## Features
-
-### 1. Automatic Token Caching
-- Tokens are cached for 22 hours (refreshed 2 hours before expiry)
-- Cache location: `~/.cache/oasis/token.json`
-- Reduces `oasisctl` calls to once per day
-
-### 2. Multiple Token Sources
-1. **Environment Variable** - Uses `OASIS_TOKEN` if already set
-2. **Cache** - Uses cached token if valid
-3. **oasisctl** - Generates new token with API credentials
-4. **Manual Input** - Fallback for certificate issues
-
-### 3. Certificate Error Handling
-- Detects certificate verification errors
-- Provides helpful troubleshooting steps
-- Offers manual token input as fallback
-
-### 4. Token Status Monitoring
+## Command line
 
 ```bash
-# Check token status
-python scripts/oasis_token_helper.py --status
+python -m graph_analytics_ai.auth.oasis_token_helper            # get or refresh, and cache
+python -m graph_analytics_ai.auth.oasis_token_helper --status   # where the token comes from, when it expires
+python -m graph_analytics_ai.auth.oasis_token_helper --refresh  # mint a new one even if one is cached
+python -m graph_analytics_ai.auth.oasis_token_helper --clear    # delete the cached token
 ```
 
-Output:
-```
-OASIS Token Status
-============================================================
-Environment: Not set
-Cached Token: Found
-  Created: 2026-01-14 09:30:00
-  Age: 2.5 hours
-  Expires in: 21.5 hours
-  Status: Valid
-============================================================
-```
+The CLI reads the same `.env` as the library. `python scripts/oasis_token_helper.py`
+still works and runs the same code.
 
-## Command-Line Options
+### When `oasisctl` fails
 
-```bash
-# Get or refresh token (default)
-python scripts/oasis_token_helper.py
+Run the helper in a terminal. When `oasisctl` fails it offers to take a token
+by hand: answer `y` and paste a token minted on a machine where `oasisctl`
+works (`oasisctl login --key-id=<id> --key-secret=<secret>`). The pasted
+token is cached, and `GAEManager` uses it until it expires.
 
-# Force refresh (ignore cache)
-python scripts/oasis_token_helper.py --refresh
+Two other fixes for the macOS certificate error:
 
-# Show token status
-python scripts/oasis_token_helper.py --status
-
-# Clear cached token
-python scripts/oasis_token_helper.py --clear
-
-# Quiet mode (only output token)
-python scripts/oasis_token_helper.py --quiet
-```
-
-## Environment Variables
-
-### Required for Token Generation
-```bash
-export OASIS_KEY_ID="your_api_key_id"
-export OASIS_KEY_SECRET="your_api_key_secret"
-```
-
-### Optional
-```bash
-# Pre-existing token (bypasses generation)
-export OASIS_TOKEN="your_token"
-
-# Custom cache directory
-export OASIS_TOKEN_CACHE_DIR="$HOME/my_cache"
-```
-
-## Handling Certificate Issues
-
-If you encounter certificate errors with `oasisctl`:
-
-### Option 1: Use Cached Token (Recommended)
-```bash
-# Generate token once (may need to do on different machine or with workarounds)
-python scripts/oasis_token_helper.py
-
-# Token is now cached for 22 hours (24-hour lifetime, refreshed 2 hours early)
-# All subsequent runs use the cache automatically
-```
-
-### Option 2: Manual Token Input
-```bash
-# Run the helper
-python scripts/oasis_token_helper.py
-
-# When oasisctl fails, choose manual input (y)
-# Paste token from ArangoDB Cloud console or another machine
-```
-
-### Option 3: Update oasisctl
 ```bash
 brew upgrade arangodb/tap/oasisctl
-```
-
-### Option 4: Certificate Path Workaround
-```bash
-# Set certificate path before running
 export SSL_CERT_FILE=$(python -c "import certifi; print(certifi.where())")
-python scripts/oasis_token_helper.py
 ```
 
-## Integration Examples
+The helper prompts only when stdin and stderr are both a terminal. Library
+code never prompts.
 
-### Example 1: Shell Script Wrapper
+### Giving the token to another tool
+
+`--quiet` prints the token and nothing else on stdout; messages and errors go
+to stderr. It exits non-zero, with nothing on stdout, if no token could be
+obtained.
 
 ```bash
-#!/bin/bash
-# run_with_token.sh
-
-# Ensure token is available
-export OASIS_TOKEN=$(python scripts/oasis_token_helper.py --quiet)
-
-if [ $? -ne 0 ]; then
-    echo "Failed to obtain OASIS token"
-    exit 1
-fi
-
-# Run your analysis
-python your_analysis.py "$@"
+export ARANGO_GRAPH_TOKEN=$(python -m graph_analytics_ai.auth.oasis_token_helper --quiet)
 ```
 
-### Example 2: Python Workflow
+## Environment variables
+
+| Variable | Use |
+|---|---|
+| `ARANGO_GRAPH_API_KEY_ID` | API key ID, to mint tokens |
+| `ARANGO_GRAPH_API_KEY_SECRET` | API key secret, to mint tokens |
+| `ARANGO_GRAPH_TOKEN` | Use this token before the cache or `oasisctl` |
+| `OASIS_TOKEN_CACHE_DIR` | Cache directory (default `~/.cache/oasis`) |
+
+`OASIS_KEY_ID`, `OASIS_KEY_SECRET` and `OASIS_TOKEN` are the names older
+versions of the helper used. They are still read when the names above are
+unset, with a deprecation warning. Rename them.
+
+## The cache file
+
+`token.json` holds the token, when it was cached, when it expires and a
+fingerprint of the API key ID that minted it (a hash, not the ID). A token
+cached for a different API key is ignored. The file is created readable only
+by you (mode 0600) and is replaced atomically, so concurrent runs never read
+a half-written file. It is a credential: do not copy it elsewhere or commit it.
+
+## Python API
 
 ```python
-#!/usr/bin/env python3
-# run_analysis.py
+from graph_analytics_ai.auth import TokenHelper, TokenError, get_or_refresh_token
 
-import os
-import sys
-from pathlib import Path
+token = get_or_refresh_token()          # environment, cache, then oasisctl; None on failure
+token = get_or_refresh_token(force_refresh=True)
 
-# Add parent directory to path
-sys.path.insert(0, str(Path(__file__).parent.parent))
+helper = TokenHelper(cache_dir="/custom/path")   # str or Path
+helper.show_status()
+helper.clear_cache()
 
-# Get token
-from scripts.oasis_token_helper import get_or_refresh_token
-
-def main():
-    # Ensure we have a valid token
-    token = get_or_refresh_token()
-    if not token:
-        print("Error: Failed to obtain OASIS token")
-        return 1
-    
-    os.environ["OASIS_TOKEN"] = token
-    
-    # Now run your workflow
-    from graph_analytics_ai.ai.agents.runner import run_agentic_workflow
-    
-    result = run_agentic_workflow(graph_name="household_graph")
-    
-    print(f"Workflow completed: {result}")
-    return 0
-
-if __name__ == "__main__":
-    sys.exit(main())
+try:
+    token = helper.mint_token()          # oasisctl only; raises TokenError saying why
+except TokenError as e:
+    print(e)
 ```
 
-### Example 3: Makefile Integration
+`get_or_refresh_token(interactive=True)` offers the paste prompt when
+`oasisctl` fails. The default is `False`, so a server or a background run
+never waits for input. (Before this change the library prompted by default.)
 
-```makefile
-# Makefile
+## CI
 
-# Ensure token is available before running any targets
-.PHONY: ensure-token
-ensure-token:
-	@python scripts/oasis_token_helper.py --quiet > /dev/null || \
-		(echo "Failed to obtain token" && exit 1)
+Set the API key as secrets and install `oasisctl`, or pass a token in
+`ARANGO_GRAPH_TOKEN`. A token expires, so for scheduled jobs prefer the key.
 
-# Run analysis with token
-.PHONY: run-analysis
-run-analysis: ensure-token
-	@export OASIS_TOKEN=$$(python scripts/oasis_token_helper.py --quiet) && \
-		python your_analysis.py
-
-# Check token status
-.PHONY: token-status
-token-status:
-	@python scripts/oasis_token_helper.py --status
-
-# Refresh token
-.PHONY: token-refresh
-token-refresh:
-	@python scripts/oasis_token_helper.py --refresh
+```yaml
+env:
+  ARANGO_GRAPH_API_KEY_ID: ${{ secrets.ARANGO_GRAPH_API_KEY_ID }}
+  ARANGO_GRAPH_API_KEY_SECRET: ${{ secrets.ARANGO_GRAPH_API_KEY_SECRET }}
 ```
 
 ## Troubleshooting
 
-### Problem: "OASIS_KEY_ID and OASIS_KEY_SECRET environment variables required"
+**`ARANGO_GRAPH_API_KEY_ID and ARANGO_GRAPH_API_KEY_SECRET must be set`**:
+put them in `.env` or export them. If you set `OASIS_KEY_ID` and
+`OASIS_KEY_SECRET` before, those still work.
 
-**Solution**: Set your API credentials
-```bash
-export OASIS_KEY_ID="your_key_id"
-export OASIS_KEY_SECRET="your_key_secret"
-```
+**`oasisctl not found`**: `brew install arangodb/tap/oasisctl`, or download
+it from https://github.com/arangodb-managed/oasisctl/releases.
 
-### Problem: "oasisctl not found"
+**`x509` or certificate errors**: see [When `oasisctl` fails](#when-oasisctl-fails).
 
-**Solution**: Install oasisctl
-```bash
-brew install arangodb/tap/oasisctl
-```
-
-### Problem: Certificate verification error (x509: OSStatus -26276)
-
-**Solution**: Use manual token input or update oasisctl
-```bash
-# Option 1: Manual input
-python scripts/oasis_token_helper.py
-# Choose 'y' when prompted for manual input
-
-# Option 2: Update
-brew upgrade arangodb/tap/oasisctl
-```
-
-### Problem: Token expired during long-running workflow
-
-**Solution**: The library automatically refreshes tokens. If you need to manually refresh:
-```bash
-python scripts/oasis_token_helper.py --refresh
-```
-
-## Security Notes
-
-- Tokens are cached in `~/.cache/oasis/` with standard file permissions
-- Tokens expire after 24 hours
-- API credentials are never stored, only used to generate tokens
-- Cache file contains: token, created_at, expires_at (no secrets)
-
-## Advanced Usage
-
-### Custom Cache Location
-
-```python
-from scripts.oasis_token_helper import TokenHelper
-from pathlib import Path
-
-# Use custom cache directory
-helper = TokenHelper(cache_dir=Path("/tmp/my_cache"))
-token = helper.get_or_refresh_token()
-```
-
-### Force Token Refresh
-
-```python
-from scripts.oasis_token_helper import get_or_refresh_token
-
-# Force refresh even if cached token is valid
-token = get_or_refresh_token(force_refresh=True)
-```
-
-### Programmatic Status Check
-
-```python
-from scripts.oasis_token_helper import TokenHelper
-
-helper = TokenHelper()
-helper.show_status()
-```
-
-## For CI/CD Environments
-
-In CI/CD, use pre-generated tokens:
-
-```yaml
-# .github/workflows/analysis.yml
-env:
-  OASIS_TOKEN: ${{ secrets.OASIS_TOKEN }}
-
-steps:
-  - name: Run Analysis
-    run: python your_analysis.py
-```
-
-No need to run the helper in CI - just set `OASIS_TOKEN` as a secret.
+**401 errors after a long run**: the token was renewed once and the new one
+was refused too. Check that the API key is still valid with `--refresh`.

@@ -15,7 +15,7 @@ class TestGAEManager:
     """Tests for GAEManager class."""
 
     @patch("graph_analytics_ai.gae_connection.get_gae_config")
-    @patch("graph_analytics_ai.gae_connection.subprocess.run")
+    @patch("graph_analytics_ai.auth.oasis_token_helper.subprocess.run")
     def test_init_amp_mode(self, mock_subprocess, mock_get_config, mock_env_amp):
         """Test initialization in AMP mode."""
         mock_config = {
@@ -51,7 +51,7 @@ class TestGAEManager:
             GAEManager()
 
     @patch("graph_analytics_ai.gae_connection.get_gae_config")
-    @patch("graph_analytics_ai.gae_connection.subprocess.run")
+    @patch("graph_analytics_ai.auth.oasis_token_helper.subprocess.run")
     def test_refresh_token_success(
         self, mock_subprocess, mock_get_config, mock_env_amp
     ):
@@ -77,7 +77,7 @@ class TestGAEManager:
         assert manager.token_created_at is not None
 
     @patch("graph_analytics_ai.gae_connection.get_gae_config")
-    @patch("graph_analytics_ai.gae_connection.subprocess.run")
+    @patch("graph_analytics_ai.auth.oasis_token_helper.subprocess.run")
     def test_refresh_token_invalid_chars(self, mock_subprocess, mock_get_config):
         """Test token refresh with invalid characters in API keys."""
         mock_config = {

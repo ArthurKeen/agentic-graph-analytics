@@ -11,6 +11,22 @@ pytest_plugins = [
 ]
 
 
+@pytest.fixture(autouse=True)
+def _isolated_oasis_token_cache(request, tmp_path, monkeypatch):
+    """Keep every test away from the real ~/.cache/oasis/token.json.
+
+    GAEManager reads and writes the token helper's cache, so a test that mocks
+    oasisctl would otherwise read a developer's real token, or overwrite it
+    with a fake one. Integration tests keep the real cache: they talk to a
+    real cluster on purpose.
+    """
+    if "integration" in request.node.path.parts:
+        yield
+        return
+    monkeypatch.setenv("OASIS_TOKEN_CACHE_DIR", str(tmp_path / "oasis-cache"))
+    yield
+
+
 @pytest.fixture
 def mock_env_amp():
     """Mock environment variables for AMP deployment."""

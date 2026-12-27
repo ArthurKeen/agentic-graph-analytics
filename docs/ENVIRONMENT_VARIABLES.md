@@ -39,7 +39,7 @@ ARANGO_GRAPH_API_KEY_ID=your-api-key-id
 ARANGO_GRAPH_API_KEY_SECRET=your-api-key-secret
 
 # Optional (amp only)
-ARANGO_GRAPH_TOKEN=              # pre-generated token; generated via oasisctl if unset
+ARANGO_GRAPH_TOKEN=              # use this token; else the token cache, else oasisctl
 ARANGO_GAE_PORT=8829             # default: 8829
 ```
 
@@ -215,14 +215,17 @@ UV_BINARY=                       # path to a uv binary
 
 ## Oasis Token Helper
 
-Read by `graph_analytics_ai/auth/oasis_token_helper.py`.
+`graph_analytics_ai/auth/oasis_token_helper.py` is how `GAEManager` gets its token,
+so it reads the AMP variables above (`ARANGO_GRAPH_API_KEY_ID`,
+`ARANGO_GRAPH_API_KEY_SECRET`, `ARANGO_GRAPH_TOKEN`) and one of its own:
 
 ```bash
-OASIS_KEY_ID=your-key-id
-OASIS_KEY_SECRET=your-key-secret
-OASIS_TOKEN=                     # use this token instead of generating one
 OASIS_TOKEN_CACHE_DIR=~/.cache/oasis  # default: ~/.cache/oasis
 ```
+
+`OASIS_KEY_ID`, `OASIS_KEY_SECRET` and `OASIS_TOKEN` are deprecated aliases, read only
+when the `ARANGO_GRAPH_*` name is unset. See the
+[OASIS Token Helper Guide](OASIS_TOKEN_HELPER_GUIDE.md).
 
 ## Example .env File
 

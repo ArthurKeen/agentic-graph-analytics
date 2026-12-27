@@ -11,6 +11,8 @@ from typing import Dict, Optional, List, Union
 from enum import Enum
 from dotenv import load_dotenv
 
+from .auth.oasis_token_helper import KEY_ID_ENV, KEY_SECRET_ENV, TOKEN_ENV, read_env
+
 # Import constants (avoid circular import)
 try:
     from . import constants
@@ -231,10 +233,14 @@ class GAEConfig:
             )
 
         if self.deployment_mode == DeploymentMode.AMP:
-            # AMP requires API keys and deployment URL
-            self.api_key_id = get_required_env("ARANGO_GRAPH_API_KEY_ID")
-            self.api_key_secret = get_required_env("ARANGO_GRAPH_API_KEY_SECRET")
-            self.access_token = os.getenv("ARANGO_GRAPH_TOKEN", "")
+            # AMP requires API keys and deployment URL. read_env also accepts
+            # the token helper's deprecated OASIS_* names, so the helper and
+            # GAEManager read one key pair under one set of names.
+            self.api_key_id = read_env(KEY_ID_ENV) or get_required_env(KEY_ID_ENV)
+            self.api_key_secret = read_env(KEY_SECRET_ENV) or get_required_env(
+                KEY_SECRET_ENV
+            )
+            self.access_token = read_env(TOKEN_ENV)
 
             # Extract deployment URL from endpoint
             endpoint = get_required_env("ARANGO_ENDPOINT")

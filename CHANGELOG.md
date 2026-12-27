@@ -17,6 +17,9 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
 - Scheduled health probe for the deployed service, `scripts/healthz-probe.sh` (#37)
 
 ### Changed
+- `get_or_refresh_token()` no longer prompts on the terminal when `oasisctl` fails
+  unless called with `interactive=True`; the CLI passes it when run in a terminal.
+  `scripts/oasis_token_helper.py` is now a wrapper around the package module
 - Workspace UI shell restyled on the Arango design system: self-hosted Inter and
   Geist Mono, design-system palette and type scale (#54)
 - `graph_analytics_ai/product/service.py` split into modules with no change to the
@@ -28,6 +31,21 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   pull request can merge (#53)
 
 ### Fixed
+- The OASIS token helper and `GAEManager` now share one token flow. `GAEManager`
+  takes its token from `ARANGO_GRAPH_TOKEN`, then the helper's cache, then
+  `oasisctl`, and caches every token it mints, so a token pasted into the helper
+  when `oasisctl` fails is the one the library uses. Before, the helper read
+  `OASIS_KEY_ID`/`OASIS_KEY_SECRET`/`OASIS_TOKEN` and wrote a cache `GAEManager`
+  never read. Those names still work as deprecated aliases, in the helper and in
+  `GAEConfig`
+- `oasis_token_helper --quiet` printed status lines before the token, so
+  `export X=$(... --quiet)` captured them too; diagnostics and prompts now go to
+  stderr
+- A token's expiry is read from its `exp` claim, so a token supplied in
+  `ARANGO_GRAPH_TOKEN` is no longer assumed to be fresh and is renewed before it
+  lapses; an expired one is skipped by the helper
+- The token cache file is created mode 0600, written atomically, and ignored when
+  it holds a token minted for a different API key
 - `cross_reference_results` and `get_results_with_details` (and the `GAEManager`
   methods that wrap them) placed `LIMIT` after the query's `RETURN`, so every call
   passing `limit=` failed with an AQL syntax error; the limit is now bound and applied

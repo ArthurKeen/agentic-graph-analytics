@@ -22,115 +22,32 @@ The graph-analytics-ai library includes command-line utilities for common databa
 
 ## 1. OASIS Token Helper
 
-Manages ArangoDB Managed Platform (AMP) authentication tokens with automatic caching to avoid frequent `oasisctl` calls and handle certificate issues.
-
-### Quick Start
-
-```python
-from graph_analytics_ai.auth import get_or_refresh_token
-
-# Get or refresh token (uses cache if valid)
-token = get_or_refresh_token()
-
-# Force refresh
-token = get_or_refresh_token(force_refresh=True)
-```
-
-### Command Line Usage
+Gets and caches the access token the Graph Analytics Engine needs on the
+Arango Managed Platform (AMP). `GAEManager` uses it for every token, in this
+order: `ARANGO_GRAPH_TOKEN`, then the cache (`~/.cache/oasis/token.json`),
+then `oasisctl login` with `ARANGO_GRAPH_API_KEY_ID` and
+`ARANGO_GRAPH_API_KEY_SECRET`. With the API key in `.env` there is nothing
+to run; the CLI is for when `oasisctl` fails.
 
 ```bash
-# Get or refresh token
-python -m graph_analytics_ai.auth.oasis_token_helper
-
-# Show token status
+python -m graph_analytics_ai.auth.oasis_token_helper            # get or refresh, and cache
 python -m graph_analytics_ai.auth.oasis_token_helper --status
-
-# Force refresh (ignore cache)
 python -m graph_analytics_ai.auth.oasis_token_helper --refresh
-
-# Clear cached token
 python -m graph_analytics_ai.auth.oasis_token_helper --clear
 
-# Quiet mode (only output token for scripting)
-python -m graph_analytics_ai.auth.oasis_token_helper --quiet
-
-# Export to environment
-export OASIS_TOKEN=$(python -m graph_analytics_ai.auth.oasis_token_helper --quiet)
+# --quiet prints only the token, for another tool
+export ARANGO_GRAPH_TOKEN=$(python -m graph_analytics_ai.auth.oasis_token_helper --quiet)
 ```
-
-### Features
-
-- **Automatic Caching**: Tokens cached for 22 hours (refreshed 2 hours before expiry)
-- **Multiple Sources**: Environment variable, cache, oasisctl, or manual input
-- **Certificate Handling**: Detects and handles certificate verification errors
-- **Status Monitoring**: Check token age and expiration
-
-### Environment Variables
-
-**Required for token generation:**
-```bash
-export OASIS_KEY_ID="your_api_key_id"
-export OASIS_KEY_SECRET="your_api_key_secret"
-```
-
-**Optional:**
-```bash
-# Pre-existing token (bypasses generation)
-export OASIS_TOKEN="your_token"
-
-# Custom cache directory
-export OASIS_TOKEN_CACHE_DIR="$HOME/my_cache"
-```
-
-### Python API
 
 ```python
-from pathlib import Path
-from graph_analytics_ai.auth import TokenHelper
-
-# Create helper with custom cache (cache_dir must be a Path, not a str)
-helper = TokenHelper(cache_dir=Path("/custom/path"))
-
-# Get token
-token = helper.get_or_refresh_token()
-
-# Show status
-helper.show_status()
-
-# Clear cache
-helper.clear_cache()
-
-# Manual token input
-token = helper.get_token_manual()
-```
-
-### Integration Example
-
-```python
-#!/usr/bin/env python3
-import os
-import sys
 from graph_analytics_ai.auth import get_or_refresh_token
 
-def main():
-    # Ensure we have a valid token
-    token = get_or_refresh_token()
-    if not token:
-        print("Error: Failed to obtain OASIS token")
-        return 1
-    
-    os.environ["OASIS_TOKEN"] = token
-    
-    # Now run your workflow
-    from graph_analytics_ai.ai.agents.runner import run_agentic_workflow
-    
-    result = run_agentic_workflow(graph_name="my_graph")
-    
-    return 0
-
-if __name__ == "__main__":
-    sys.exit(main())
+token = get_or_refresh_token()   # None if every source failed
 ```
+
+See the [OASIS Token Helper Guide](OASIS_TOKEN_HELPER_GUIDE.md) for the
+cache, pasting a token by hand when `oasisctl` fails, and the older
+`OASIS_*` variable names.
 
 ---
 
@@ -320,8 +237,8 @@ pip install graph-analytics-ai
 cp .env.example .env
 # Edit .env with your credentials
 
-# 3. Get authentication token
-python -m graph_analytics_ai.auth.oasis_token_helper
+# 3. AMP only: check a token can be obtained (GAEManager does this itself)
+python -m graph_analytics_ai.auth.oasis_token_helper --status
 
 # 4. Test connection
 python -m graph_analytics_ai.cli.test_connection
@@ -335,7 +252,8 @@ python your_workflow.py
 ```yaml
 # .github/workflows/analysis.yml
 env:
-  OASIS_TOKEN: ${{ secrets.OASIS_TOKEN }}
+  ARANGO_GRAPH_API_KEY_ID: ${{ secrets.ARANGO_GRAPH_API_KEY_ID }}
+  ARANGO_GRAPH_API_KEY_SECRET: ${{ secrets.ARANGO_GRAPH_API_KEY_SECRET }}
   ARANGO_ENDPOINT: ${{ secrets.ARANGO_ENDPOINT }}
   ARANGO_DATABASE: ${{ secrets.ARANGO_DATABASE }}
   ARANGO_USER: ${{ secrets.ARANGO_USER }}
@@ -360,7 +278,6 @@ steps:
 """
 My Analysis Script with built-in utilities
 """
-import os
 import sys
 from graph_analytics_ai.auth import get_or_refresh_token
 from graph_analytics_ai.cli.test_connection import test_connection
@@ -370,13 +287,12 @@ def main():
     print("MY ANALYSIS WORKFLOW")
     print("="*70)
     
-    # 1. Get authentication token
+    # 1. Check an AMP token can be obtained. GAEManager reads the same
+    #    cache, so there is nothing to pass on.
     print("\n1. Authenticating...")
-    token = get_or_refresh_token()
-    if not token:
+    if not get_or_refresh_token():
         print("❌ Failed to obtain token")
         return 1
-    os.environ["OASIS_TOKEN"] = token
     print("✅ Token obtained")
     
     # 2. Test connection
@@ -464,6 +380,6 @@ The graph-analytics-ai CLI utilities provide:
 ✅ **Production Ready** - Error handling and helpful diagnostics
 
 For more examples and advanced usage, see:
-- [OASIS Token Helper Guide](OASIS_TOKEN_HELPER_GUIDE.md) (legacy - being updated)
+- [OASIS Token Helper Guide](OASIS_TOKEN_HELPER_GUIDE.md)
 - [Environment Variables](ENVIRONMENT_VARIABLES.md)
 - [Quick Reference](QUICK_REFERENCE.md)

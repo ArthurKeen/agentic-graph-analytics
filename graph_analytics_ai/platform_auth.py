@@ -42,6 +42,8 @@ from typing import Any, Optional, Union
 
 import requests
 
+from .auth.jwt_claims import jwt_expires_at
+
 DEPLOYMENT_ENDPOINT_ENV = "ARANGO_DEPLOYMENT_ENDPOINT"
 DEPLOYMENT_CA_ENV = "ARANGO_DEPLOYMENT_CA"
 SIDECAR_ADDRESS_ENVS = ("INTEGRATION_HTTP_ADDRESS_FULL", "INTEGRATION_HTTP_ADDRESS")
@@ -237,18 +239,6 @@ def sidecar_token(user: str, lifetime_s: int) -> str:
     return token
 
 
-def _expires_at(token: str) -> Optional[float]:
-    try:
-        payload = token.split(".")[1]
-        claims = json.loads(
-            base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))
-        )
-    except (IndexError, ValueError):
-        return None
-    exp = claims.get("exp") if isinstance(claims, dict) else None
-    return float(exp) if isinstance(exp, (int, float)) else None
-
-
 class SidecarTokenSource:
     """Tokens for one named user, minted by the sidecar and renewed shortly
     before they expire. Thread-safe; the token itself is never logged."""
@@ -278,7 +268,7 @@ class SidecarTokenSource:
 
     def _renew(self) -> None:
         token = sidecar_token(self.user, self.lifetime_s)
-        expires = _expires_at(token) or time.time() + self.lifetime_s
+        expires = jwt_expires_at(token) or time.time() + self.lifetime_s
         self._token = token
         self._renew_at = expires - _REFRESH_MARGIN_S
 

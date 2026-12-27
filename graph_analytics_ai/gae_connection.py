@@ -7,14 +7,14 @@ Unified interface for both Arango Managed Platform (AMP) and self-managed deploy
 import os
 import requests
 import time
-import subprocess
 import logging
 import warnings
 from typing import Optional, Dict, List, Any, Union
 from pathlib import Path
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from abc import ABC, abstractmethod
 
+from .auth.oasis_token_helper import TokenHelper, token_expiry
 from .config import get_gae_config, get_arango_config, DeploymentMode
 from .constants import (
     DEFAULT_POLL_INTERVAL,
@@ -187,7 +187,10 @@ class GAEManager(GAEConnectionBase):
     """
     Manager for Graph Analytics Engine operations on Arango Managed Platform (AMP).
 
-    Uses API keys and oasisctl for token management.
+    Gets its access token through :class:`~graph_analytics_ai.auth.TokenHelper`:
+    ``ARANGO_GRAPH_TOKEN``, then the helper's on-disk cache, then ``oasisctl``.
+    Every token it mints is written back to that cache, so other processes
+    and the ``oasis_token_helper`` CLI share it.
     """
 
     # Token lifetime in hours (ArangoGraph tokens expire after 24 hours)
@@ -224,6 +227,12 @@ class GAEManager(GAEConnectionBase):
         self.auto_refresh = auto_refresh
         self.access_token = None
         self.token_created_at = None
+        # When the token expires (UTC), if known: from its exp claim or the
+        # cache. None means unknown, and age is measured from token_created_at.
+        self.token_expires_at: Optional[datetime] = None
+        self._token_helper = TokenHelper(
+            key_id=self.api_key_id, key_secret=self.api_key_secret
+        )
 
         # Get or generate access token
         self._initialize_token(config)
@@ -233,20 +242,25 @@ class GAEManager(GAEConnectionBase):
         self.current_engine_url = None
 
     def _initialize_token(self, config: Dict[str, str]) -> None:
-        """Initialize access token from environment or generate a new one."""
-        # Try to use existing token from environment
+        """Take the token from the environment, else the cache, else mint one."""
         token = config.get("access_token", "")
         if token:
             print("Using existing access token from environment")
-            self.access_token = token
-            self.token_created_at = datetime.now()
+            # The real expiry, when the token carries one. Without it the age
+            # is unknown and is measured from now, as before.
+            self._set_token(token, token_expiry(token))
         else:
-            # Generate new token
-            print("No token found in environment, generating new token...")
+            # _refresh_token takes the cached token when there is one.
+            print("No token found in environment, checking the token cache...")
             self._refresh_token()
 
+    def _set_token(self, token: str, expires_at: Optional[datetime]) -> None:
+        self.access_token = token
+        self.token_created_at = datetime.now()
+        self.token_expires_at = expires_at
+
     def _refresh_token(self) -> None:
-        """Generate a new access token using oasisctl."""
+        """Replace the access token: from the cache if it holds a different one, else mint."""
         print("Refreshing access token...")
 
         # Validate API key format (basic validation to prevent command injection)
@@ -267,48 +281,34 @@ class GAEManager(GAEConnectionBase):
         ):
             raise ValueError("API key secret contains invalid characters")
 
+        # A token cached by an earlier run, another process or the CLI helper.
+        # The one we hold may be the one that just failed, so never re-adopt it.
+        cached = self._token_helper.read_cache()
+        if cached and cached["token"] != self.access_token:
+            self._set_token(cached["token"], cached["expires_at"])
+            print("✓ Using the access token from the cache")
+            return
+
         try:
-            # Call oasisctl to generate token (using list format prevents shell injection)
-            result = subprocess.run(
-                [
-                    "oasisctl",
-                    "login",
-                    "--key-id",
-                    self.api_key_id,
-                    "--key-secret",
-                    self.api_key_secret,
-                ],
-                capture_output=True,
-                text=True,
-                check=True,
-                shell=False,  # Explicitly disable shell
-            )
+            # TokenError is a RuntimeError, as this method raised before.
+            token = self._token_helper.mint_token()
+        except RuntimeError as e:
+            print(f"Error: {e}")
+            raise
 
-            # Extract token from stdout
-            token = result.stdout.strip()
-
-            if not token:
-                raise RuntimeError("oasisctl returned empty token")
-
-            self.access_token = token
-            self.token_created_at = datetime.now()
-            print(
-                f"✓ Token refreshed successfully at {self.token_created_at.strftime('%Y-%m-%d %H:%M:%S')}"
-            )
-
-        except subprocess.CalledProcessError as e:
-            error_msg = f"Failed to generate token: {e.stderr}"
-            print(f"Error: {error_msg}")
-            raise RuntimeError(error_msg) from e
-        except FileNotFoundError:
-            raise RuntimeError(
-                "oasisctl not found. Please install it:\n"
-                "  macOS: brew install arangodb/tap/oasisctl\n"
-                "  Other: https://github.com/arangodb-managed/oasisctl/releases"
-            )
+        self._set_token(token, self._token_helper.cache_token(token))
+        print(
+            f"✓ Token refreshed successfully at {self.token_created_at.strftime('%Y-%m-%d %H:%M:%S')}"
+        )
 
     def _is_token_expired(self) -> bool:
         """Check if the token is expired or close to expiry."""
+        if self.token_expires_at is not None:
+            refresh_at = self.token_expires_at - timedelta(
+                hours=self.TOKEN_REFRESH_THRESHOLD_HOURS
+            )
+            return datetime.now(timezone.utc) >= refresh_at
+
         if not self.token_created_at:
             return True
 
