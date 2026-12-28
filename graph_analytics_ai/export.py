@@ -163,7 +163,7 @@ def export_results_to_csv(
             db,
             'pagerank_results',
             'influencers.csv',
-            fields=['id', 'pagerank_influence'],
+            fields=['id', 'rank'],
             join_vertex=True,
             vertex_fields=['NameEx.GdValue.FullName', 'PrimarySpecialties']
         )
@@ -257,7 +257,7 @@ def export_results_to_json(
             db,
             'wcc_results',
             'components.json',
-            query="FOR r IN wcc_results FILTER r.component_id != null RETURN r"
+            query="FOR r IN wcc_results FILTER r.component != null RETURN r"
         )
     """
     output_path = Path(output_path)

@@ -104,9 +104,9 @@ db = get_db_connection()
 validation = results.validate_result_schema(
     db,
     'pagerank_results',
-    expected_fields=['id', 'pagerank_influence'],
+    expected_fields=['id', 'rank'],
     expected_field_types={
-        'pagerank_influence': float,
+        'rank': float,
         'id': str
     },
     sample_size=100
@@ -130,7 +130,7 @@ comparison = results.compare_result_collections(
     db,
     'pagerank_results_v1',
     'pagerank_results_v2',
-    compare_fields=['pagerank_influence']
+    compare_fields=['rank']
 )
 
 print(f"Collection 1: {comparison['collection1_count']} documents")
@@ -176,7 +176,7 @@ count = results.copy_results(
     db,
     'pagerank_results',
     'top_pagerank_results',
-    filter_query='r.pagerank_influence >= 0.000002',
+    filter_query='r.rank >= 0.000002',
     transform="MERGE(r, {tier: 'high_influence'})",
     batch_size=1000
 )
@@ -195,7 +195,7 @@ db = get_db_connection()
 count = results.delete_results_by_filter(
     db,
     'pagerank_results',
-    'r.pagerank_influence < 0.000001',
+    'r.rank < 0.000001',
     batch_size=1000
 )
 
@@ -218,8 +218,8 @@ results = queries.cross_reference_results(
     db,
     'pagerank_results',
     'wcc_results',
-    filter1='r1.pagerank_influence >= 0.000002',  # collection1 docs are bound to r1
-    filter2="r2_inner.component_id == 'persons/00Hj-5Cag'",  # collection2 docs are bound to r2_inner
+    filter1='r1.rank >= 0.000002',  # collection1 docs are bound to r1
+    filter2="r2_inner.component == 'persons/00Hj-5Cag'",  # collection2 docs are bound to r2_inner
     limit=100
 )
 
@@ -227,7 +227,7 @@ print(f"Found {len(results)} influential vertices in component")
 for result in results:
     pr_data = result['result1']
     wcc_data = result['result2']
-    print(f"ID: {result['id']}, Influence: {pr_data['pagerank_influence']}, Component: {wcc_data['component_id']}")
+    print(f"ID: {result['id']}, Influence: {pr_data['rank']}, Component: {wcc_data['component']}")
 ```
 
 ### Example 2: Get Top Influential Connected Vertices
@@ -267,7 +267,7 @@ results = queries.get_results_with_details(
     db,
     'pagerank_results',
     vertex_collection='persons',
-    result_filter='r.pagerank_influence >= 0.000002',
+    result_filter='r.rank >= 0.000002',
     fields=['NameEx.GdValue.FullName', 'PrimarySpecialties', 'Emails'],
     limit=100
 )
@@ -275,7 +275,7 @@ results = queries.get_results_with_details(
 print(f"Found {len(results)} results with details")
 for result in results:
     name = result.get('FullName', 'Unknown')
-    influence = result['result_data']['pagerank_influence']
+    influence = result['result_data']['rank']
     specialties = result.get('PrimarySpecialties', [])
     print(f"{name}: {influence:.6f}, Specialties: {specialties}")
 ```
@@ -298,8 +298,8 @@ count = export.export_results_to_csv(
     'top_influencers.csv',
     query="""
     FOR r IN pagerank_results
-      FILTER r.pagerank_influence >= 0.000002
-      SORT r.pagerank_influence DESC
+      FILTER r.rank >= 0.000002
+      SORT r.rank DESC
       LIMIT 1000
       RETURN r
     """,
@@ -343,7 +343,7 @@ count = export.export_results_to_json(
     'components.json',
     query="""
     FOR r IN wcc_results
-      FILTER r.component_id != null
+      FILTER r.component != null
       RETURN r
     """,
     pretty=True
@@ -396,7 +396,6 @@ config = AnalysisConfig(
     vertex_collections=["persons"],
     edge_collections=["edges"],
     algorithm="pagerank",
-    result_field="pagerank_influence",  # the query helpers read this field
     target_collection="pagerank_results"
 )
 result = orchestrator.run_analysis(config)

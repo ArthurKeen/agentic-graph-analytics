@@ -42,6 +42,11 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   the named result fields (it used to name variables), `vertex_collection` resolves
   results whose `id` is a bare key (it was ignored), and CSV rows that do not share
   fields no longer abort the export
+- `get_top_influential_connected()` returned an empty list for results written with
+  the orchestrator's default field names: it read `pagerank_influence` and
+  `component_id`, and the orchestrator writes `rank` and `component`. It now finds
+  either pair, takes `rank_field`/`component_field` for any other name, and raises
+  `ValueError` when a collection has neither. Its output keys are unchanged
 - The OASIS token helper and `GAEManager` now share one token flow. `GAEManager`
   takes its token from `ARANGO_GRAPH_TOKEN`, then the helper's cache, then
   `oasisctl`, and caches every token it mints, so a token pasted into the helper

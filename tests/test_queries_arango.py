@@ -15,6 +15,7 @@ import uuid
 import pytest
 from arango import ArangoClient
 
+from graph_analytics_ai.gae_orchestrator import ALGORITHM_RESULT_FIELDS
 from graph_analytics_ai.queries import (
     cross_reference_results,
     get_results_with_details,
@@ -135,3 +136,75 @@ class TestGetTopInfluentialConnectedLimit:
             limit=2,
         )
         assert [r["pagerank_influence"] for r in results] == [0.5, 0.4]
+
+
+class TestGetTopInfluentialConnectedFields:
+    """The helper must read what GAEOrchestrator writes.
+
+    It read only ``pagerank_influence`` and ``component_id``, so a run with the
+    default field names came back as an empty list.
+    """
+
+    @pytest.fixture
+    def make_results(self, arango_db):
+        created = []
+
+        def make(rank_field, component_field):
+            suffix = uuid.uuid4().hex[:8]
+            pagerank, wcc = f"qt_pr_{suffix}", f"qt_cc_{suffix}"
+            for name in (pagerank, wcc):
+                arango_db.create_collection(name)
+                created.append(name)
+            # Vertex 4 ranks highest but sits alone in a smaller component.
+            for i in range(ROWS):
+                vertex_id = f"persons/{i}"
+                arango_db.collection(pagerank).insert(
+                    {"id": vertex_id, rank_field: (i + 1) / 10}
+                )
+                arango_db.collection(wcc).insert(
+                    {"id": vertex_id, component_field: "small" if i == 4 else "big"}
+                )
+            return {"pagerank_collection": pagerank, "wcc_collection": wcc}
+
+        yield make
+        for name in created:
+            arango_db.delete_collection(name, ignore_missing=True)
+
+    def test_orchestrator_default_fields(self, arango_db, make_results):
+        names = make_results(
+            ALGORITHM_RESULT_FIELDS["pagerank"], ALGORITHM_RESULT_FIELDS["wcc"]
+        )
+        results = get_top_influential_connected(arango_db, **names, limit=2)
+        assert [r["vertex_id"] for r in results] == ["persons/3", "persons/2"]
+        # Output keys do not depend on the collection's field names.
+        assert [r["pagerank_influence"] for r in results] == [0.4, 0.3]
+        assert {r["component_id"] for r in results} == {"big"}
+
+    def test_older_fields_still_work(self, arango_db, make_results):
+        names = make_results("pagerank_influence", "component_id")
+        results = get_top_influential_connected(arango_db, **names, limit=1)
+        assert results[0]["vertex_id"] == "persons/3"
+
+    def test_custom_fields(self, arango_db, make_results):
+        names = make_results("pagerank_product_demand", "my_component")
+        results = get_top_influential_connected(
+            arango_db,
+            **names,
+            rank_field="pagerank_product_demand",
+            component_field="my_component",
+            min_influence=0.3,
+        )
+        assert [r["pagerank_influence"] for r in results] == [0.4, 0.3]
+
+    def test_unknown_fields_raise_instead_of_returning_nothing(
+        self, arango_db, make_results
+    ):
+        names = make_results("score", "component")
+        with pytest.raises(ValueError, match=r"none of the result fields.*score"):
+            get_top_influential_connected(arango_db, **names)
+
+    def test_empty_collections_return_nothing(self, arango_db, make_results):
+        names = make_results("rank", "component")
+        for name in names.values():
+            arango_db.collection(name).truncate()
+        assert get_top_influential_connected(arango_db, **names) == []

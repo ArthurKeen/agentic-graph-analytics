@@ -375,7 +375,7 @@ def bulk_update_result_metadata(
         db: ArangoDB database connection
         result_collection: Result collection name
         metadata: Dictionary of metadata fields to add
-        filter_query: Optional AQL filter (e.g., "r.pagerank_influence >= 0.000002")
+        filter_query: Optional AQL filter (e.g., "r.rank >= 0.000002")
         batch_size: Batch size for updates
 
     Returns:
@@ -431,7 +431,7 @@ def copy_results(
         source_collection: Source result collection name
         target_collection: Target collection name (will be created if doesn't exist)
         filter_query: Optional AQL filter for source documents
-        transform: Optional AQL transform expression (e.g., "MERGE(r, {new_field: r.pagerank_influence * 1000})")
+        transform: Optional AQL transform expression (e.g., "MERGE(r, {new_field: r.rank * 1000})")
         batch_size: Batch size for copying
 
     Returns:
@@ -483,7 +483,7 @@ def delete_results_by_filter(
     Args:
         db: ArangoDB database connection
         result_collection: Result collection name
-        filter_query: AQL filter expression (e.g., "r.pagerank_influence < 0.000001")
+        filter_query: AQL filter expression (e.g., "r.rank < 0.000001")
         batch_size: Batch size for deletions
 
     Returns:

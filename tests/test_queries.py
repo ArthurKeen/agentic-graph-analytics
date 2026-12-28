@@ -78,6 +78,10 @@ class TestCrossReferenceResults:
 class TestGetTopInfluentialConnected:
     """Tests for get_top_influential_connected function."""
 
+    # Named so the mock is not asked to describe a document. Finding the fields
+    # is tested on a real server in test_queries_arango.py.
+    FIELDS = {"rank_field": "rank", "component_field": "component"}
+
     def test_get_top_influential_with_component_id(self):
         """Test getting top influential with specified component ID."""
         mock_db = MagicMock()
@@ -93,7 +97,12 @@ class TestGetTopInfluentialConnected:
         mock_db.aql.execute.return_value = mock_results
 
         result = get_top_influential_connected(
-            mock_db, "pagerank_results", "wcc_results", component_id="comp1", limit=10
+            mock_db,
+            "pagerank_results",
+            "wcc_results",
+            component_id="comp1",
+            limit=10,
+            **self.FIELDS,
         )
 
         assert len(result) == 1
@@ -115,7 +124,7 @@ class TestGetTopInfluentialConnected:
         ]
 
         result = get_top_influential_connected(
-            mock_db, "pagerank_results", "wcc_results", limit=10
+            mock_db, "pagerank_results", "wcc_results", limit=10, **self.FIELDS
         )
 
         assert result == []
@@ -142,6 +151,7 @@ class TestGetTopInfluentialConnected:
             component_id="comp1",
             include_vertex_details=True,
             vertex_fields=["NameEx.GdValue.FullName"],
+            **self.FIELDS,
         )
 
         assert len(result) == 1

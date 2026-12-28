@@ -10,6 +10,41 @@ from arango.database import StandardDatabase
 
 logger = logging.getLogger(__name__)
 
+# Result fields to look for, in order: the name GAEOrchestrator writes by default
+# (gae_orchestrator.ALGORITHM_RESULT_FIELDS), then the name older runs used.
+_RANK_FIELDS = ("rank", "pagerank_influence")
+_COMPONENT_FIELDS = ("component", "component_id")
+
+
+def _result_field(
+    db: StandardDatabase,
+    collection: str,
+    requested: Optional[str],
+    candidates: Tuple[str, ...],
+) -> str:
+    """Return the field *collection* stores its result in.
+
+    Raises ValueError when none of *candidates* is present: querying a field that
+    does not exist matches nothing, which reads as "no results".
+    """
+    if requested:
+        return requested
+    sample = list(
+        db.aql.execute(
+            "FOR r IN @@collection LIMIT 1 RETURN ATTRIBUTES(r, true)",
+            bind_vars={"@collection": collection},
+        )
+    )
+    if not sample:
+        return candidates[0]
+    for name in candidates:
+        if name in sample[0]:
+            return name
+    raise ValueError(
+        f"'{collection}' has none of the result fields {list(candidates)}; it has "
+        f"{sorted(sample[0])}. Pass the field name explicitly."
+    )
+
 
 def _limit_clause(limit: Optional[int]) -> Tuple[str, Dict[str, Any]]:
     """Return the ``LIMIT`` clause and its bind variables for an optional limit.
@@ -44,8 +79,10 @@ def cross_reference_results(
         db: ArangoDB database connection
         collection1: First result collection name
         collection2: Second result collection name
-        filter1: Optional AQL filter expression for collection1 (e.g., "r.pagerank_influence >= 0.000002")
-        filter2: Optional AQL filter expression for collection2 (e.g., "w.component_id == 'persons/xxx'")
+        filter1: Optional AQL filter expression for collection1 ; its documents are
+            bound to r1 (e.g., "r1.rank >= 0.000002")
+        filter2: Optional AQL filter expression for collection2; its documents are
+            bound to r2_inner (e.g., "r2_inner.component == 'persons/xxx'")
         join_fields: Optional dict mapping collection1 fields to collection2 fields
                     (defaults to {'id': 'id'})
         limit: Optional limit on number of results
@@ -59,8 +96,8 @@ def cross_reference_results(
             db,
             'pagerank_results',
             'wcc_results',
-            filter1='r.pagerank_influence >= 0.000002',
-            filter2="w.component_id == 'persons/00Hj-5Cag'",
+            filter1='r1.rank >= 0.000002',
+            filter2="r2_inner.component == 'persons/00Hj-5Cag'",
             limit=100
         )
     """
@@ -106,6 +143,8 @@ def get_top_influential_connected(
     include_vertex_details: bool = False,
     vertex_collection: str = "persons",
     vertex_fields: Optional[List[str]] = None,
+    rank_field: Optional[str] = None,
+    component_field: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     """
     Get top influential vertices who are in the connected component.
@@ -123,29 +162,55 @@ def get_top_influential_connected(
         include_vertex_details: Whether to join with vertex collection for details
         vertex_collection: Vertex collection name if including details
         vertex_fields: Optional list of vertex fields to include
+        rank_field: Field holding the PageRank score, i.e. the run's
+            ``result_field`` (if None, ``rank`` or else ``pagerank_influence``)
+        component_field: Field holding the component ID (if None, ``component``
+            or else ``component_id``)
 
     Returns:
-        List of influential connected vertices
+        List of influential connected vertices. The score and component are
+        returned as ``pagerank_influence`` and ``component_id`` whatever the
+        fields are called in the collections.
+
+    Raises:
+        ValueError: If a collection has neither of the default fields
     """
+    rank_field = _result_field(db, pagerank_collection, rank_field, _RANK_FIELDS)
+    component_field = _result_field(
+        db, wcc_collection, component_field, _COMPONENT_FIELDS
+    )
+
     # If component_id not specified, find largest component
     if component_id is None:
         largest_component_query = f"""
         FOR r IN {wcc_collection}
-          FILTER r.component_id != null
-          COLLECT component = r.component_id WITH COUNT INTO size
+          FILTER r[@component_field] != null
+          COLLECT component = r[@component_field] WITH COUNT INTO size
           SORT size DESC
           LIMIT 1
           RETURN component
         """
-        components = list(db.aql.execute(largest_component_query))
+        components = list(
+            db.aql.execute(
+                largest_component_query,
+                bind_vars={"component_field": component_field},
+            )
+        )
         if not components:
             return []
         component_id = components[0]
 
+    bind_vars = {
+        "component_id": component_id,
+        "rank_field": rank_field,
+        "component_field": component_field,
+    }
+
     # Build filter clauses
-    influence_filter = (
-        f"AND pr.pagerank_influence >= {min_influence}" if min_influence else ""
-    )
+    influence_filter = ""
+    if min_influence is not None:
+        influence_filter = "AND pr[@rank_field] >= @min_influence"
+        bind_vars["min_influence"] = min_influence
 
     # Build vertex join if requested
     if include_vertex_details:
@@ -165,11 +230,11 @@ def get_top_influential_connected(
 
     query = f"""
     FOR pr IN {pagerank_collection}
-      SORT pr.pagerank_influence DESC
+      SORT pr[@rank_field] DESC
       {person_join}
       LET wcc = FIRST(
         FOR w IN {wcc_collection}
-          FILTER w.id == pr.id AND w.component_id == @component_id
+          FILTER w.id == pr.id AND w[@component_field] == @component_id
           RETURN w
       )
       FILTER wcc != null {influence_filter}
@@ -177,13 +242,13 @@ def get_top_influential_connected(
       RETURN {{
         vertex_id: pr.id,
         {person_return}
-        pagerank_influence: pr.pagerank_influence,
-        component_id: wcc.component_id,
+        pagerank_influence: pr[@rank_field],
+        component_id: wcc[@component_field],
         in_connected_network: true
       }}
     """
 
-    return list(db.aql.execute(query, bind_vars={"component_id": component_id}))
+    return list(db.aql.execute(query, bind_vars=bind_vars))
 
 
 def get_results_with_details(
@@ -201,7 +266,7 @@ def get_results_with_details(
         db: ArangoDB database connection
         result_collection: Result collection name (e.g., 'pagerank_results')
         vertex_collection: Vertex collection name (e.g., 'persons')
-        result_filter: Optional AQL filter for results (e.g., "r.pagerank_influence >= 0.000002")
+        result_filter: Optional AQL filter for results (e.g., "r.rank >= 0.000002")
         fields: Optional list of vertex fields to include (if None, includes common fields)
         limit: Optional limit on results
 
@@ -214,7 +279,7 @@ def get_results_with_details(
             db,
             'pagerank_results',
             fields=['NameEx.GdValue.FullName', 'PrimarySpecialties'],
-            result_filter='r.pagerank_influence >= 0.000002',
+            result_filter='r.rank >= 0.000002',
             limit=100
         )
     """

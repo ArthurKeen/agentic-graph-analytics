@@ -1951,6 +1951,8 @@ class GenAIGAEConnection(GAEConnectionBase):
         include_vertex_details: bool = False,
         vertex_collection: str = "persons",
         vertex_fields: Optional[List[str]] = None,
+        rank_field: Optional[str] = None,
+        component_field: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         """Get top influential vertices who are in the connected component."""
         from .queries import get_top_influential_connected
@@ -1965,6 +1967,8 @@ class GenAIGAEConnection(GAEConnectionBase):
             include_vertex_details,
             vertex_collection,
             vertex_fields,
+            rank_field,
+            component_field,
         )
 
     def get_results_with_details(

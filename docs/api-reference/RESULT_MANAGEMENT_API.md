@@ -138,8 +138,8 @@ db = get_db_connection()
 validation = results.validate_result_schema(
     db,
     'pagerank_results',
-    expected_fields=['id', 'pagerank_influence'],
-    expected_field_types={'pagerank_influence': float}
+    expected_fields=['id', 'rank'],
+    expected_field_types={'rank': float}
 )
 if not validation['valid']:
     print(f"Issues: {validation['issues']}")
@@ -188,7 +188,7 @@ comparison = results.compare_result_collections(
     db,
     'pagerank_results_v1',
     'pagerank_results_v2',
-    compare_fields=['pagerank_influence']
+    compare_fields=['rank']
 )
 print(f"Overlap: {comparison['overlap_percentage']:.1f}%")
 ```
@@ -216,7 +216,7 @@ def bulk_update_result_metadata(
 - `db` (StandardDatabase): ArangoDB database connection
 - `result_collection` (str): Result collection name
 - `metadata` (Dict[str, Any]): Dictionary of metadata fields to add
-- `filter_query` (Optional[str]): Optional AQL filter (e.g., `"r.pagerank_influence >= 0.000002"`)
+- `filter_query` (Optional[str]): Optional AQL filter (e.g., `"r.rank >= 0.000002"`)
 - `batch_size` (int): Batch size for updates. Default: `1000`
 
 **Returns:**
@@ -261,7 +261,7 @@ def copy_results(
 - `source_collection` (str): Source result collection name
 - `target_collection` (str): Target collection name (will be created if doesn't exist)
 - `filter_query` (Optional[str]): Optional AQL filter for source documents
-- `transform` (Optional[str]): Optional AQL transform expression (e.g., `"MERGE(r, {new_field: r.pagerank_influence * 1000})"`)
+- `transform` (Optional[str]): Optional AQL transform expression (e.g., `"MERGE(r, {new_field: r.rank * 1000})"`)
 - `batch_size` (int): Batch size for copying. Default: `1000`
 
 **Returns:**
@@ -276,7 +276,7 @@ count = results.copy_results(
     db,
     'pagerank_results',
     'top_pagerank_results',
-    filter_query='r.pagerank_influence >= 0.000002',
+    filter_query='r.rank >= 0.000002',
     transform="MERGE(r, {tier: 'high_influence'})"
 )
 print(f"Copied {count} documents")
@@ -303,7 +303,7 @@ def delete_results_by_filter(
 **Parameters:**
 - `db` (StandardDatabase): ArangoDB database connection
 - `result_collection` (str): Result collection name
-- `filter_query` (str): AQL filter expression (e.g., `"r.pagerank_influence < 0.000001"`)
+- `filter_query` (str): AQL filter expression (e.g., `"r.rank < 0.000001"`)
 - `batch_size` (int): Batch size for deletions. Default: `1000`
 
 **Returns:**
@@ -317,7 +317,7 @@ db = get_db_connection()
 count = results.delete_results_by_filter(
     db,
     'pagerank_results',
-    'r.pagerank_influence < 0.000001'
+    'r.rank < 0.000001'
 )
 print(f"Deleted {count} documents")
 ```
@@ -349,8 +349,8 @@ def cross_reference_results(
 - `db` (StandardDatabase): ArangoDB database connection
 - `collection1` (str): First result collection name
 - `collection2` (str): Second result collection name
-- `filter1` (Optional[str]): Optional AQL filter for collection1. Collection1 documents are bound to `r1` (e.g., `"r1.pagerank_influence >= 0.000002"`)
-- `filter2` (Optional[str]): Optional AQL filter for collection2. Collection2 documents are bound to `r2_inner` (e.g., `"r2_inner.component_id == 'persons/xxx'"`)
+- `filter1` (Optional[str]): Optional AQL filter for collection1. Collection1 documents are bound to `r1` (e.g., `"r1.rank >= 0.000002"`)
+- `filter2` (Optional[str]): Optional AQL filter for collection2. Collection2 documents are bound to `r2_inner` (e.g., `"r2_inner.component == 'persons/xxx'"`)
 - `join_fields` (Optional[Dict[str, str]]): Optional dict mapping collection1 fields to collection2 fields. Defaults to `{'id': 'id'}`
 - `limit` (Optional[int]): Optional limit on number of results
 
@@ -369,12 +369,12 @@ results = queries.cross_reference_results(
     db,
     'pagerank_results',
     'wcc_results',
-    filter1='r1.pagerank_influence >= 0.000002',
-    filter2="r2_inner.component_id == 'persons/00Hj-5Cag'",
+    filter1='r1.rank >= 0.000002',
+    filter2="r2_inner.component == 'persons/00Hj-5Cag'",
     limit=100
 )
 for result in results:
-    print(f"ID: {result['id']}, Influence: {result['result1']['pagerank_influence']}")
+    print(f"ID: {result['id']}, Influence: {result['result1']['rank']}")
 ```
 
 ---
@@ -396,7 +396,9 @@ def get_top_influential_connected(
     limit: int = 100,
     include_vertex_details: bool = False,
     vertex_collection: str = 'persons',
-    vertex_fields: Optional[List[str]] = None
+    vertex_fields: Optional[List[str]] = None,
+    rank_field: Optional[str] = None,
+    component_field: Optional[str] = None
 ) -> List[Dict[str, Any]]
 ```
 
@@ -410,11 +412,15 @@ def get_top_influential_connected(
 - `include_vertex_details` (bool): Whether to join with vertex collection for details. Default: `False`
 - `vertex_collection` (str): Vertex collection name if including details. Default: `'persons'`
 - `vertex_fields` (Optional[List[str]]): Optional list of vertex fields to include
+- `rank_field` (Optional[str]): Field holding the PageRank score, i.e. the `result_field` the analysis was run with. If None, `rank` (the orchestrator's default), else `pagerank_influence`
+- `component_field` (Optional[str]): Field holding the component ID. If None, `component`, else `component_id`
+
+If a collection has neither default field, `ValueError` lists the fields it does have.
 
 **Returns:**
 - `List[Dict[str, Any]]`: List of influential connected vertices with structure:
   - `'vertex_id'`: Vertex document ID
-  - `'pagerank_influence'`: PageRank influence score
+  - `'pagerank_influence'`: PageRank influence score, whatever the field is called in the collection
   - `'component_id'`: Component ID
   - `'in_connected_network'`: Always `True`
   - Additional vertex fields if `include_vertex_details=True`
@@ -459,7 +465,7 @@ def get_results_with_details(
 - `db` (StandardDatabase): ArangoDB database connection
 - `result_collection` (str): Result collection name (e.g., `'pagerank_results'`)
 - `vertex_collection` (str): Vertex collection name (e.g., `'persons'`). Default: `'persons'`
-- `result_filter` (Optional[str]): Optional AQL filter for results (e.g., `"r.pagerank_influence >= 0.000002"`)
+- `result_filter` (Optional[str]): Optional AQL filter for results (e.g., `"r.rank >= 0.000002"`)
 - `fields` (Optional[List[str]]): Optional list of vertex fields to include. Defaults to `['NameEx.GdValue.FullName', 'PrimarySpecialties', 'Emails']`
 - `limit` (Optional[int]): Optional limit on results
 
@@ -478,11 +484,11 @@ results = queries.get_results_with_details(
     db,
     'pagerank_results',
     fields=['NameEx.GdValue.FullName', 'PrimarySpecialties'],
-    result_filter='r.pagerank_influence >= 0.000002',
+    result_filter='r.rank >= 0.000002',
     limit=100
 )
 for result in results:
-    print(f"{result.get('FullName')}: {result['result_data']['pagerank_influence']}")
+    print(f"{result.get('FullName')}: {result['result_data']['rank']}")
 ```
 
 ---
@@ -535,7 +541,7 @@ count = export.export_results_to_csv(
     db,
     'pagerank_results',
     'top_influencers.csv',
-    query="FOR r IN pagerank_results FILTER r.pagerank_influence >= 0.000002 SORT r.pagerank_influence DESC LIMIT 1000 RETURN r"
+    query="FOR r IN pagerank_results FILTER r.rank >= 0.000002 SORT r.rank DESC LIMIT 1000 RETURN r"
 )
 print(f"Exported {count} rows")
 ```
@@ -584,7 +590,7 @@ count = export.export_results_to_json(
     db,
     'wcc_results',
     'components.json',
-    query="FOR r IN wcc_results FILTER r.component_id != null RETURN r",
+    query="FOR r IN wcc_results FILTER r.component != null RETURN r",
     pretty=True
 )
 print(f"Exported {count} documents")
