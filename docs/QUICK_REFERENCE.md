@@ -100,6 +100,8 @@ print(f"Generated {len(state.reports)} reports")
 
 ### Traditional Workflow
 
+Planning only: it writes a PRD and use cases, and runs no analysis.
+
 ```python
 from graph_analytics_ai.ai.workflow import WorkflowOrchestrator
 

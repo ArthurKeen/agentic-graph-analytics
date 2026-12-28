@@ -37,7 +37,7 @@ Complete guides for using the platform:
 
 ### Core Workflows
 - **[Agentic Workflow Guide](user-guide/AGENTIC_WORKFLOW.md)** - Using the autonomous AI agent system
-- **[Workflow Orchestration](api-reference/WORKFLOW_ORCHESTRATION.md)** - Traditional step-by-step workflow
+- **[Workflow Orchestration](api-reference/WORKFLOW_ORCHESTRATION.md)** - Traditional workflow: requirements to use cases, no analysis run
 
 ### Features
 - **[Domain Description Guide](DOMAIN_DESCRIPTION_GUIDE.md)** - Writing effective requirements for better AI recommendations

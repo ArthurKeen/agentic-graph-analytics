@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Version](https://img.shields.io/badge/version-3.1.0-green.svg)](https://github.com/arango-solutions-org/agentic-graph-analytics)
 
-Transform business requirements into actionable graph analytics insights with AI-powered automation. Choose between a traditional workflow orchestrator for full control or an autonomous agentic system for hands-off execution. From requirements documents to intelligence reports in minutes, not weeks.
+Transform business requirements into actionable graph analytics insights with AI-powered automation. An autonomous agentic system goes from requirements documents to intelligence reports in minutes, not weeks. A traditional orchestrator covers the planning half on its own, for when you want to review the use cases before anything runs.
 
 ---
 
@@ -18,7 +18,7 @@ Transform business requirements into actionable graph analytics insights with AI
 graph LR
     A[Choose Your Workflow Mode]
     
-    A --> B[Traditional<br/>Orchestrator<br/>Step-by-step control]
+    A --> B[Traditional<br/>Orchestrator<br/>Planning only:<br/>stops at use cases]
     A --> C[Agentic<br/>Workflow<br/>Autonomous AI<br/>+ Vertical + Catalog]
     A --> D[ Parallel Agentic<br/>40-60% Faster<br/>Best Performance<br/>+ Vertical + Catalog]
     
@@ -28,10 +28,9 @@ graph LR
     style D fill:#fff9c4,stroke:#f57f17,stroke-width:3px
 ```
 
-- **Traditional Orchestrator**: Step-by-step control, easy to understand and debug
-- **Agentic System**: Autonomous AI agents with self-healing and intelligent routing
+- **Traditional Orchestrator**: Planning only. Writes a PRD and use cases for you to review, then stops; it runs no analysis
+- **Agentic System**: The whole pipeline, from requirements to reports, run by autonomous AI agents with self-healing and intelligent routing
 - ** Parallel Agentic** (v3.1.0): All benefits of agentic PLUS 40-60% faster execution
-- Use the approach that fits your needs - all are production-ready
 
 **Complete AI-Powered Pipeline**
 - Requirements (PDF/DOCX/Text) → Schema Analysis → Use Cases → Templates → Execution → Intelligence Reports
@@ -75,7 +74,7 @@ Comprehensive tracking system for all analysis executions with complete lineage 
 - **Time-Series Analysis**: Track graph evolution over time with epochs (e.g., weekly/monthly snapshots)
 - **Impact Analysis**: Understand what changes when requirements change
 - **Performance Comparison**: Compare algorithm performance across runs and configurations
-- **Universal Support**: Works seamlessly with all three workflow modes (Traditional, Agentic, Parallel)
+- **Workflow Support**: Works with both agentic modes (sequential and parallel). The traditional orchestrator runs no analyses, so it records nothing here
 
 **Data Model:**
 - 5 document collections + 2 edge collections (named graph `analysis_catalog_graph`) with optimized indexes
@@ -140,15 +139,15 @@ OPENROUTER_MODEL=google/gemini-2.5-flash
 
 ### Run Your First Workflow
 
-The platform offers three ways to run analytics workflows, each suited for different use cases:
+The platform offers three workflows. **Only the agentic ones run analyses and write reports:**
 
-1. **Traditional Workflow** - Step-by-step control with explicit orchestration. Best for learning the platform, debugging, or building custom pipelines.
-2. **Agentic Workflow** - Autonomous AI agents handle everything automatically. Best for production deployments and hands-off automation.
+1. **Traditional Workflow** - Plans, then stops. Produces a PRD and use cases without deploying an engine. Best for reviewing the plan first, learning the platform, or feeding a custom pipeline.
+2. **Agentic Workflow** - Autonomous AI agents handle everything automatically, through to reports. Best for production deployments and hands-off automation.
 3. **Parallel Agentic Workflow** - Same autonomous execution but 40-60% faster with parallel processing. Best for performance-critical applications.
 
 Choose the approach that fits your needs:
 
-**Option 1: Traditional Workflow (Recommended for learning)**
+**Option 1: Traditional Workflow (planning only)**
 
 ```python
 from graph_analytics_ai.ai.workflow import WorkflowOrchestrator
@@ -156,7 +155,7 @@ from graph_analytics_ai.ai.workflow import WorkflowOrchestrator
 # Initialize orchestrator
 orchestrator = WorkflowOrchestrator(output_dir="./workflow_output")
 
-# Run complete workflow with full control
+# Plan: writes the PRD and use cases, and runs no analysis
 result = orchestrator.run_complete_workflow(
     business_requirements=["requirements.pdf"],
     database_endpoint="https://your-cluster:8529",
@@ -197,28 +196,35 @@ async def main():
 asyncio.run(main())
 ```
 
-**All workflows execute the same pipeline:**
-1. Analyze your graph schema
-2. Extract business requirements
-3. Generate analytics use cases
-4. Create optimized GAE templates
-5. Execute analyses on your cluster
-6. Generate actionable intelligence reports
+**What each workflow does:**
+
+| Step | Traditional | Agentic (both) |
+|------|:-----------:|:--------------:|
+| Analyze your graph schema | ✓ | ✓ |
+| Extract business requirements | ✓ | ✓ |
+| Write a PRD | ✓ | |
+| Generate analytics use cases | ✓ | ✓ |
+| Create optimized GAE templates | | ✓ |
+| Execute analyses on your cluster | | ✓ |
+| Generate actionable intelligence reports | | ✓ |
 
 ---
 
 ##  Choosing Your Workflow Mode
 
-### Traditional Orchestrator - Step-by-Step Control
+### Traditional Orchestrator - Planning Only
+
+It parses the requirements, analyzes the schema, writes a PRD and use cases, and stops.
+To run the analyses, use an agentic workflow, or call the template, execution and
+reporting modules yourself (below).
 
 **When to use:**
+- Reviewing the PRD and use cases before spending engine time
 - Learning the platform
 - Building custom pipelines
-- Need granular control
-- Debugging and testing
 - Integrating specific steps into existing systems
 
-**Complete workflow:**
+**Running it:**
 
 ```python
 from graph_analytics_ai.ai.workflow import WorkflowOrchestrator
@@ -230,7 +236,7 @@ orchestrator = WorkflowOrchestrator(
     max_retries=3
 )
 
-# Run complete workflow with checkpointing
+# Runs up to the use cases, with checkpointing
 result = orchestrator.run_complete_workflow(
     business_requirements=["requirements.pdf"],
     database_endpoint="https://your-cluster:8529",
@@ -267,7 +273,7 @@ analysis = analyzer.analyze(schema)
 ```
 
 **Benefits:**
-- Full control over each step
+- No engine is deployed, so the only cost is the LLM calls
 - Easy to understand and debug
 - Checkpoint and resume support
 - Integrate into existing pipelines
@@ -334,7 +340,8 @@ for report in state.reports:
 
 ### Core Pipeline
 
-Both workflow modes execute the same underlying pipeline:
+The agentic workflows run this whole pipeline. The traditional orchestrator stops after
+**Use Cases** and does not use the catalog:
 
 ```mermaid
 graph TB
@@ -383,11 +390,10 @@ graph TB
 ### Workflow Mode Comparison
 
 **Traditional Orchestrator**
+- Stops after generating use cases; runs no analysis and writes no reports
 - Sequential step execution with checkpointing
-- Full programmatic control over each phase
 - Easy to debug and customize
-- Direct module integration
-- Perfect for custom pipelines
+- A starting point for custom pipelines
 
 **Agentic System**
 - 6 specialized AI agents with domain expertise
@@ -596,7 +602,7 @@ The platform includes a comprehensive CLI supporting both workflow modes:
 # Check version
 gaai version
 
-# Run traditional workflow (checkpoints are written to --output-dir;
+# Run traditional workflow: PRD and use cases only (checkpoints are written to --output-dir;
 # add --resume to continue from the last one)
 gaai run-workflow \
   --database-endpoint https://your-cluster:8529 \
@@ -859,7 +865,7 @@ mcp dev graph_analytics_ai/mcp/server.py
 
 ##  Examples
 
-### Example 1: Complete Workflow (Traditional)
+### Example 1: Planning Workflow (Traditional)
 
 ```python
 from graph_analytics_ai.ai.workflow import WorkflowOrchestrator
@@ -867,7 +873,7 @@ from graph_analytics_ai.ai.workflow import WorkflowOrchestrator
 # Initialize orchestrator
 orchestrator = WorkflowOrchestrator(output_dir="./workflow_output")
 
-# Run complete workflow with full control
+# Plan: writes the PRD and use cases, and runs no analysis
 result = orchestrator.run_complete_workflow(
     business_requirements=["business_requirements.pdf"],
     database_endpoint="https://your-cluster:8529",
@@ -1241,16 +1247,6 @@ gantt
 -  **Same quality**: Identical outputs, just faster
 -  **Scalable**: Benefit increases with more templates
 
-### Traditional Workflow Benchmarks
-
-| Workflow | Documents | Templates | Execution | Total Time |
-|----------|-----------|-----------|-----------|------------|
-| Small    | 1K nodes  | 2         | 2.5s      | ~8s        |
-| Medium   | 10K nodes | 5         | 12s       | ~25s       |
-| Large    | 100K nodes| 10        | 45s       | ~90s       |
-
-*Benchmarks on ArangoDB AMP e16 engine*
-
 ### Scalability
 
 -  Handles graphs up to 10M+ nodes
@@ -1446,7 +1442,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 ##  Statistics
 
 - **~50,000** lines of Python in `graph_analytics_ai/`
-- **3** workflow modes (traditional orchestrator, agentic, parallel agentic)
+- **3** workflow modes (agentic, parallel agentic, and the planning-only traditional orchestrator)
 - **6** specialized AI agents (for agentic mode)
 - **7** core modules (schema, documents, PRD, use cases, templates, execution, reporting)
 - **10** complete implementation phases

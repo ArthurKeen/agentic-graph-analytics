@@ -1,17 +1,17 @@
 
 # Workflow Orchestration Guide
 
-**Phase 6: Complete Workflow Automation**
+**Phase 6: Workflow Automation**
 
-This guide explains how to use the AI-assisted workflow orchestration system to automate your graph analytics from business requirements to actionable insights.
+This guide explains how to use the traditional workflow orchestrator, which turns business requirements into a PRD and graph analytics use cases. **It stops there:** it creates no templates, runs no analyses and writes no reports. For those, use `AgenticWorkflowRunner` or `gaai run-agentic`.
 
 ## Overview
 
-The workflow orchestration system provides end-to-end automation of the AI-assisted graph analytics process. It coordinates all components (LLM, schema analysis, document processing, PRD generation, use case generation) into a seamless workflow.
+The workflow orchestration system automates the planning half of the AI-assisted graph analytics process. It coordinates the LLM, schema analysis, document processing, PRD generation and use case generation.
 
 ### Key Features
 
-- **Complete Automation**: From requirements to insights with minimal manual intervention
+- **Automated Planning**: From requirements to use cases with minimal manual intervention
 - **State Management**: Track progress through all workflow steps
 - **Checkpointing**: Save and resume workflows at any point
 - **Error Handling**: Automatic retry logic with graceful degradation
