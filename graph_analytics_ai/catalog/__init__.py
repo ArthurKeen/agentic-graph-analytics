@@ -105,7 +105,8 @@ from .lineage import (
 )
 from .management import CatalogManager
 
-__version__ = "1.0.0"
+# One version for the whole package; this is an alias, not a separate number.
+from .. import __version__
 
 __all__ = [
     # Main class

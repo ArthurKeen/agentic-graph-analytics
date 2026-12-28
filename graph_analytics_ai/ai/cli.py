@@ -11,12 +11,13 @@ from typing import Optional
 
 import click
 
+from .. import __version__
 from .workflow import WorkflowOrchestrator, WorkflowStatus
 from .llm.factory import create_llm_provider
 
 
 @click.group()
-@click.version_option(version="3.0.0")
+@click.version_option(version=__version__)
 def cli():
     """
     Graph Analytics AI - AI-Assisted Graph Analytics Workflow
@@ -588,8 +589,7 @@ def status(output_dir: str):
 @cli.command("version")
 def version():
     """Show version information."""
-    click.echo("Graph Analytics AI v2.0.0")
-    click.echo("Phase 6: Complete Workflow Orchestration")
+    click.echo(f"Graph Analytics AI v{__version__}")
     click.echo("")
     click.echo("Features:")
     click.echo("  • AI-assisted workflow automation")

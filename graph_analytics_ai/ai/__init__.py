@@ -67,7 +67,8 @@ from . import documents
 from . import generation
 from . import workflow
 
-__version__ = "3.0.0"  # AI module version (v3.0 = Phase 10 complete - All features)
+# One version for the whole package; this is an alias, not a separate number.
+from .. import __version__
 
 __all__ = [
     # LLM providers

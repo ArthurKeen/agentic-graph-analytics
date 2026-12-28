@@ -20,6 +20,9 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
 - `get_or_refresh_token()` no longer prompts on the terminal when `oasisctl` fails
   unless called with `interactive=True`; the CLI passes it when run in a terminal.
   `scripts/oasis_token_helper.py` is now a wrapper around the package module
+- `gaai --version` and `gaai version` report the package version (they said 3.0.0 and
+  2.0.0). `graph_analytics_ai.ai.__version__` and `graph_analytics_ai.catalog.__version__`
+  are now aliases of it, not separate numbers
 - Workspace UI shell restyled on the Arango design system: self-hosted Inter and
   Geist Mono, design-system palette and type scale (#54)
 - `graph_analytics_ai/product/service.py` split into modules with no change to the
