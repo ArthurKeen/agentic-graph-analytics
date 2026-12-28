@@ -96,6 +96,14 @@ jobs:
       run: |
         pytest --cov=graph_analytics_ai --cov-report=term-missing --cov-report=xml
     
+    - name: Run MCP tests
+      # The main run above installs no extras, to prove the package works
+      # without them, so these tests skip there. Installed last for that reason.
+      run: |
+        pip install -e ".[mcp]"
+        python -c "import mcp"
+        pytest tests/unit/test_mcp_tools.py -q
+
     - name: Upload coverage to Codecov
       uses: codecov/codecov-action@v3
       with:

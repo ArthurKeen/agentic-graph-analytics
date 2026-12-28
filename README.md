@@ -845,7 +845,7 @@ Copy this into your `mcp_servers.json` (see [`mcp_config.example.json`](mcp_conf
 | | `get_lineage` | Complete lineage chain for an execution |
 | | `get_catalog_stats` | Summary statistics |
 | **GAE** | `list_gae_engines` | Active GAE engine instances |
-| | `run_analysis` | Run a single algorithm directly (no AI planning needed) |
+| | `run_analysis` | Run a single algorithm directly (no AI planning needed). **Starts a billable engine**, and deletes it when done; refuses if another engine is running |
 | | `cleanup_engines` | Remove idle/stale engines (dry-run by default) |
 
 ### Interactive Testing (MCP Inspector)

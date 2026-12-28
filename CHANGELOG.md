@@ -34,6 +34,13 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   pull request can merge (#53)
 
 ### Fixed
+- The MCP tool `run_analysis` failed on every call: it passed arguments that
+  `AnalysisConfig` and `GAEOrchestrator` do not accept. It now runs the analysis and
+  **starts a billable engine**. Bad input is rejected before the engine starts, the
+  engine is always deleted afterwards (the result says so if that fails), and the tool
+  refuses to run while another engine is up, so it never deletes one it did not start.
+  Its result keys changed: `duration_seconds` and `vertex_count` replace
+  the documented `duration_ms` and `node_count`, which were never returned
 - `export_results_to_csv()` failed on every call without a custom `query`, and
   `export_results_to_json()` failed when joining with `vertex_fields`: the queries
   they built were invalid AQL (`RETURN *`, `{vertex_id: r.id, *, , ...}`, a doubled
