@@ -31,6 +31,14 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   pull request can merge (#53)
 
 ### Fixed
+- `export_results_to_csv()` failed on every call without a custom `query`, and
+  `export_results_to_json()` failed when joining with `vertex_fields`: the queries
+  they built were invalid AQL (`RETURN *`, `{vertex_id: r.id, *, , ...}`, a doubled
+  comma). Both now build valid queries with every name as a bind parameter, and run
+  against a real ArangoDB in CI (`tests/test_export_arango.py`). `fields` now reads
+  the named result fields (it used to name variables), `vertex_collection` resolves
+  results whose `id` is a bare key (it was ignored), and CSV rows that do not share
+  fields no longer abort the export
 - The OASIS token helper and `GAEManager` now share one token flow. `GAEManager`
   takes its token from `ARANGO_GRAPH_TOKEN`, then the helper's cache, then
   `oasisctl`, and caches every token it mints, so a token pasted into the helper

@@ -65,9 +65,20 @@ class TestExportResultsToCSV:
                 vertex_fields=["NameEx.GdValue.FullName"],
             )
 
+        # Names travel as bind parameters, never in the query text. Whether
+        # the query is valid AQL is checked on a real server in
+        # tests/test_export_arango.py; a mock cannot parse it.
         executed_query = mock_db.aql.execute.call_args[0][0]
-        assert "LET person = DOCUMENT(r.id)" in executed_query
-        assert "FullName: person.NameEx.GdValue.FullName" in executed_query
+        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
+        assert "pagerank_results" not in executed_query
+        assert "NameEx" not in executed_query
+        assert bind_vars["@collection"] == "pagerank_results"
+        assert [bind_vars[f"vf0_{j}"] for j in range(3)] == [
+            "NameEx",
+            "GdValue",
+            "FullName",
+        ]
+        assert bind_vars["vk0"] == "FullName"
 
     def test_export_csv_no_results(self):
         """Test CSV export when no results."""
@@ -181,7 +192,10 @@ class TestExportResultsToJSON:
             )
 
         executed_query = mock_db.aql.execute.call_args[0][0]
-        assert "LET person = DOCUMENT(r.id)" in executed_query
+        bind_vars = mock_db.aql.execute.call_args[1]["bind_vars"]
+        assert "DOCUMENT(" in executed_query
+        assert "NameEx" not in executed_query
+        assert bind_vars["vk0"] == "FullName"
 
     def test_export_json_no_results(self):
         """Test JSON export when no results."""

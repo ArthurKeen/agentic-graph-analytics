@@ -514,12 +514,14 @@ def export_results_to_csv(
 - `db` (StandardDatabase): ArangoDB database connection
 - `result_collection` (str): Result collection name
 - `output_path` (Union[str, Path]): Path to output CSV file
-- `query` (Optional[str]): Optional custom AQL query. If None, exports all results
-- `fields` (Optional[List[str]]): Optional list of fields to export. If None, exports all fields
+- `query` (Optional[str]): Optional custom AQL query, run as given. If None, exports all results
+- `fields` (Optional[List[str]]): Optional list of top-level result fields to export, in column order. If None, exports all fields. Only applies when `query` is None
 - `include_headers` (bool): Whether to include CSV headers. Default: `True`
-- `join_vertex` (bool): Whether to join with vertex collection for additional details. Default: `False`. Only applies when `query` is None; a custom `query` is run as given
-- `vertex_collection` (str): Vertex collection name if joining. Default: `'persons'`
-- `vertex_fields` (Optional[List[str]]): Optional list of vertex fields to include
+- `join_vertex` (bool): Whether to join each result to its vertex (`DOCUMENT(r.id)`) and add a leading `vertex_id` column. Default: `False`. Only applies when `query` is None; a custom `query` is run as given
+- `vertex_collection` (str): Collection a result's `id` is resolved in when it is a bare key; a full `_id` is used as is. Default: `'persons'`
+- `vertex_fields` (Optional[List[str]]): Optional list of vertex fields to include, as trailing columns. A dotted path such as `'NameEx.GdValue.FullName'` reads a nested value and becomes a column named after its last segment (`FullName`); two fields with the same last segment, or one named like a result column, raise `ValueError`
+
+Columns are `vertex_id` (when joining), then the result's fields, then the vertex fields. Rows need not share fields: a missing one is left empty. Names are sent as bind parameters, so a collection or field name cannot alter the query.
 
 **Returns:**
 - `int`: Number of rows exported
@@ -564,11 +566,11 @@ def export_results_to_json(
 - `db` (StandardDatabase): ArangoDB database connection
 - `result_collection` (str): Result collection name
 - `output_path` (Union[str, Path]): Path to output JSON file
-- `query` (Optional[str]): Optional custom AQL query. If None, exports all results
+- `query` (Optional[str]): Optional custom AQL query, run as given. If None, exports all results
 - `pretty` (bool): Whether to pretty-print JSON. Default: `True`
-- `join_vertex` (bool): Whether to join with vertex collection. Default: `False`. Only applies when `query` is None; a custom `query` is run as given
-- `vertex_collection` (str): Vertex collection name if joining. Default: `'persons'`
-- `vertex_fields` (Optional[List[str]]): Optional list of vertex fields to include
+- `join_vertex` (bool): Whether to join each result to its vertex. Each document is then `{"vertex_id": ..., "result": {...}, <vertex fields>}`. Default: `False`. Only applies when `query` is None; a custom `query` is run as given
+- `vertex_collection` (str): Collection a result's `id` is resolved in when it is a bare key; a full `_id` is used as is. Default: `'persons'`
+- `vertex_fields` (Optional[List[str]]): Optional list of vertex fields to include. A dotted path reads a nested value and is keyed by its last segment; a missing vertex gives `null`
 
 **Returns:**
 - `int`: Number of documents exported

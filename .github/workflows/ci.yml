@@ -74,7 +74,7 @@ jobs:
       # unnoticed. The guard below fails the build if they ever skip again.
       run: |
         pytest tests/catalog/test_storage.py tests/product/test_storage.py \
-          tests/test_queries_arango.py \
+          tests/test_queries_arango.py tests/test_export_arango.py \
           -q --junitxml=db-tests.xml
         python - <<'GUARD'
         import sys, xml.etree.ElementTree as ET
