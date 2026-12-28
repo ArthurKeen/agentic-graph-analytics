@@ -25,6 +25,7 @@ from .base import (
     LLMProviderError,
     LLMRateLimitError,
     LLMAuthenticationError,
+    report_response,
 )
 
 # OpenRouter pricing per 1M tokens (approximate, as of Dec 2025)
@@ -364,15 +365,22 @@ Return only the JSON, no additional text."""
             choice = response_data["choices"][0]
             content = choice["message"]["content"]
 
-            usage = response_data.get("usage", {})
+            usage = response_data.get("usage") or {}
             prompt_tokens = usage.get("prompt_tokens", 0)
             completion_tokens = usage.get("completion_tokens", 0)
             total_tokens = usage.get("total_tokens", 0)
 
-            # Calculate cost
-            cost = self.estimate_cost(prompt_tokens, completion_tokens)
+            # What OpenRouter billed, else the price table. None when neither
+            # knows, so an unpriced call is not reported as free.
+            cost = usage.get("cost")
+            if not isinstance(cost, (int, float)) or isinstance(cost, bool):
+                cost = (
+                    self.estimate_cost(prompt_tokens, completion_tokens)
+                    if usage and self.config.model in OPENROUTER_PRICING
+                    else None
+                )
 
-            return LLMResponse(
+            parsed = LLMResponse(
                 content=content,
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
@@ -384,6 +392,8 @@ Return only the JSON, no additional text."""
                     "id": response_data.get("id"),
                 },
             )
+            report_response(parsed)
+            return parsed
 
         except (KeyError, IndexError) as e:
             raise LLMProviderError(

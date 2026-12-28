@@ -80,6 +80,11 @@ class TraceReplayer:
                 llm_time_ms=metrics_data.get("llm_time_ms", 0),
                 llm_tokens_input=metrics_data.get("llm_tokens_input", 0),
                 llm_tokens_output=metrics_data.get("llm_tokens_output", 0),
+                llm_cost_usd=metrics_data.get("llm_cost_usd", 0.0),
+                # Traces saved before costs were recorded: unknown, not free.
+                llm_unpriced_calls=metrics_data.get(
+                    "llm_unpriced_calls", metrics_data.get("llm_calls", 0)
+                ),
                 tool_calls=metrics_data.get("tool_calls", 0),
                 tool_time_ms=metrics_data.get("tool_time_ms", 0),
                 errors=metrics_data.get("errors", 0),
@@ -117,7 +122,7 @@ class TraceReplayer:
             print(f"  Steps: {perf.steps_completed}")
             print(f"  LLM Calls: {perf.total_llm_calls}")
             print(f"  Total Tokens: {perf.total_llm_tokens:,}")
-            print(f"  Estimated Cost: ${perf.llm_cost_estimate_usd:.4f}")
+            print(f"  Estimated Cost: {perf.llm_cost_label}")
             print(f"  Errors: {perf.total_errors}")
 
         print()

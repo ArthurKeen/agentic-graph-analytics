@@ -7,8 +7,10 @@ ensuring a consistent interface regardless of the underlying provider
 """
 
 import asyncio
+import contextvars
 from abc import ABC, abstractmethod
-from typing import Dict, List, Optional, Any
+from contextlib import contextmanager
+from typing import Any, Callable, Dict, Iterator, List, Optional
 from dataclasses import dataclass
 
 
@@ -35,11 +37,53 @@ class LLMResponse:
     """Additional provider-specific metadata."""
 
     @property
+    def known_cost_usd(self) -> Optional[float]:
+        """Cost in USD, or None when the provider could not price the call."""
+        cost = (self.metadata or {}).get("cost_usd")
+        # bool is an int, and a mock converts to float: accept neither.
+        if isinstance(cost, (int, float)) and not isinstance(cost, bool):
+            return float(cost)
+        return None
+
+    @property
     def cost_usd(self) -> float:
-        """Estimated cost in USD (if available in metadata)."""
-        if self.metadata and "cost_usd" in self.metadata:
-            return self.metadata["cost_usd"]
-        return 0.0
+        """Cost in USD, 0.0 when unknown (see :attr:`known_cost_usd`)."""
+        return self.known_cost_usd or 0.0
+
+
+# The responses received during the current collect_responses() block. A context
+# variable, so parallel agents sharing one provider do not see each other's.
+_responses: contextvars.ContextVar[Optional[List[LLMResponse]]] = (
+    contextvars.ContextVar("llm_responses", default=None)
+)
+
+
+@contextmanager
+def collect_responses() -> Iterator[List[LLMResponse]]:
+    """Collect every response a provider reports inside the block.
+
+    ``generate_structured`` returns only the parsed JSON, and a call may be
+    retried, so usage cannot be read from the return value alone.
+    """
+    collected: List[LLMResponse] = []
+    token = _responses.set(collected)
+    try:
+        yield collected
+    finally:
+        _responses.reset(token)
+
+
+def report_response(response: LLMResponse) -> None:
+    """Called by a provider for each response it receives."""
+    collected = _responses.get()
+    if collected is not None:
+        collected.append(response)
+
+
+async def _run_in_executor(call: Callable[[], Any]) -> Any:
+    # run_in_executor does not carry context variables into the thread.
+    context = contextvars.copy_context()
+    return await asyncio.get_event_loop().run_in_executor(None, context.run, call)
 
 
 @dataclass
@@ -150,8 +194,7 @@ class LLMProvider(ABC):
             LLMRateLimitError: If rate limit is exceeded.
             LLMAuthenticationError: If authentication fails.
         """
-        loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(None, lambda: self.generate(prompt, **kwargs))
+        return await _run_in_executor(lambda: self.generate(prompt, **kwargs))
 
     @abstractmethod
     def generate_structured(
@@ -195,9 +238,8 @@ class LLMProvider(ABC):
             LLMProviderError: If generation fails.
             ValueError: If response doesn't match schema.
         """
-        loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(
-            None, lambda: self.generate_structured(prompt, schema, **kwargs)
+        return await _run_in_executor(
+            lambda: self.generate_structured(prompt, schema, **kwargs)
         )
 
     @abstractmethod
@@ -236,8 +278,7 @@ class LLMProvider(ABC):
         Raises:
             LLMProviderError: If generation fails.
         """
-        loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(None, lambda: self.chat(messages, **kwargs))
+        return await _run_in_executor(lambda: self.chat(messages, **kwargs))
 
     def estimate_cost(self, prompt_tokens: int, completion_tokens: int) -> float:
         """

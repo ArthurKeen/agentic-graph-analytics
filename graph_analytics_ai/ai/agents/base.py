@@ -13,6 +13,7 @@ from typing import Dict, List, Optional, Any, Callable
 from functools import wraps
 
 from ..llm.base import LLMProvider
+from ..llm.traced import trace_llm_calls
 
 
 def handle_agent_errors(func):
@@ -342,6 +343,20 @@ class Agent(ABC):
         self.memory: List[Dict[str, Any]] = []
         self.trace_collector = trace_collector
 
+    @property
+    def trace_collector(self) -> Optional[Any]:
+        """Collector this agent's events and LLM calls are recorded on."""
+        return self._trace_collector
+
+    @trace_collector.setter
+    def trace_collector(self, collector: Optional[Any]) -> None:
+        self._trace_collector = collector
+        # Subclasses pass self.llm_provider to their helpers, so the helpers'
+        # calls are recorded under this agent's name too.
+        self.llm_provider = trace_llm_calls(
+            getattr(self, "llm_provider", None), collector, self.name
+        )
+
     @abstractmethod
     def process(self, message: AgentMessage, state: AgentState) -> AgentMessage:
         """
@@ -384,34 +399,8 @@ class Agent(ABC):
         Returns:
             LLM response
         """
-        # Record LLM call start
-        if self.trace_collector:
-            from ..tracing import TraceEventType
-
-            timer_id = f"llm_{self.name}_{id(prompt)}"
-            self.trace_collector.start_timer(timer_id)
-            self.trace_collector.record_event(
-                TraceEventType.LLM_CALL_START,
-                agent_name=self.name,
-                data={"prompt_length": len(prompt)},
-            )
-
+        # Recorded by the traced provider when a collector is attached.
         response = self.llm_provider.generate(prompt)
-
-        # Record LLM call end
-        if self.trace_collector:
-            duration_ms = self.trace_collector.stop_timer(timer_id)
-            self.trace_collector.record_event(
-                TraceEventType.LLM_CALL_END,
-                agent_name=self.name,
-                duration_ms=duration_ms,
-                data={
-                    "tokens_input": getattr(response, "input_tokens", 0),
-                    "tokens_output": getattr(response, "output_tokens", 0),
-                    "response_length": len(response.content),
-                },
-            )
-
         return response.content
 
     async def reason_async(self, prompt: str) -> str:
@@ -424,18 +413,6 @@ class Agent(ABC):
         Returns:
             LLM response
         """
-        # Record LLM call start
-        if self.trace_collector:
-            from ..tracing import TraceEventType
-
-            timer_id = f"llm_{self.name}_{id(prompt)}"
-            self.trace_collector.start_timer(timer_id)
-            self.trace_collector.record_event(
-                TraceEventType.LLM_CALL_START,
-                agent_name=self.name,
-                data={"prompt_length": len(prompt)},
-            )
-
         # Call async LLM method if available, otherwise run sync in executor
         if hasattr(self.llm_provider, "generate_async"):
             response = await self.llm_provider.generate_async(prompt)
@@ -443,20 +420,6 @@ class Agent(ABC):
             loop = asyncio.get_event_loop()
             response = await loop.run_in_executor(
                 None, self.llm_provider.generate, prompt
-            )
-
-        # Record LLM call end
-        if self.trace_collector:
-            duration_ms = self.trace_collector.stop_timer(timer_id)
-            self.trace_collector.record_event(
-                TraceEventType.LLM_CALL_END,
-                agent_name=self.name,
-                duration_ms=duration_ms,
-                data={
-                    "tokens_input": getattr(response, "input_tokens", 0),
-                    "tokens_output": getattr(response, "output_tokens", 0),
-                    "response_length": len(response.content),
-                },
             )
 
         return response.content

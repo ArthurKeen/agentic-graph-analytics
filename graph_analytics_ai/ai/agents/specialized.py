@@ -69,7 +69,7 @@ Your goal: Provide deep insights about graph structure to guide analytics."""
         )
         self.db = db_connection
         self.extractor = SchemaExtractor(db_connection)
-        self.analyzer = SchemaAnalyzer(llm_provider)
+        self.analyzer = SchemaAnalyzer(self.llm_provider)
         # PRD v0.7: scope extraction to this named graph's collections when
         # set (avoids sampling unrelated corpus/benchmark collections). The
         # runner passes the workspace's graph profile graph_name. A literal
@@ -273,7 +273,7 @@ Your goal: Transform business needs into structured requirements."""
             trace_collector=trace_collector,
         )
         self.parser = DocumentParser()
-        self.extractor = RequirementsExtractor(llm_provider)
+        self.extractor = RequirementsExtractor(self.llm_provider)
         self.catalog = catalog
         self.auto_track = catalog is not None
 
@@ -1187,7 +1187,7 @@ Remember: Business stakeholders need insights they can act on immediately, not j
         self.catalog = catalog
         self.db = db_connection
         self.generator = ReportGenerator(
-            llm_provider, use_llm_interpretation=True, industry=industry
+            self.llm_provider, use_llm_interpretation=True, industry=industry
         )
 
     @handle_agent_errors

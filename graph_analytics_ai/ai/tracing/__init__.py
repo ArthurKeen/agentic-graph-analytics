@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Dict, List, Optional, Any
 from enum import Enum
+import threading
 import time
 
 
@@ -103,6 +104,12 @@ class AgentPerformanceMetrics:
     llm_tokens_output: int = 0
     """Total output tokens from LLM."""
 
+    llm_cost_usd: float = 0.0
+    """Cost of the LLM calls the provider could price."""
+
+    llm_unpriced_calls: int = 0
+    """Number of LLM calls whose cost is unknown."""
+
     tool_calls: int = 0
     """Number of tool invocations."""
 
@@ -150,12 +157,24 @@ class AgentPerformanceMetrics:
             "llm_tokens_input": self.llm_tokens_input,
             "llm_tokens_output": self.llm_tokens_output,
             "total_tokens": self.total_tokens,
+            "llm_cost_usd": round(self.llm_cost_usd, 6),
+            "llm_unpriced_calls": self.llm_unpriced_calls,
             "tool_calls": self.tool_calls,
             "tool_time_ms": round(self.tool_time_ms, 2),
             "errors": self.errors,
             "messages_sent": self.messages_sent,
             "messages_received": self.messages_received,
         }
+
+
+def format_llm_cost(cost_usd: float, calls: int, unpriced_calls: int) -> str:
+    """Format an LLM cost without passing an unknown one off as zero."""
+    if calls and unpriced_calls >= calls:
+        return "unknown (no price for these calls)"
+    label = f"${cost_usd:.4f} USD"
+    if unpriced_calls:
+        label += f" ({unpriced_calls} of {calls} calls unpriced)"
+    return label
 
 
 @dataclass
@@ -198,18 +217,24 @@ class WorkflowPerformanceMetrics:
     @property
     def llm_cost_estimate_usd(self) -> float:
         """
-        Estimate LLM cost in USD.
+        LLM cost in USD, as reported or priced by the provider per call.
 
-        Assumes GPT-4 pricing (~$0.03/1K input, ~$0.06/1K output tokens).
-        This is a rough estimate - actual costs depend on model used.
+        Excludes the calls counted by :attr:`llm_unpriced_calls`; use
+        :attr:`llm_cost_label` to show the two together.
         """
-        input_tokens = sum(m.llm_tokens_input for m in self.agent_metrics.values())
-        output_tokens = sum(m.llm_tokens_output for m in self.agent_metrics.values())
+        return sum(m.llm_cost_usd for m in self.agent_metrics.values())
 
-        input_cost = (input_tokens / 1000) * 0.03
-        output_cost = (output_tokens / 1000) * 0.06
+    @property
+    def llm_unpriced_calls(self) -> int:
+        """Number of LLM calls whose cost is unknown."""
+        return sum(m.llm_unpriced_calls for m in self.agent_metrics.values())
 
-        return input_cost + output_cost
+    @property
+    def llm_cost_label(self) -> str:
+        """The cost for display, saying so when some or all of it is unknown."""
+        return format_llm_cost(
+            self.llm_cost_estimate_usd, self.total_llm_calls, self.llm_unpriced_calls
+        )
 
     @property
     def avg_time_per_step_ms(self) -> float:
@@ -260,6 +285,7 @@ class WorkflowPerformanceMetrics:
             "total_llm_time_ms": round(self.total_llm_time_ms, 2),
             "total_llm_tokens": self.total_llm_tokens,
             "estimated_cost_usd": round(self.llm_cost_estimate_usd, 4),
+            "llm_unpriced_calls": self.llm_unpriced_calls,
             "total_messages": self.total_messages,
             "total_errors": self.total_errors,
             "steps_completed": self.steps_completed,
@@ -432,6 +458,8 @@ class TraceCollector:
             workflow_id=workflow_id, started_at=datetime.utcnow().isoformat()
         )
 
+        # Agents running in parallel record from different threads.
+        self._lock = threading.Lock()
         self._event_counter = 0
         self._active_timers: Dict[str, float] = {}
         # Listeners are invoked synchronously after each event is appended
@@ -464,21 +492,22 @@ class TraceCollector:
         Returns:
             Event ID
         """
-        self._event_counter += 1
-        event_id = f"evt-{self._event_counter}"
+        with self._lock:
+            self._event_counter += 1
+            event_id = f"evt-{self._event_counter}"
 
-        event = TraceEvent(
-            event_id=event_id,
-            event_type=event_type,
-            timestamp=datetime.utcnow().isoformat(),
-            agent_name=agent_name,
-            duration_ms=duration_ms,
-            data=data or {},
-            parent_event_id=parent_event_id,
-        )
+            event = TraceEvent(
+                event_id=event_id,
+                event_type=event_type,
+                timestamp=datetime.utcnow().isoformat(),
+                agent_name=agent_name,
+                duration_ms=duration_ms,
+                data=data or {},
+                parent_event_id=parent_event_id,
+            )
 
-        self.trace.add_event(event)
-        self._update_metrics(event)
+            self.trace.add_event(event)
+            self._update_metrics(event)
 
         # Fan out to listeners after persistence + metrics so listeners
         # observe the same event the trace has already absorbed. Listener
@@ -631,6 +660,9 @@ class TraceCollector:
                     metrics.llm_tokens_input += event.data["tokens_input"]
                 if "tokens_output" in event.data:
                     metrics.llm_tokens_output += event.data["tokens_output"]
+                metrics.llm_cost_usd += event.data.get("cost_usd", 0.0)
+                if not event.data.get("cost_known", False):
+                    metrics.llm_unpriced_calls += 1
 
                 self.performance.total_llm_tokens += event.data.get(
                     "tokens_input", 0

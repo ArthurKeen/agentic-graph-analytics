@@ -73,7 +73,7 @@ Every significant event is captured:
 - Steps completed
 - Average time per step
 - Total LLM calls and tokens
-- Estimated cost (USD)
+- LLM cost (USD), and how many calls could not be priced
 - Message count
 - Error count
 
@@ -264,7 +264,7 @@ if trace.performance:
  for agent_info in perf.get_top_llm_consumers(5):
  print(f" {agent_info['agent']}: {agent_info['total_tokens']} tokens")
  
- print(f"\nEstimated Cost: ${perf.llm_cost_estimate_usd:.4f}")
+ print(f"\nEstimated Cost: {perf.llm_cost_label}")
 ```
 
 ### Pattern 5: Replay and Investigation
@@ -604,7 +604,13 @@ runner = AgenticWorkflowRunner(enable_tracing=True)
 
 **Problem:** Token counts show as 0
 
-**Solution:** Token counts depend on the LLM provider response; no estimate is substituted when usage is missing, so the count stays 0. Note that agent LLM-call events currently read `input_tokens`/`output_tokens` from the response, while `LLMResponse` defines `prompt_tokens`/`completion_tokens`, so traced token counts (and the cost estimate derived from them) are currently always 0.
+**Solution:** Token counts come from the usage the LLM provider reports; no estimate is substituted when it is missing, so the count stays 0. A custom `LLMProvider` should set `prompt_tokens` and `completion_tokens` on its `LLMResponse`, and call `report_response()` (`graph_analytics_ai.ai.llm.base`) for each response so that `generate_structured()`, which returns only the parsed JSON, is counted too. Traces recorded before this was fixed (every trace up to version 3.1.0) show 0 LLM calls and tokens; their counts cannot be recovered.
+
+### Cost Shows as "unknown" or "calls unpriced"
+
+**Problem:** The estimated cost is missing, or covers only some calls
+
+**Solution:** Cost is what the provider billed (OpenRouter's `usage.cost`), else its price for the model in `OPENROUTER_PRICING`. A call neither can price is counted in `llm_unpriced_calls` and left out of `llm_cost_estimate_usd`, rather than shown as free.
 
 ### Export Fails
 

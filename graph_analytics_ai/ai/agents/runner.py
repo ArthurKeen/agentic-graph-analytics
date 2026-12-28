@@ -492,7 +492,7 @@ class AgenticWorkflowRunner:
             print(f"  Total Calls: {perf.total_llm_calls}")
             print(f"  Total Time: {perf.total_llm_time_ms/1000:.2f}s")
             print(f"  Total Tokens: {perf.total_llm_tokens:,}")
-            print(f"  Estimated Cost: ${perf.llm_cost_estimate_usd:.4f} USD")
+            print(f"  Estimated Cost: {perf.llm_cost_label}")
             print()
 
             print("Communication:")

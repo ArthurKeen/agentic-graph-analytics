@@ -6,10 +6,18 @@ Exports workflow traces to various formats including JSON, HTML, and SVG.
 
 import json
 from pathlib import Path
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from datetime import datetime
 
-from . import WorkflowTrace
+from . import WorkflowTrace, format_llm_cost
+
+
+def _cost_label(perf: Dict[str, Any]) -> str:
+    return format_llm_cost(
+        perf.get("estimated_cost_usd", 0),
+        perf.get("total_llm_calls", 0),
+        perf.get("llm_unpriced_calls", 0),
+    )
 
 
 class TraceExporter:
@@ -359,8 +367,7 @@ class TraceExporter:
             <div class="metric">
                 <div class="metric-label">Est. Cost</div>
                 <div class="metric-value">
-                    ${perf.get('estimated_cost_usd', 0):.4f}
-                    <span class="metric-unit">USD</span>
+                    {_cost_label(perf)}
                 </div>
             </div>
             
@@ -557,7 +564,7 @@ class TraceExporter:
 | **LLM Calls** | {perf.get('total_llm_calls', 0)} |
 | **LLM Time** | {perf.get('total_llm_time_ms', 0):.0f} ms |
 | **Total Tokens** | {perf.get('total_llm_tokens', 0):,} |
-| **Estimated Cost** | ${perf.get('estimated_cost_usd', 0):.4f} USD |
+| **Estimated Cost** | {_cost_label(perf)} |
 | **Messages Exchanged** | {perf.get('total_messages', 0)} |
 | **Errors** | {perf.get('total_errors', 0)} |
 

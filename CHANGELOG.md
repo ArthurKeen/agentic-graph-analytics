@@ -46,6 +46,11 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   `OASIS_KEY_ID`/`OASIS_KEY_SECRET`/`OASIS_TOKEN` and wrote a cache `GAEManager`
   never read. Those names still work as deprecated aliases, in the helper and in
   `GAEConfig`
+- Workflow traces recorded no LLM calls, tokens or cost: only `Agent.reason()`
+  recorded them, no workflow agent calls it, and it read token fields `LLMResponse`
+  does not have. Every call an agent or its helpers make is now traced, structured
+  calls included. Cost is what the provider billed, or its price for the model,
+  instead of a fixed GPT-4 rate; calls that cannot be priced are counted as such
 - `oasis_token_helper --quiet` printed status lines before the token, so
   `export X=$(... --quiet)` captured them too; diagnostics and prompts now go to
   stderr
