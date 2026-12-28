@@ -2,7 +2,7 @@
 
 **Graph Analytics AI Platform Documentation**
 
-Last Updated: December 26, 2026
+Last Updated: December 28, 2026
 Version: 1.2.0
 
 ---
@@ -11,8 +11,8 @@ Version: 1.2.0
 
 - **New Users**: Start with the [Quick Start in the project README](../README.md#quick-start)
 - **Quick Reference**: See [Quick Reference](QUICK_REFERENCE.md) for common tasks
-- **Analytics Catalog**: Start with [Catalog Summary](catalog/ANALYSIS_CATALOG_SUMMARY.md)
-- **Agent Quality**: Start with [Executive Summary](agent-quality/AGENT_QUALITY_EXECUTIVE_SUMMARY.md)
+- **Analytics Catalog**: Start with the [Catalog Quick Start](catalog/ANALYSIS_CATALOG_SUMMARY.md)
+- **Report Quality Settings**: See [Environment Variables](ENVIRONMENT_VARIABLES.md)
 - **Product UI Planning**: Read the [UI Vision](UI_PRODUCT_VISION.md) and [UI PRD](PRD_AGENTIC_GRAPH_ANALYTICS_UI.md)
 - **Customer Projects**: See [Customer Projects Guide](customer-projects/INSTRUCTIONS.md)
 - **API Reference**: Browse [API Documentation](api-reference/)
@@ -117,6 +117,8 @@ Guides for contributors and developers:
 Historical documentation (for reference only):
 
 - **[Implementation History](archive/implementation-history/)** - Development summaries and progress reports
+- **[Analysis Catalog Reports](archive/catalog/)** - Plans and completion reports from building the catalog
+- **[Agent Quality Reports](archive/agent-quality/)** - Analysis and completion reports from the report-quality work
 
 ---
 
@@ -184,6 +186,7 @@ Historical documentation (for reference only):
 
 This documentation is actively maintained. Recent additions:
 
+- **Dec 28, 2026**: Moved finished catalog and agent-quality reports to `docs/archive/`, and rewrote the catalog quick start
 - **Feb 11, 2026**: Reorganized catalog + agent-quality docs under `docs/catalog/` and `docs/agent-quality/`
 - **Feb 11, 2026**: Documented custom vertical generation workflow and added quickstart guide
 - **Feb 11, 2026**: Updated analytics catalog docs to reflect workflow adapters and idempotent (overwrite-by-key) tracking

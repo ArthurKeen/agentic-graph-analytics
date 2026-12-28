@@ -90,9 +90,9 @@ Comprehensive tracking system for all analysis executions with complete lineage 
 - Generate time-series reports on graph metrics
 
 **Documentation:**
-- [Quick Start Guide](docs/catalog/ANALYSIS_CATALOG_SUMMARY.md)
+- [Catalog Quick Start](docs/catalog/ANALYSIS_CATALOG_SUMMARY.md)
 - [Complete Graph Schema](docs/catalog/ANALYSIS_CATALOG_GRAPH_SCHEMA.md)
-- [API Reference](docs/catalog/ANALYSIS_CATALOG_PROJECT_COMPLETE.md)
+- [API overview](graph_analytics_ai/catalog/__init__.py) (package docstring)
 - [Custom Industry Verticals Quick Start](docs/guides/CUSTOM_VERTICALS_QUICKSTART.md) (generate per-project verticals)
 
 ---
