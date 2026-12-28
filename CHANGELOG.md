@@ -73,6 +73,9 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   before `RETURN`, and tests run the queries on a real ArangoDB in CI
 - Every hard-delete path writes its audit event before deleting, and records a
   `<action>_failed` event if the delete then fails (FR-53) (#57)
+- AMP mode demanded an API key even when `ARANGO_GRAPH_TOKEN` or the token cache
+  supplied a token. The key is now needed only to mint one; without it a token is
+  used until it expires, then the error says how to supply another
 
 - `.env.example` no longer sets `ARANGO_TIMEOUT=30`, which overrode the 300 s
   default with a value too low for large graphs; `mcp_config.example.json` uses

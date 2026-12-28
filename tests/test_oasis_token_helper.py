@@ -18,9 +18,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+import requests
 
 from graph_analytics_ai.auth import oasis_token_helper as helper_mod
 from graph_analytics_ai.auth.oasis_token_helper import TokenError, TokenHelper
+from graph_analytics_ai.config import GAEConfig
 from graph_analytics_ai.gae_connection import GAEManager
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -377,9 +379,93 @@ def test_gae_config_accepts_the_legacy_key_names(clean_env):
     clean_env.setenv("OASIS_KEY_ID", "old-id")
     clean_env.setenv("OASIS_KEY_SECRET", "old-secret")
 
-    from graph_analytics_ai.config import GAEConfig
-
     with patch("graph_analytics_ai.config.load_env_vars"):
         config = GAEConfig()
 
     assert (config.api_key_id, config.api_key_secret) == ("old-id", "old-secret")
+
+
+class TestTokenOnlyMode:
+    """AMP mode with a token and no API key.
+
+    ``GAEManager()`` runs unpatched except for ``.env``, so ``GAEConfig``, which
+    is what used to refuse, is covered too.
+    """
+
+    @pytest.fixture(autouse=True)
+    def amp_env(self, clean_env, fake):
+        clean_env.setenv("GAE_DEPLOYMENT_MODE", "amp")
+        clean_env.setenv("ARANGO_ENDPOINT", "https://test.arangodb.cloud:8529")
+        with patch("graph_analytics_ai.config.load_env_vars"):
+            yield
+
+    def _manager(self, monkeypatch, expires_in):
+        token = make_jwt(time.time() + expires_in)
+        monkeypatch.setenv("ARANGO_GRAPH_TOKEN", token)
+        return GAEManager(), token
+
+    def test_env_token_is_enough(self, monkeypatch, fake):
+        manager, token = self._manager(monkeypatch, 10 * 3600)
+        manager._ensure_token_valid()
+        assert manager.access_token == token
+        assert fake.calls() == []
+
+    def test_cached_token_is_enough(self, fake):
+        # Pasted into the CLI helper on a machine where oasisctl fails.
+        TokenHelper().cache_token("pasted")
+        assert GAEManager().access_token == "pasted"
+        assert fake.calls() == []
+
+    def test_no_token_source_names_the_options(self):
+        with pytest.raises(ValueError) as e:
+            GAEManager()
+        for name in TOKEN_VARS[0], TOKEN_VARS[2], TOKEN_VARS[3]:
+            assert name in str(e.value)
+
+    def test_half_a_key_pair_names_only_the_missing_half(self, monkeypatch):
+        monkeypatch.setenv("ARANGO_GRAPH_API_KEY_ID", "kid")
+        with pytest.raises(ValueError) as e:
+            GAEManager()
+        assert "not set: ARANGO_GRAPH_API_KEY_SECRET." in str(e.value)
+
+    def test_token_is_used_through_its_last_hour_with_one_warning(
+        self, monkeypatch, capsys
+    ):
+        # Inside the renewal window, where a renewable token would be replaced.
+        manager, token = self._manager(monkeypatch, 1800)
+        manager._ensure_token_valid()
+        manager._ensure_token_valid()
+        assert manager.access_token == token
+        assert capsys.readouterr().out.count("no API key to renew it with") == 1
+
+    def test_expired_token_explains_what_to_do(self, monkeypatch):
+        manager, _ = self._manager(monkeypatch, -60)
+        with pytest.raises(TokenError, match="Set a new ARANGO_GRAPH_TOKEN"):
+            manager._ensure_token_valid()
+
+    def test_token_of_unknown_age_is_left_to_the_server(self, monkeypatch):
+        monkeypatch.setenv("ARANGO_GRAPH_TOKEN", "opaque")
+        manager = GAEManager()
+        manager.token_created_at = datetime.now() - timedelta(hours=25)
+        manager._ensure_token_valid()
+        assert manager.access_token == "opaque"
+
+    def test_newer_cached_token_replaces_one_about_to_expire(self, monkeypatch):
+        manager, _ = self._manager(monkeypatch, 1800)
+        TokenHelper().cache_token("newer")
+        manager._ensure_token_valid()
+        assert manager.access_token == "newer"
+
+    def test_refused_token_explains_what_to_do(self, monkeypatch):
+        manager, _ = self._manager(monkeypatch, 10 * 3600)
+        response = requests.Response()
+        response.status_code = 401
+        with patch("graph_analytics_ai.gae_connection.requests.get") as get:
+            get.return_value = response
+            with pytest.raises(TokenError, match="was refused"):
+                manager.list_engines()
+
+    def test_absent_keys_are_not_shown_as_masked(self, monkeypatch):
+        monkeypatch.setenv("ARANGO_GRAPH_TOKEN", "t")
+        shown = GAEConfig().to_dict()
+        assert (shown["api_key_id"], shown["access_token"]) == ("", "***MASKED***")

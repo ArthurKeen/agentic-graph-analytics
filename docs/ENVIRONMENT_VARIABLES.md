@@ -34,12 +34,13 @@ Read by `GAEConfig` (`graph_analytics_ai/config.py`).
 # amp (default; also managed, arangograph) or self_managed (also self-managed, genai)
 GAE_DEPLOYMENT_MODE=amp
 
-# Required when GAE_DEPLOYMENT_MODE=amp
+# Required when GAE_DEPLOYMENT_MODE=amp, unless a token is supplied below
 ARANGO_GRAPH_API_KEY_ID=your-api-key-id
 ARANGO_GRAPH_API_KEY_SECRET=your-api-key-secret
 
 # Optional (amp only)
-ARANGO_GRAPH_TOKEN=              # use this token; else the token cache, else oasisctl
+ARANGO_GRAPH_TOKEN=              # use this token; else the token cache, else oasisctl.
+                                 # Without an API key it cannot be renewed when it expires
 ARANGO_GAE_PORT=8829             # default: 8829
 ```
 

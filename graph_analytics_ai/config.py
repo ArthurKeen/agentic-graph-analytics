@@ -11,7 +11,13 @@ from typing import Dict, Optional, List, Union
 from enum import Enum
 from dotenv import load_dotenv
 
-from .auth.oasis_token_helper import KEY_ID_ENV, KEY_SECRET_ENV, TOKEN_ENV, read_env
+from .auth.oasis_token_helper import (
+    KEY_ID_ENV,
+    KEY_SECRET_ENV,
+    TOKEN_ENV,
+    TokenHelper,
+    read_env,
+)
 
 # Import constants (avoid circular import)
 try:
@@ -233,14 +239,13 @@ class GAEConfig:
             )
 
         if self.deployment_mode == DeploymentMode.AMP:
-            # AMP requires API keys and deployment URL. read_env also accepts
-            # the token helper's deprecated OASIS_* names, so the helper and
-            # GAEManager read one key pair under one set of names.
-            self.api_key_id = read_env(KEY_ID_ENV) or get_required_env(KEY_ID_ENV)
-            self.api_key_secret = read_env(KEY_SECRET_ENV) or get_required_env(
-                KEY_SECRET_ENV
-            )
+            # read_env also accepts the token helper's deprecated OASIS_* names,
+            # so the helper and GAEManager read one key pair under one set of
+            # names. The keys may be empty: see _require_token_source.
+            self.api_key_id = read_env(KEY_ID_ENV)
+            self.api_key_secret = read_env(KEY_SECRET_ENV)
             self.access_token = read_env(TOKEN_ENV)
+            self._require_token_source()
 
             # Extract deployment URL from endpoint
             endpoint = get_required_env("ARANGO_ENDPOINT")
@@ -253,6 +258,31 @@ class GAEConfig:
             # No additional config needed - uses JWT tokens from ArangoDB
             pass
 
+    def _require_token_source(self) -> None:
+        """Raise ValueError if GAEManager would have no way to get a token.
+
+        The API key pair is needed only to mint one. A token in the environment
+        or the cache works without it, until it expires.
+        """
+        if self.access_token or (self.api_key_id and self.api_key_secret):
+            return
+        if TokenHelper(
+            key_id=self.api_key_id, key_secret=self.api_key_secret
+        ).read_cache():
+            return
+        missing = [
+            name
+            for name, value in (
+                (KEY_ID_ENV, self.api_key_id),
+                (KEY_SECRET_ENV, self.api_key_secret),
+            )
+            if not value
+        ]
+        raise ValueError(
+            f"Required environment variable(s) not set: {', '.join(missing)}. "
+            f"Set the API key pair, or {TOKEN_ENV} to use an existing token."
+        )
+
     def to_dict(self, mask_secrets: bool = True) -> Dict[str, str]:
         """
         Convert to dictionary.
@@ -263,13 +293,13 @@ class GAEConfig:
         result = {"deployment_mode": self.deployment_mode.value}
 
         if self.deployment_mode == DeploymentMode.AMP:
-            api_key_id = "***MASKED***" if mask_secrets else self.api_key_id
-            api_key_secret = "***MASKED***" if mask_secrets else self.api_key_secret
-            access_token = (
-                "***MASKED***"
-                if mask_secrets and self.access_token
-                else self.access_token
-            )
+
+            def shown(secret: str) -> str:
+                return "***MASKED***" if mask_secrets and secret else secret
+
+            api_key_id = shown(self.api_key_id)
+            api_key_secret = shown(self.api_key_secret)
+            access_token = shown(self.access_token)
 
             result.update(
                 {

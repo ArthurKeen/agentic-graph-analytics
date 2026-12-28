@@ -24,6 +24,13 @@ answers 401. A renewal first checks the cache: if another process (or the
 CLI below) already cached a different token, that one is used instead of
 calling `oasisctl` again.
 
+### Without an API key
+
+The API key is needed only to mint a token. With `ARANGO_GRAPH_TOKEN` set, or
+a token in the cache, `GAEManager` works without one. It cannot renew that
+token, so it prints one warning and uses it until it expires. After that,
+calls fail with a message asking for a new token or an API key.
+
 So with the API key in `.env` you normally need to do nothing. The CLI is
 for the cases where `oasisctl` fails, or where another tool wants the token.
 
@@ -122,8 +129,9 @@ env:
 
 ## Troubleshooting
 
-**`ARANGO_GRAPH_API_KEY_ID and ARANGO_GRAPH_API_KEY_SECRET must be set`**:
-put them in `.env` or export them. If you set `OASIS_KEY_ID` and
+**`ARANGO_GRAPH_API_KEY_ID and ARANGO_GRAPH_API_KEY_SECRET must be set`**, or
+**`Required environment variable(s) not set`**: put them in `.env` or export
+them, or supply a token in `ARANGO_GRAPH_TOKEN`. If you set `OASIS_KEY_ID` and
 `OASIS_KEY_SECRET` before, those still work.
 
 **`oasisctl not found`**: `brew install arangodb/tap/oasisctl`, or download

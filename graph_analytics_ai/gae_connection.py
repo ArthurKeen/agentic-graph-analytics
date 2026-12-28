@@ -14,7 +14,14 @@ from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from abc import ABC, abstractmethod
 
-from .auth.oasis_token_helper import TokenHelper, token_expiry
+from .auth.oasis_token_helper import (
+    KEY_ID_ENV,
+    KEY_SECRET_ENV,
+    TOKEN_ENV,
+    TokenError,
+    TokenHelper,
+    token_expiry,
+)
 from .config import get_gae_config, get_arango_config, DeploymentMode
 from .constants import (
     DEFAULT_POLL_INTERVAL,
@@ -191,6 +198,9 @@ class GAEManager(GAEConnectionBase):
     ``ARANGO_GRAPH_TOKEN``, then the helper's on-disk cache, then ``oasisctl``.
     Every token it mints is written back to that cache, so other processes
     and the ``oasis_token_helper`` CLI share it.
+
+    The API key pair is optional when a token is supplied. That token is then
+    used until it expires, as there is no way to renew it.
     """
 
     # Token lifetime in hours (ArangoGraph tokens expire after 24 hours)
@@ -234,6 +244,8 @@ class GAEManager(GAEConnectionBase):
             key_id=self.api_key_id, key_secret=self.api_key_secret
         )
 
+        self._warned_cannot_renew = False
+
         # Get or generate access token
         self._initialize_token(config)
 
@@ -263,10 +275,21 @@ class GAEManager(GAEConnectionBase):
         """Replace the access token: from the cache if it holds a different one, else mint."""
         print("Refreshing access token...")
 
+        # A token cached by an earlier run, another process or the CLI helper.
+        if self._adopt_cached_token():
+            return
+
+        if not self._can_mint():
+            raise TokenError(
+                "The access token has expired or was refused, and there is no API "
+                f"key to renew it with. Set a new {TOKEN_ENV}, or set {KEY_ID_ENV} "
+                f"and {KEY_SECRET_ENV} so that it can be renewed."
+            )
+
         # Validate API key format (basic validation to prevent command injection)
-        if not self.api_key_id or not isinstance(self.api_key_id, str):
+        if not isinstance(self.api_key_id, str):
             raise ValueError("Invalid API key ID format")
-        if not self.api_key_secret or not isinstance(self.api_key_secret, str):
+        if not isinstance(self.api_key_secret, str):
             raise ValueError("Invalid API key secret format")
 
         # Sanitize: ensure no shell metacharacters
@@ -281,14 +304,6 @@ class GAEManager(GAEConnectionBase):
         ):
             raise ValueError("API key secret contains invalid characters")
 
-        # A token cached by an earlier run, another process or the CLI helper.
-        # The one we hold may be the one that just failed, so never re-adopt it.
-        cached = self._token_helper.read_cache()
-        if cached and cached["token"] != self.access_token:
-            self._set_token(cached["token"], cached["expires_at"])
-            print("✓ Using the access token from the cache")
-            return
-
         try:
             # TokenError is a RuntimeError, as this method raised before.
             token = self._token_helper.mint_token()
@@ -300,6 +315,43 @@ class GAEManager(GAEConnectionBase):
         print(
             f"✓ Token refreshed successfully at {self.token_created_at.strftime('%Y-%m-%d %H:%M:%S')}"
         )
+
+    def _can_mint(self) -> bool:
+        return bool(self.api_key_id and self.api_key_secret)
+
+    def _adopt_cached_token(self) -> bool:
+        """Switch to the cached token, if there is one and it is not ours.
+
+        The one we hold may be the one that just failed, so never re-adopt it.
+        """
+        cached = self._token_helper.read_cache()
+        if not cached or cached["token"] == self.access_token:
+            return False
+        self._set_token(cached["token"], cached["expires_at"])
+        print("✓ Using the access token from the cache")
+        return True
+
+    def _keep_unrenewable_token(self) -> bool:
+        """Whether to go on using a token that is due for renewal.
+
+        Without an API key it cannot be renewed, but it is still good until its
+        expiry; if that is unknown, the server decides.
+        """
+        if self._can_mint():
+            return False
+        if self.token_expires_at and datetime.now(timezone.utc) >= (
+            self.token_expires_at
+        ):
+            return False
+        if not self._warned_cannot_renew:
+            self._warned_cannot_renew = True
+            when = (
+                f"expires at {self.token_expires_at:%Y-%m-%d %H:%M} UTC"
+                if self.token_expires_at
+                else "may have expired"
+            )
+            print(f"Warning: the access token {when}; no API key to renew it with")
+        return True
 
     def _is_token_expired(self) -> bool:
         """Check if the token is expired or close to expiry."""
@@ -325,6 +377,10 @@ class GAEManager(GAEConnectionBase):
             return
 
         if self._is_token_expired():
+            if not self._can_mint() and self._adopt_cached_token():
+                return
+            if self._keep_unrenewable_token():
+                return
             age_hours = (
                 (datetime.now() - self.token_created_at).total_seconds() / 3600
                 if self.token_created_at
