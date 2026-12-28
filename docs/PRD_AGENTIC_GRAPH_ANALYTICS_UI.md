@@ -1,7 +1,7 @@
 # Product Requirements Document: Agentic Graph Analytics UI
 
-**Version:** 0.8.2  
-**Date:** 2026-12-01  
+**Version:** 0.8.3  
+**Date:** 2026-12-28  
 **Status:** Draft  
 **Target Release:** Product UI MVP  
 **Related Document:** [Agentic Graph Analytics UI Vision](UI_PRODUCT_VISION.md)
@@ -14,6 +14,12 @@ annotation rather than rewritten — see the `(Since 0.8.1: ...)` note under 0.8
 the status note under 0.7. Rewriting an entry would falsify the record of what the
 version actually changed.*
 
+- **0.8.3 (2026-12-28)** — NFR-17 and NFR-18 now describe the interface PR #54
+  shipped: the Arango design system's teal and lime in place of a green ramp
+  that belongs to no Arango palette, and a rail that is dark in both themes
+  rather than following the canvas. The requirements had been left contradicting
+  a deliberate change. Also since 0.8.2 (PR #62): NFR-24a added, and a stale
+  PARTIAL note removed from FR-51.
 - **0.8.2 (2026-12-01)** — One addition and one correction, both from
   accepted `/prd-sync` patches. (1) **NFR-25 (Continuously verified
   deployment)** — the deployed service must be re-verified on a schedule,
@@ -1682,20 +1688,24 @@ older requirement, this section wins.
 - **NFR-14:** Users should be able to create a workspace and verify a connection without editing files.
 - **NFR-15:** Generated recommendations must include explanations and assumptions.
 - **NFR-16:** Validation errors should identify the exact graph, collection, algorithm, or parameter issue.
-- **NFR-17 (Brand palette):** The UI MUST use the ArangoDB **application**
-  palette, not the arango.ai **marketing** palette. Concretely: a white page
-  canvas (`#ffffff`) with light-gray panels, tables and code blocks
-  (`#f8f8f8`), `#e5e5e5` borders, `#282828` body text, `#9a9a9a` muted text,
-  green reserved for primary actions and active states (`#006532`, hover
-  `#005329`, brand `#007339`, selected tint `#f4fef2`), red used sparingly for
-  destructive actions and errors (`#da1a20`), and Inter throughout.
-  *(Implemented: `frontend/src/app/styles.css`. The app previously shipped the
-  marketing scheme — electric lime `#b9ff3f` on a dark avocado gradient — which
-  is built for a landing page and reads as garish across a dense analytics UI.
-  Do not introduce shades outside these groups — add a token instead.)*
-- **NFR-18 (Light default, dark on request):** Light is the **default** theme
-  and the app MUST be uniformly themed — the asset-explorer rail and the canvas
-  always render in the same mode. A light/dark toggle sits at the top-right of
+- **NFR-17 (Brand palette):** The UI MUST use the Arango design system's
+  **application** palette, not the arango.ai **marketing** palette. Concretely:
+  a white page canvas (`#ffffff`) with slate-tinted panels, tables and code
+  blocks (`#f1f5f9`), `#e2e8f0` borders, `#1d293d` body text, `#62748e` muted
+  text; teal reserved for primary actions and active states (`#00576e`, hover
+  `#014654`, selected tint `#eefbd5`), with lime (`#befe99`) in that role on
+  dark surfaces; red used sparingly for destructive actions and errors
+  (`#9f0712`); Inter for text and Geist Mono for code, both self-hosted.
+  *(Implemented: `frontend/src/app/styles.css`, PR #54. Two earlier schemes were
+  replaced: the marketing one, electric lime `#b9ff3f` on a dark avocado
+  gradient, which is built for a landing page and reads as garish across a dense
+  analytics UI; and a green ramp, `#006532` / `#007339`, which belongs to no
+  Arango palette. Do not introduce shades outside these groups — add a token
+  instead.)*
+- **NFR-18 (Light default, dark on request):** Light is the **default** theme.
+  The canvas and everything on it MUST render in one theme at a time. The
+  asset-explorer rail is dark teal in **both** themes, as in the Arango Platform,
+  and does not follow the toggle. A light/dark toggle sits at the top-right of
   the viewport and the choice is remembered on the device.
   *(Implemented: `ThemeToggle` (`frontend/src/components/workspace/ThemeToggle.tsx`)
   is fixed to the viewport rather than placed in the canvas header, so it is
@@ -1705,16 +1715,15 @@ older requirement, this section wins.
   users get no white flash. Dark mode is a **token-only** override —
   `:root[data-theme="dark"]` redefines the `--aga-*` variables and every
   existing rule follows, so there are no per-component dark overrides to keep
-  in sync. Two invariants worth preserving: (1) `--aga-accent` lightens in dark
-  for legibility as text/border, so filled buttons use the separate
-  `--aga-accent-fill` (true brand green, white text) in **both** themes rather
-  than inheriting a tint that would fail white-on-fill contrast; (2)
-  `--aga-panel` (elevated: rows, menus, overlays) and `--aga-panel-soft`
-  (recessed: rail, tables, code blocks) must stay distinct per theme, or rows
-  disappear into the rail. The wordmark in `arango-logo.png` is white and
-  vanishes on a light canvas, so `arango-logo-light.png` — the same asset with
-  only its white ink recoloured to `#282828`, avocado and sparkle untouched —
-  is shown in light mode and swapped by CSS.)*
+  in sync. The rail works the same way: it re-points those variables at its own
+  `--aga-rail-*` values. Two invariants worth preserving: (1) filled buttons use
+  the `--aga-accent-fill` / `--aga-accent-fill-text` pair, never `--aga-accent`
+  with a fixed text colour, because the fill is teal with light text in light
+  mode and lime with dark text in dark mode; (2) `--aga-panel` (elevated: rows,
+  menus, overlays) and `--aga-panel-soft` (recessed: tables, code blocks) must
+  stay distinct per theme, or rows disappear into what holds them. The rail being
+  dark in both themes, the white-wordmark `arango-logo.png` is the only logo
+  shown; `arango-logo-light.png` stays in the markup, hidden by CSS.)*
 - **NFR-23 (Reachable capability):** A capability a user cannot find is not
   delivered. Every action a requirement grants MUST be reachable without knowing
   to right-click: the object it applies to MUST offer it directly, on hover and

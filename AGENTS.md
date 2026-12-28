@@ -108,47 +108,52 @@ descriptive messages (`fix(curation): atomic reparent endpoint`), not "updates" 
 ## Arango UI design rules
 
 All interfaces must match the ArangoDB web platform (Agentic AI Suite, chat,
-GraphRAG). Do not introduce shades outside these groups.
+GraphRAG). The values below are the tokens in `frontend/src/app/styles.css`, which is
+the source of truth. Do not introduce shades outside these groups; add a token instead.
 
 ### Brand and hierarchy
-Clean and professional with generous white space. Arango Green is the action
-colour (primary buttons, links, checkmarks, active/selected states). Dark gray
-text on white in content areas. The side menu is solid black with white icons and
-labels. Red is for errors and deletions only, used sparingly.
+Clean and professional with generous white space. Teal is the action colour
+(primary buttons, links, checkmarks, active states); lime takes that role on dark
+surfaces. Dark slate text on white in content areas. The side rail is dark teal with
+white icons and labels in both themes. Red is for errors and deletions only, used
+sparingly.
 
 ### Typography
 **Inter** globally — no decorative fonts. Headings semi-bold and clearly larger
-than body text; body text regular. A simple monospace (e.g. Courier) for code,
-technical blocks and inline variables.
+than body text; body text regular. **Geist Mono** for code, technical blocks and
+inline variables. Both are self-hosted; do not load fonts from a CDN.
 
 ### Colour
 
-Greens — primary and actions:
+Primary and actions:
 
-| Name | Value | Usage |
+| Token | Light | Dark | Usage |
+| --- | --- | --- | --- |
+| `--aga-accent` | `#00576e` teal | `#befe99` lime | Links, checkmarks, active states |
+| `--aga-accent-strong` | `#014654` | `#b0eb8f` | Hover on primary elements |
+| `--aga-accent-fill` | `#00576e` | `#befe99` | Primary button fill |
+| `--aga-accent-fill-text` | `#f8fafc` | `#014654` | Text on that fill |
+| `--aga-accent-soft` | `#eefbd5` | lime @ 16% | Selected tabs, chips, pills |
+
+Text and layout:
+
+| Token | Light | Dark | Usage |
+| --- | --- | --- | --- |
+| `--aga-bg` | `#ffffff` | `#020618` | Page background |
+| `--aga-panel-soft` | `#f1f5f9` | `#1d293d` | Panels, tables, code blocks |
+| `--aga-border` | `#e2e8f0` | white @ 10% | Subtle separators |
+| `--aga-text` | `#1d293d` | `#f8fafc` | Paragraphs, labels, standard text |
+| `--aga-muted` | `#62748e` | `#90a1b9` | Helper text, hints, secondary info |
+| `--aga-danger` | `#9f0712` | `#ff6467` | Error messages, destructive buttons |
+
+Side rail, the same in both themes:
+
+| Token | Value | Usage |
 | --- | --- | --- |
-| Light green background | `#f4fef2` | Selected tabs, chips, pills |
-| Arango green (main) | `#006532` | Primary buttons, checkmarks, links, active states |
-| Dark green hover | `#005329` | Hover on primary green buttons |
-| Brand green | `#007339` | Logo representations and charts |
-
-Grays — text and layout:
-
-| Name | Value | Usage |
-| --- | --- | --- |
-| Page background | `#ffffff` | Main content background |
-| Light gray background | `#f8f8f8` | Panels, tables, code blocks |
-| Borders | `#e5e5e5` | Subtle separators |
-| Body text | `#282828` | Paragraphs, labels, standard text |
-| Muted text | `#9a9a9a` | Helper text, hints, secondary info |
-
-Interface specifics:
-
-| Name | Value | Usage |
-| --- | --- | --- |
-| Error / delete | `#da1a20` | Error messages, destructive buttons |
-| Left menu | `#000000` | Narrow sidebar background |
-| Menu hover | white @ 15–20% opacity | Side-menu hover highlight |
+| `--aga-rail-from` / `--aga-rail-to` | `#014654` / `#012d3a` | Background gradient |
+| `--aga-rail-text` | `#ffffff` | Icons and labels |
+| `--aga-rail-hover` | `#06838a` | Hover highlight |
+| `--aga-rail-selected` | `#befe99` | Selected item, with `#014654` text |
 
 ### Brand assets
 **Avocado icon** — the square mark only, used in the narrow left side menu or as
@@ -159,16 +164,16 @@ only on white or pale pages.
 
 **Home / AI Suite landing** — white or soft background image; title must read
 exactly `"Arango Agentic AI Suite"`; clean cards with short feature descriptions
-and prominent Arango Green `"Run"` buttons.
+and prominent teal `"Run"` buttons.
 
 **Chat interfaces (GraphRAG, Ada, …)** — white chat canvas; text input bounded by
-thin gray borders; Arango Green for send and success elements; responses rendered
+thin gray borders; teal for the send button; responses rendered
 as clean markdown with headings, bullets and light-gray code boxes.
 
 **Forms and settings** — clean white background; readable dark-gray descriptive
-labels above or beside inputs; a primary Arango Green confirm button alongside a
+labels above or beside inputs; a primary teal confirm button alongside a
 secondary gray cancel.
 
-**Data visualisations and graphs** — light gray workspace canvas; Arango Green
+**Data visualisations and graphs** — light gray workspace canvas; teal
 accents for selected nodes and paths; nodes and text labels must stay legible
 against the canvas.
