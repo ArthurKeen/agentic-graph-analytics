@@ -51,8 +51,8 @@ Self-managed mode needs no extra GAE credentials; it uses the ArangoDB connectio
 Read by `graph_analytics_ai/ai/llm/factory.py`.
 
 ```bash
-# Provider: openrouter (default). The factory also names openai and anthropic,
-# but their provider modules are not in this package, so only openrouter works.
+# Provider: openrouter is the only one. To use an OpenAI or Anthropic model, set
+# OPENROUTER_MODEL (below), not this.
 LLM_PROVIDER=openrouter
 
 # API key: <PROVIDER>_API_KEY first, then LLM_API_KEY

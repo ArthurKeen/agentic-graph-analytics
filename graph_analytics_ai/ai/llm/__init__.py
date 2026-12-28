@@ -1,8 +1,9 @@
 """
 LLM (Large Language Model) provider abstraction layer.
 
-This module provides a unified interface for working with different LLM providers
-(OpenRouter, OpenAI, Anthropic, etc.) through a common API.
+This module provides a common interface to LLMs. The implemented provider is
+OpenRouter, which serves models from OpenAI, Anthropic, Google and others. To use
+another API, subclass ``LLMProvider``.
 
 Example:
     >>> from graph_analytics_ai.ai.llm import create_llm_provider

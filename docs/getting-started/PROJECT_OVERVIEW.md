@@ -43,7 +43,7 @@ This library provides a unified interface for orchestrating ArangoDB Graph Analy
  - Use case generation based on schema and requirements
  - Template generation for GAE analyses
  - Report generation with actionable intelligence
-- **LLM Provider Agnostic:** Support for any LLM provider (OpenAI, Anthropic, custom APIs)
+- **LLM Provider Agnostic:** OpenAI, Anthropic, Google and other models through OpenRouter, or any API through a custom provider class
 
 ---
 
@@ -346,8 +346,8 @@ The library is designed to be **LLM-agnostic**; the implemented provider is:
 - **OpenRouter** - any OpenRouter model id (OpenAI, Anthropic, Google and others)
 - **Custom Providers** - Extensible interface (`graph_analytics_ai/ai/llm/base.py`) for custom implementations
 
-`create_llm_provider()` also names `openai` and `anthropic`, but their provider modules
-are not in this package, so selecting them fails.
+OpenAI and Anthropic models are selected by model id through OpenRouter; there is no
+direct provider for either.
 
 Customers provide their own LLM API keys and configuration.
 

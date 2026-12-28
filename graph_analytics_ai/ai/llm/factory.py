@@ -22,7 +22,8 @@ def create_llm_provider(
     Create an LLM provider instance.
 
     Args:
-        provider: Provider name ('openrouter', 'openai', 'anthropic').
+        provider: Provider name. Only 'openrouter' is implemented; it serves
+            OpenAI, Anthropic, Google and other models.
         api_key: API key for the provider. If None, reads from environment.
         model: Model name to use. If None, reads from environment or uses default.
         **kwargs: Additional configuration parameters.
@@ -46,6 +47,15 @@ def create_llm_provider(
         >>>
         >>> response = provider.generate("Hello!")
     """
+    provider = provider.strip().lower()
+    if provider != "openrouter":
+        raise LLMProviderError(
+            f"Unsupported provider: {provider}. The only provider is 'openrouter', "
+            "which also serves OpenAI and Anthropic models: set the model instead, "
+            "e.g. OPENROUTER_MODEL=openai/gpt-4o. For any other API, pass your own "
+            "LLMProvider subclass wherever an llm_provider is accepted."
+        )
+
     # Get configuration from environment if not provided
     if api_key is None:
         api_key = _get_api_key_from_env(provider)
@@ -78,41 +88,7 @@ def create_llm_provider(
         base_url=kwargs.get("base_url"),
     )
 
-    # Create provider instance
-    provider = provider.lower()
-
-    if provider == "openrouter":
-        return OpenRouterProvider(config)
-
-    elif provider == "openai":
-        # Import here to avoid requiring openai package if not used
-        try:
-            from .openai import OpenAIProvider
-
-            return OpenAIProvider(config)
-        except ImportError:
-            raise LLMProviderError(
-                "OpenAI provider requires 'openai' package. "
-                "Install with: pip install openai"
-            )
-
-    elif provider == "anthropic":
-        # Import here to avoid requiring anthropic package if not used
-        try:
-            from .anthropic import AnthropicProvider
-
-            return AnthropicProvider(config)
-        except ImportError:
-            raise LLMProviderError(
-                "Anthropic provider requires 'anthropic' package. "
-                "Install with: pip install anthropic"
-            )
-
-    else:
-        raise LLMProviderError(
-            f"Unsupported provider: {provider}. "
-            f"Supported providers: openrouter, openai, anthropic"
-        )
+    return OpenRouterProvider(config)
 
 
 def _get_api_key_from_env(provider: str) -> Optional[str]:
@@ -145,8 +121,6 @@ def _get_model_from_env(provider: str) -> Optional[str]:
     # Return default models by provider
     defaults = {
         "OPENROUTER": "google/gemini-2.5-flash",
-        "OPENAI": "gpt-4o",
-        "ANTHROPIC": "claude-3-5-sonnet-20241022",
     }
 
     return defaults.get(provider)

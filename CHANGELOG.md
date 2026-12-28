@@ -101,6 +101,9 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   feature guides, API reference and the published article, one-pager and deck
 
 ### Removed
+- The `openai` and `anthropic` options of `create_llm_provider()`. Neither provider was
+  ever in the package, so both always failed, advising a `pip install` that could not
+  help. The error now says how to select those models through OpenRouter
 - Superseded `scripts/byoc_deploy.py` and its tests (#41)
 - Uncollected root-level `test_connection.py` and `test_custom_vertical.py`, and
   `scripts/patch_empty_adtech_reports.py` (#49); use
