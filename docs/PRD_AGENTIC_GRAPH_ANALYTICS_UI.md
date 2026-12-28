@@ -1021,21 +1021,6 @@ FR-31b/FR-31c and FR-34.
   unknown enum values degrade with a reported warning rather than failing the
   whole bundle, but never silently.)*
 - **FR-51:** The product can export a workspace bundle with metadata, documents, templates, and report snapshots. *(Implemented: `WorkspaceBundle` (`graph_analytics_ai/product/views.py:115`) now carries `use_cases` and `analysis_templates` alongside workspace, connection/graph profiles, source documents, requirement interviews and versions, workflow runs, reports, audit events, epochs and executions; both are re-created on import and counted in `WorkspaceImportResult`. Round-trip covered in `tests/unit/product/test_service.py`. Templates — which this requirement names explicitly — and use cases became product records in the FR-19..FR-26 work, and the exporter predated them, so exports silently omitted both and an "exported" workspace could not be restored intact. Both fields default to empty so bundles written before this change still import.)*
-  *(**Partial — templates are missing from the export.** `WorkspaceBundle`
-  (`graph_analytics_ai/product/views.py:115`) carries the workspace,
-  connection profiles, graph profiles, source documents, requirement interviews
-  and versions, workflow runs, reports, audit events, analysis epochs and
-  analysis executions — but no `use_cases` and no `analysis_templates`, which
-  this requirement names explicitly. Metadata, documents and report snapshots
-  are covered.
-
-  This is a never-rewired defect rather than an omission: use cases and
-  analysis templates only became product entities in the FR-19..FR-26 work, and
-  the exporter predates them, so it was never extended. No test caught it
-  because the export tests assert the fields the bundle already has. Both are
-  already listable (`list_use_cases`, `list_analysis_templates`), so the
-  remaining work is two fields on `WorkspaceBundle`, the matching import side,
-  and a round-trip test.)*
 - **FR-52:** Exported bundles exclude secret values.
 
 ### Administration and Audit
@@ -1797,6 +1782,18 @@ older requirement, this section wins.
   logs in with the deployment's password (`gae_connection.py`, `/_open/auth`) and loads from
   the deployment's `ARANGO_DATABASE`, so NFR-22's entrypoint check for `ARANGO_PASSWORD` stays
   until it is.)*
+- **NFR-24a (AMP access tokens):** In AMP mode the GAE client MUST obtain its access token
+  from, in order, `ARANGO_GRAPH_TOKEN`, a per-user on-disk cache, then `oasisctl login` with
+  `ARANGO_GRAPH_API_KEY_ID`/`ARANGO_GRAPH_API_KEY_SECRET`, and MUST cache every token it mints.
+  It MUST renew a token before it expires, taking the expiry from the token's `exp` claim when
+  present (read unverified, to schedule renewal only), and once more on a 401, preferring a
+  different cached token over minting. The cache file MUST be readable only by its owner,
+  written atomically, and ignored when minted for a different API key. Library code MUST NOT
+  prompt for input. The token helper CLI's `--quiet` mode MUST print only the token on stdout.
+  The older `OASIS_KEY_ID`/`OASIS_KEY_SECRET`/`OASIS_TOKEN` names are accepted as deprecated
+  aliases. *(IMPLEMENTED in PR #61 (`17f121d`): `graph_analytics_ai/gae_connection.py`
+  (`_refresh_token`), `graph_analytics_ai/auth/oasis_token_helper.py` (`TokenHelper`); tests
+  `tests/test_oasis_token_helper.py`.)*
 
 ---
 
