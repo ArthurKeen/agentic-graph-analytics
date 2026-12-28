@@ -28,8 +28,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(REPO_ROOT / ".env")
 
 from graph_analytics_ai.ai.agents.runner import AgenticWorkflowRunner
-from graph_analytics_ai.ai.agents.constants import AgentDefaults, AgentNames
-from graph_analytics_ai.ai.agents.specialized import ReportingAgent
+from graph_analytics_ai.ai.agents.constants import AgentDefaults
 from graph_analytics_ai.db_connection import get_db_connection
 
 
@@ -100,14 +99,8 @@ def main() -> None:
         graph_name=GRAPH_NAME,
         core_collections=CORE_COLLECTIONS,
         satellite_collections=SATELLITE_COLLECTIONS,
-    )
-
-    runner.agents[AgentNames.REPORTING_SPECIALIST] = ReportingAgent(
-        llm_provider=runner.llm_provider,
-        trace_collector=runner.trace_collector,
         industry="adtech",
     )
-    runner.orchestrator.agents = runner.agents
 
     print("\nRunning agentic workflow (schema -> requirements -> use cases ->")
     print("templates -> GAE execution -> LLM reporting)...\n")

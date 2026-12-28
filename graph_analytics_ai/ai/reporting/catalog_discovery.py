@@ -18,6 +18,7 @@ from ...catalog.models import ExecutionFilter
 from ..execution.result_selector import ResultSelector
 from .algorithm_insights import detect_patterns
 from .baseline_comparison import compute_metrics
+from .custom_verticals import get_industry_prompt_with_custom
 from .models import AnalysisReport, ReportSection, Insight, InsightType
 
 
@@ -109,6 +110,7 @@ def generate_catalog_discovery_report(
     db: Any,
     cfg: CatalogDiscoveryConfig,
 ) -> AnalysisReport:
+    get_industry_prompt_with_custom(cfg.industry)  # raises if there is no such one
     epoch_ids = _select_epoch_ids(catalog, cfg)
     if not epoch_ids:
         return AnalysisReport(

@@ -34,8 +34,9 @@ setup(
     long_description_content_type="text/markdown",
     author="Arthur Keen",
     author_email="",
-    url="https://github.com/ArthurKeen/graph-analytics-ai",
+    url="https://github.com/arango-solutions-org/agentic-graph-analytics",
     packages=find_packages(),
+    package_data={"graph_analytics_ai.ai.reporting": ["verticals/*.json"]},
     python_requires=">=3.10",
     install_requires=[
         "python-arango>=7.0.0",

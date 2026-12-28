@@ -230,15 +230,12 @@ class TestIndustryPromptIntegration:
         assert "device" in adtech_prompt.lower()
         assert "ip" in adtech_prompt.lower() or "IP" in adtech_prompt
 
-    def test_generic_prompt_fallback(self):
-        """Test that generic prompt is used for unknown industries."""
+    def test_unknown_industry_is_an_error(self):
+        """A typo must not quietly produce a generic report."""
         from graph_analytics_ai.ai.reporting.prompts import get_industry_prompt
 
-        unknown_prompt = get_industry_prompt("unknown_industry_xyz")
-        generic_prompt = get_industry_prompt("generic")
-
-        # Should fall back to generic
-        assert unknown_prompt == generic_prompt
+        with pytest.raises(ValueError, match="Unknown industry 'fintec'.*fintech"):
+            get_industry_prompt("fintec")
 
 
 class TestAlgorithmPatternDetection:

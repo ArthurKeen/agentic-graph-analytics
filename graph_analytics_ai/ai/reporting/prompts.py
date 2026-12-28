@@ -624,9 +624,18 @@ def get_industry_prompt(industry: str) -> str:
 
     Returns:
         Industry-specific prompt string
+
+    Raises:
+        ValueError: If the industry is not in the registry. Falling back to the
+            generic prompt would hide a typo behind a plausible report.
     """
     industry_lower = industry.lower().strip()
-    return INDUSTRY_PROMPTS.get(industry_lower, GENERIC_PROMPT)
+    if industry_lower not in INDUSTRY_PROMPTS:
+        raise ValueError(
+            f"Unknown industry {industry!r}. "
+            f"Known: {', '.join(list_supported_industries())}."
+        )
+    return INDUSTRY_PROMPTS[industry_lower]
 
 
 def list_supported_industries() -> list:

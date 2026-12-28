@@ -48,8 +48,7 @@ TARGET_DB = os.environ.get("FINREFLECT_DB", "FinReflectKgTemporal")
 os.environ["ARANGO_DATABASE"] = TARGET_DB
 
 from graph_analytics_ai.ai.agents.runner import AgenticWorkflowRunner
-from graph_analytics_ai.ai.agents.constants import AgentDefaults, AgentNames
-from graph_analytics_ai.ai.agents.specialized import ReportingAgent
+from graph_analytics_ai.ai.agents.constants import AgentDefaults
 from graph_analytics_ai.db_connection import get_db_connection
 
 
@@ -138,23 +137,17 @@ def main() -> None:
 
     AgentDefaults.MAX_EXECUTIONS = 10
 
+    # `fintech` would be the obvious vertical but it is written for payments and
+    # transaction networks (accounts, money mules, AML) -- none of which exist
+    # here. `corporate_disclosure` is primed for the ORG-star topology and the
+    # extraction-quality dimension instead.
     runner = AgenticWorkflowRunner(
         db_connection=db,
         graph_name=graph_name,
         core_collections=CORE_COLLECTIONS,
         satellite_collections=SATELLITE_COLLECTIONS,
-    )
-
-    # `fintech` would be the obvious vertical but it is written for payments and
-    # transaction networks (accounts, money mules, AML) -- none of which exist
-    # here. `corporate_disclosure` is primed for the ORG-star topology and the
-    # extraction-quality dimension instead.
-    runner.agents[AgentNames.REPORTING_SPECIALIST] = ReportingAgent(
-        llm_provider=runner.llm_provider,
-        trace_collector=runner.trace_collector,
         industry="corporate_disclosure",
     )
-    runner.orchestrator.agents = runner.agents
 
     print("\nRunning agentic workflow (schema -> requirements -> use cases ->")
     print("templates -> GAE execution -> LLM reporting)...\n")

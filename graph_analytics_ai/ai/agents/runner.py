@@ -68,6 +68,7 @@ class AgenticWorkflowRunner:
         enable_tracing: bool = True,
         enable_debug_mode: bool = False,
         catalog: Optional[Any] = None,
+        industry: str = "generic",
     ):
         """
         Initialize workflow runner.
@@ -82,6 +83,10 @@ class AgenticWorkflowRunner:
             enable_tracing: Whether to enable workflow tracing (default: True)
             enable_debug_mode: Whether to enable verbose debug mode (default: False)
             catalog: Optional analysis catalog for tracking executions and lineage
+            industry: Industry vertical for the reports: a built-in or platform one,
+                or the name in ./.graph-analytics/industry_vertical.json. Raises
+                ValueError if there is none by that name. A generic run still
+                switches to eda_ic_design for a chip-design schema.
         """
         self.db = db_connection or get_db_connection()
         self.llm_provider = llm_provider or create_llm_provider()
@@ -91,6 +96,7 @@ class AgenticWorkflowRunner:
         self.enable_tracing = enable_tracing
         self.enable_debug_mode = enable_debug_mode
         self.catalog = catalog
+        self.industry = industry
 
         # Initialize tracing
         self.trace_collector = None
@@ -156,6 +162,7 @@ class AgenticWorkflowRunner:
                 trace_collector=self.trace_collector,
                 catalog=self.catalog,
                 db_connection=self.db,
+                industry=self.industry,
             ),
         }
 

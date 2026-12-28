@@ -45,7 +45,7 @@ python -m graph_analytics_ai.cli.generate_vertical \
 ```python
 from graph_analytics_ai.ai.agents import AgenticWorkflowRunner
 
-# The runner will automatically detect and load the custom vertical
+# Loads .graph-analytics/industry_vertical.json from the current directory
 runner = AgenticWorkflowRunner(
     graph_name="your_graph_name",
     industry="your_industry_name"  # Matches the name in vertical JSON
@@ -56,13 +56,9 @@ state = await runner.run_async(
 )
 ```
 
-> **Not yet wired:** this step does not work today. `AgenticWorkflowRunner`
-> takes no `industry` argument (`graph_analytics_ai/ai/agents/runner.py`), so the
-> call above raises `TypeError`, and the reporting agent resolves prompts from
-> the built-in registry only. "Integration with AgenticWorkflowRunner" is still
-> an open Phase 2 item (below). Until then, load the JSON and call
-> `register_custom_vertical(vertical)` from `graph_analytics_ai.ai.reporting`,
-> then build a `ReportingAgent(llm_provider, industry=vertical["metadata"]["name"])`.
+Run it from the directory that holds `.graph-analytics/`. The vertical's `analysis_prompt`
+is added to every request for insights. A name that matches no vertical raises `ValueError`.
+Its `pattern_definitions` are not executed; describe the patterns to look for in the prompt.
 
 ---
 
@@ -349,12 +345,11 @@ Regulations:
 1. ✅ Enhance your business requirements document
 2. ✅ Generate your custom vertical
 3. ✅ Review and refine the JSON
-4. ✅ Use in your workflow (see the "Not yet wired" note in step 3 of Quick Start)
+4. ✅ Use in your workflow
 
 ### For Development
 
 **Phase 2 Goals:**
-- Integrate with AgenticWorkflowRunner (auto-detect and generate)
 - Add validation CLI command
 - Improve prompt generation quality
 - Add more example verticals

@@ -222,6 +222,13 @@ def run_workflow(
     default=None,
     help="Catalog epoch id/name to compare against (Discovery Mode baseline).",
 )
+@click.option(
+    "--industry",
+    default="generic",
+    show_default=True,
+    help="Industry vertical for the reports (e.g., adtech, fintech, or your own "
+    "from .graph-analytics/industry_vertical.json).",
+)
 def run_agentic(
     requirements: tuple,
     database_endpoint: str,
@@ -234,6 +241,7 @@ def run_agentic(
     discovery: bool,
     epoch_id: Optional[str],
     baseline_epoch_id: Optional[str],
+    industry: str,
 ):
     """
     Run the autonomous agentic workflow (optionally with Discovery Mode).
@@ -265,7 +273,9 @@ def run_agentic(
             db = get_db_connection()
             catalog = AnalysisCatalog(ArangoDBStorage(db))
 
-        runner = AgenticWorkflowRunner(graph_name=graph_name, catalog=catalog)
+        runner = AgenticWorkflowRunner(
+            graph_name=graph_name, catalog=catalog, industry=industry
+        )
 
         if parallel:
             import asyncio

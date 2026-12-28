@@ -56,7 +56,7 @@ class ReportGenerator:
             llm_provider: LLM provider for interpretation (creates default if None)
             use_llm_interpretation: Whether to use LLM for insights
             enable_charts: Whether to generate interactive charts
-            industry: Industry identifier for domain-specific prompts and validation
+            industry: Industry whose prompt and pattern detectors to use
         """
         # Avoid forcing LLM configuration when running in heuristic-only mode.
         # This is important for catalog-only discovery and offline/report-only usages.
@@ -276,6 +276,22 @@ class ReportGenerator:
             lines.append("")
 
         return "\n".join(lines).strip() or "_No discovery summary available._"
+
+    @property
+    def industry(self) -> str:
+        """Industry whose prompt and pattern detectors are used."""
+        return self._industry
+
+    @industry.setter
+    def industry(self, value: str) -> None:
+        """Select an industry; raises ValueError if there is none by that name."""
+        from .custom_verticals import get_industry_prompt_with_custom
+        from .prompts import GENERIC_PROMPT
+
+        prompt = get_industry_prompt_with_custom(value)
+        self._industry = value.lower().strip()
+        # The generic prompt adds nothing to the instructions already sent.
+        self._industry_prompt = "" if prompt == GENERIC_PROMPT else prompt.strip()
 
     def generate_batch_report(
         self,
@@ -1225,9 +1241,20 @@ Business questions to answer:
   Confidence: 0.89
 """
 
+        industry_context = ""
+        if self._industry_prompt:
+            industry_context = f"""
+# Industry Context
+
+Use this for terminology, metrics, thresholds and what counts as a finding. Where it
+describes an output format, ignore that and use the one under "Your Analysis Task".
+
+{self._industry_prompt}
+"""
+
         prompt = f"""Analyze these {job.algorithm} results in the context of business objectives and provide actionable insights.
 
-{example_insights}
+{example_insights}{industry_context}
 
 # Business Context
 {business_context if business_context else "No business context provided"}

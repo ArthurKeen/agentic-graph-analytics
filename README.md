@@ -94,7 +94,7 @@ Comprehensive tracking system for all analysis executions with complete lineage 
 - [Quick Start Guide](docs/catalog/ANALYSIS_CATALOG_SUMMARY.md)
 - [Complete Graph Schema](docs/catalog/ANALYSIS_CATALOG_GRAPH_SCHEMA.md)
 - [API Reference](docs/catalog/ANALYSIS_CATALOG_PROJECT_COMPLETE.md)
-- [Custom Industry Verticals Quick Start](docs/guides/CUSTOM_VERTICALS_QUICKSTART.md) (generate per-project verticals; supports `industry="auto"`)
+- [Custom Industry Verticals Quick Start](docs/guides/CUSTOM_VERTICALS_QUICKSTART.md) (generate per-project verticals)
 
 ---
 
@@ -340,7 +340,7 @@ Both workflow modes execute the same underlying pipeline:
 graph TB
     Input[Business Requirements<br/>PDF/DOCX/Text]
 
-    Vertical["Industry Vertical Resolver<br/>Built-in / Project Custom / Auto-generate<br/>Loads domain prompt + patterns<br/>Writes industry_vertical.json (when generated)"]
+    Vertical["Industry Vertical Resolver<br/>Built-in / Platform / Project Custom<br/>Loads the domain prompt"]
     
     Schema[Schema Extract<br/>Extract graph structure]
     Req[Requirements<br/>Parse business needs]
@@ -412,7 +412,7 @@ graph TB
     subgraph "Agentic Workflow System"
         Orch[Orchestrator Agent<br/>Supervisor Pattern<br/>• Coordinates all agents<br/>• Intelligent routing<br/>• Error recovery]
 
-        Vertical[Industry Vertical Resolver<br/>• Built-in verticals<br/>• Project custom verticals<br/>• Auto-generate if missing<br/>• Provides domain prompt + patterns]
+        Vertical[Industry Vertical Resolver<br/>• Built-in verticals<br/>• Platform verticals<br/>• Project custom verticals<br/>• Provides the domain prompt]
         
         Schema[Schema Analyst<br/>Graph DB Expert<br/>• Extracts structure<br/>• Analyzes patterns]
         
@@ -470,8 +470,8 @@ graph TB
 
 ```mermaid
 graph TB
-    subgraph Stage0[" Industry Vertical: Auto (built-in/custom/generate)"]
-        Vertical[Resolve industry prompt + patterns]
+    subgraph Stage0[" Industry Vertical (built-in / platform / project)"]
+        Vertical[Resolve industry prompt]
     end
 
     subgraph Stage1[" Initial Analysis: Parallel (2x speedup)"]

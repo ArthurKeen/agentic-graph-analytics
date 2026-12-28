@@ -16,7 +16,13 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
 ### Added
 - Scheduled health probe for the deployed service, `scripts/healthz-probe.sh` (#37)
 
+- `AgenticWorkflowRunner(industry=...)` and `gaai run-agentic --industry` choose the
+  industry vertical for a run: built-in, platform, or the project's own
+  `.graph-analytics/industry_vertical.json`
+
 ### Changed
+- An unknown industry name is now an error that lists the valid ones. It used to produce
+  a generic report without saying so
 - `get_or_refresh_token()` no longer prompts on the terminal when `oasisctl` fails
   unless called with `interactive=True`; the CLI passes it when run in a terminal.
   `scripts/oasis_token_helper.py` is now a wrapper around the package module
@@ -61,6 +67,10 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   `OASIS_KEY_ID`/`OASIS_KEY_SECRET`/`OASIS_TOKEN` and wrote a cache `GAEManager`
   never read. Those names still work as deprecated aliases, in the helper and in
   `GAEConfig`
+- The industry prompt never reached the LLM: it was stored on the reporting agent, but
+  insight requests are built elsewhere. Reports for `adtech`, `corporate_disclosure` and
+  the auto-selected `eda_ic_design` were therefore written with the generic instructions
+- Non-editable installs lacked the platform verticals (`verticals/*.json`)
 - Workflow traces recorded no LLM calls, tokens or cost: only `Agent.reason()`
   recorded them, no workflow agent calls it, and it read token fields `LLMResponse`
   does not have. Every call an agent or its helpers make is now traced, structured

@@ -1169,10 +1169,10 @@ Remember: Business stakeholders need insights they can act on immediately, not j
                      (e.g., "adtech", "fintech", "social", "generic")
         """
         # Import industry prompts
-        from ..reporting.prompts import get_industry_prompt
+        from ..reporting.custom_verticals import get_industry_prompt_with_custom
 
         # Get industry-specific prompt and prepend to system prompt
-        industry_context = get_industry_prompt(industry)
+        industry_context = get_industry_prompt_with_custom(industry)
         combined_prompt = f"{industry_context}\n\n{self.SYSTEM_PROMPT}"
 
         super().__init__(

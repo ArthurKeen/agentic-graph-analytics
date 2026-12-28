@@ -241,8 +241,8 @@ this so out-degree is not misread as importance.
 
 In addition, one **platform custom vertical** ships as JSON in
 `graph_analytics_ai/ai/reporting/verticals/`: `eda_ic_design` (IC Design & EDA).
-It has pattern detectors (keys `eda_ic_design` and `eda`) and is auto-selected by
-the reporting agent when the schema has `RTL_*` or `FSM_*` vertex collections.
+It has pattern detectors (keys `eda_ic_design` and `eda`), and a run with no other
+industry switches to it when the schema has `RTL_*` or `FSM_*` vertex collections.
 See `graph_analytics_ai/ai/reporting/verticals/README.md`.
 
 ---
@@ -251,13 +251,9 @@ See `graph_analytics_ai/ai/reporting/verticals/README.md`.
 
 ### Python API
 
-> **Not yet wired:** `AgenticWorkflowRunner.__init__` does not accept an
-> `industry` argument (`graph_analytics_ai/ai/agents/runner.py`), so the calls
-> below raise `TypeError`. Today the industry is chosen by
-> `ReportingAgent(llm_provider, industry=...)` (prompt + pattern detectors),
-> `ReportGenerator(industry=...)` (pattern detectors only), or
-> `gaai discovery-from-catalog --industry <key>`. The runner always builds its
-> `ReportingAgent` with `industry="generic"`.
+The industry's prompt is added to every request for insights. On the command line, use
+`gaai run-agentic --industry <key>`. An unknown name raises `ValueError` before any work
+starts, listing the names that exist; it does not fall back to a generic report.
 
 ```python
 from graph_analytics_ai.ai.agents import AgenticWorkflowRunner
@@ -315,6 +311,10 @@ Detectors are registered in `ALGORITHM_PATTERNS`
 pair with no entry (including every FinTech, Social, Corporate Disclosure and
 Generic pair) gets no detector output; its insights come from the LLM prompt alone.
 
+Detectors run only where insights are produced without the LLM: with
+`ReportGenerator(use_llm_interpretation=False)`, when the LLM call fails, and in
+`gaai discovery-from-catalog`. A normal agentic run uses the industry's prompt instead.
+
 ### WCC (Weakly Connected Components)
 
 | Industry | Patterns Detected |
@@ -365,17 +365,8 @@ python -m graph_analytics_ai.cli.generate_vertical \
 
 This writes: `.graph-analytics/industry_vertical.json`
 
-2. Run the agentic workflow with either:
-   - `industry="auto"` (auto-detect + generate if missing), or
-   - `industry="<your_industry_key>"` (loads `.graph-analytics/industry_vertical.json` when present)
-
-   > **Not yet wired:** neither form works today. Nothing in the package handles
-   > `industry="auto"`, the runner takes no `industry` argument, and the
-   > reporting agent resolves prompts with `get_industry_prompt` (built-ins
-   > only), not `get_industry_prompt_with_custom`. To use a generated vertical
-   > now, load it and call `register_custom_vertical(...)` (both in
-   > `graph_analytics_ai.ai.reporting`), then build a
-   > `ReportingAgent(llm_provider, industry=<its metadata.name>)`.
+2. Run the agentic workflow from that directory with `industry="<your_industry_key>"`,
+   the `metadata.name` in the generated file.
 
 See `docs/guides/CUSTOM_VERTICALS_QUICKSTART.md` for the full walkthrough.
 

@@ -37,19 +37,9 @@ This means:
 - Platform verticals are available as defaults for new projects
 - Built-in verticals are always available as fallback
 
-> **Not yet wired into the workflow:** nothing in the package calls
-> `get_industry_prompt_with_custom()` yet. `ReportingAgent` resolves its prompt
-> with `get_industry_prompt()` (built-in registry only), and
-> `AgenticWorkflowRunner` takes no `industry` argument. The `AgenticWorkflowRunner(industry=...)`
-> examples below therefore raise `TypeError` today. Reaching for
-> `ReportingAgent(llm_provider, industry="supply_chain")` instead does not work
-> either, and fails *quietly*: `get_industry_prompt()` returns the generic prompt
-> for any key outside the built-in registry rather than raising, so the report is
-> written with the generic prompt and nothing signals that the vertical was
-> ignored.
->
-> Pattern detectors for `eda_ic_design` do run: `ReportingAgent` auto-selects
-> that industry when the schema has `RTL_*` or `FSM_*` vertex collections.
+`AgenticWorkflowRunner(industry=...)`, `ReportingAgent(industry=...)` and
+`ReportGenerator(industry=...)` all resolve names this way. A name found in none of the
+three raises `ValueError`.
 
 ---
 

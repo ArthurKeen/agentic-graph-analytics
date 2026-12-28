@@ -185,7 +185,7 @@ Historical documentation (for reference only):
 This documentation is actively maintained. Recent additions:
 
 - **Feb 11, 2026**: Reorganized catalog + agent-quality docs under `docs/catalog/` and `docs/agent-quality/`
-- **Feb 11, 2026**: Documented custom vertical generation workflow (`industry="auto"`) and added quickstart guide
+- **Feb 11, 2026**: Documented custom vertical generation workflow and added quickstart guide
 - **Feb 11, 2026**: Updated analytics catalog docs to reflect workflow adapters and idempotent (overwrite-by-key) tracking
 - **Dec 22, 2025**: Added Interactive Report Generation guide
 - **Dec 22, 2025**: Reorganized documentation structure

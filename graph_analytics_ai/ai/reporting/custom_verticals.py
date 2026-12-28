@@ -154,21 +154,32 @@ def get_industry_prompt_with_custom(
 
     Returns:
         Industry-specific prompt string
+
+    Raises:
+        ValueError: If no vertical has that name.
     """
-    from graph_analytics_ai.ai.reporting.prompts import (
-        get_industry_prompt,
-    )
+    from graph_analytics_ai.ai.reporting.prompts import INDUSTRY_PROMPTS
 
     if project_root is None:
         project_root = Path.cwd()
 
     industry_lower = industry.lower().strip()
+    # The pattern detectors know this vertical by both names.
+    if industry_lower == "eda":
+        industry_lower = "eda_ic_design"
 
     # 1. Try client project custom vertical
     custom_vertical = load_custom_vertical(project_root)
-    if custom_vertical and custom_vertical["metadata"]["name"] == industry_lower:
+    custom_name = (custom_vertical or {}).get("metadata", {}).get("name")
+    if custom_name and custom_name.lower().strip() == industry_lower:
         logger.info(f"Using client project custom vertical: {industry}")
-        return custom_vertical["analysis_prompt"]
+        prompt = custom_vertical.get("analysis_prompt")
+        if not prompt:
+            raise ValueError(
+                f"The vertical {custom_name!r} in {project_root}/.graph-analytics/"
+                "industry_vertical.json has no analysis_prompt"
+            )
+        return prompt
 
     # 2. Try platform custom verticals
     platform_vertical = load_platform_custom_vertical(industry_lower)
@@ -176,9 +187,21 @@ def get_industry_prompt_with_custom(
         logger.info(f"Using platform custom vertical: {industry}")
         return platform_vertical["analysis_prompt"]
 
-    # 3. Fall back to built-in
-    logger.debug(f"Using built-in vertical: {industry}")
-    return get_industry_prompt(industry)
+    # 3. Built-in
+    if industry_lower in INDUSTRY_PROMPTS:
+        logger.debug(f"Using built-in vertical: {industry}")
+        return INDUSTRY_PROMPTS[industry_lower]
+
+    available = list_all_verticals(project_root)
+    names = available["builtin"] + [v["name"] for v in available["platform_custom"]]
+    if custom_name:
+        names.append(custom_name)
+    raise ValueError(
+        f"Unknown industry {industry!r}. Available: {', '.join(sorted(set(names)))}. "
+        "To add one, generate .graph-analytics/industry_vertical.json with "
+        "`python -m graph_analytics_ai.cli.generate_vertical` and run from the "
+        f"directory that holds it (looked in {project_root})."
+    )
 
 
 def list_all_verticals(project_root: Optional[Path] = None) -> Dict[str, list]:
@@ -224,7 +247,7 @@ def list_all_verticals(project_root: Optional[Path] = None) -> Dict[str, list]:
         result["project_custom"] = {
             "name": custom_vertical["metadata"]["name"],
             "display_name": custom_vertical["metadata"]["display_name"],
-            "generated_at": custom_vertical["metadata"]["generated_at"],
+            "generated_at": custom_vertical["metadata"].get("generated_at"),
             "user_validated": custom_vertical.get("user_validated", False),
         }
 
