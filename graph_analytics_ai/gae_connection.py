@@ -1703,9 +1703,14 @@ class GenAIGAEConnection(GAEConnectionBase):
 
         return {}
 
-    def list_services(self) -> List[Dict[str, Any]]:
+    def list_services(self, raise_on_error: bool = False) -> List[Dict[str, Any]]:
         """
         List all running GenAI services.
+
+        Args:
+            raise_on_error: If True, raise when the services cannot be listed.
+                By default that returns an empty list, which looks the same as
+                there being none.
 
         Returns:
             List of service information dictionaries
@@ -1728,6 +1733,8 @@ class GenAIGAEConnection(GAEConnectionBase):
             # Response has structure: {"services": [...]}
             return data.get("services", [])
         except Exception as e:
+            if raise_on_error:
+                raise
             print(f"Error listing services: {e}")
             return []
 

@@ -2,21 +2,15 @@
 GAE (Graph Analytics Engine) tools.
 
 Tools:
-  - list_gae_engines  – list actively running GAE engines
+  - list_gae_engines  – list the GAE engines that are up
   - run_analysis      – run a single named algorithm directly via GAEOrchestrator
-  - cleanup_engines   – stop and remove idle/stale GAE engines
+  - cleanup_engines   – delete the GAE engines you name
 """
 
-import contextlib
 import inspect
 import re
-import sys
 from typing import Any, Dict, List, Optional, Tuple
 
-from graph_analytics_ai import GAEManager  # noqa: F401 – imported for patching
-from graph_analytics_ai.config import (
-    get_gae_config,
-)  # noqa: F401 – imported for patching
 from graph_analytics_ai.db_connection import get_db_connection
 from graph_analytics_ai.gae_connection import get_gae_connection
 from graph_analytics_ai.gae_orchestrator import (
@@ -28,52 +22,40 @@ from graph_analytics_ai.gae_orchestrator import (
 from ..server import mcp
 
 
+def _engines(gae: Any) -> List[Dict[str, Any]]:
+    """The engines that are up, on either deployment type, each with an "id".
+
+    Raises if they cannot be listed: an empty list has to mean there are none.
+    """
+    if hasattr(gae, "list_engines"):  # Arango Managed Platform
+        return list(gae.list_engines() or [])
+    # Self-managed: the platform lists every service, not only graph engines.
+    services = gae.list_services(raise_on_error=True)
+    return [
+        {**s, "id": s["serviceId"]}
+        for s in services
+        if s.get("serviceId")
+        and (s.get("type") == "gral" or s["serviceId"].startswith("arangodb-gral-"))
+    ]
+
+
 # ---------------------------------------------------------------------------
 # list_gae_engines
 # ---------------------------------------------------------------------------
 @mcp.tool()
 def list_gae_engines() -> list:
-    """List currently active Graph Analytics Engine (GAE) instances.
+    """List the Graph Analytics Engine (GAE) instances that are up.
 
-    Returns a list of engine summary dicts (id, status, algorithm, created_at).
+    Returns the platform's own record for each engine. "id" is always present;
+    "status" says whether it started, not whether anyone is using it.
     """
-    gae_config = get_gae_config()
-    manager = GAEManager(gae_config)
-
-    try:
-        engines = manager.list_engines()
-    except Exception as exc:
-        return [{"error": str(exc)}]
-
-    out = []
-    for eng in engines or []:
-        if isinstance(eng, dict):
-            out.append(eng)
-        else:
-            out.append(
-                {
-                    "id": getattr(eng, "id", None) or getattr(eng, "engine_id", None),
-                    "status": str(getattr(eng, "status", "")),
-                    "algorithm": getattr(eng, "algorithm", None),
-                    "created_at": str(getattr(eng, "created_at", "")),
-                }
-            )
-    return out
+    return _engines(get_gae_connection())
 
 
 # ---------------------------------------------------------------------------
 # run_analysis
 # ---------------------------------------------------------------------------
 _ALGORITHM_ALIASES = {"betweenness_centrality": "betweenness"}
-
-
-def _running_engine_ids(gae: Any) -> List[str]:
-    """Ids of the engines already up, on either deployment type."""
-    if hasattr(gae, "list_engines"):  # Arango Managed Platform
-        return [str(e.get("id")) for e in gae.list_engines() or []]
-    services = gae.list_services() or []  # self-managed
-    ids = [(str(s.get("serviceId") or ""), s.get("type")) for s in services]
-    return [i for i, kind in ids if kind == "gral" or i.startswith("arangodb-gral-")]
 
 
 def _resolve_collections(
@@ -186,38 +168,35 @@ def run_analysis(
             f"Supported: {', '.join(ALGORITHM_RESULT_FIELDS)}."
         )
 
-    # stdout carries the MCP protocol on the stdio transport, and the library
-    # reports progress with print(). Send that to stderr, which hosts log.
-    with contextlib.redirect_stdout(sys.stderr):
-        # Everything that can be rejected is rejected before an engine starts.
-        vertices, edges = _resolve_collections(
-            get_db_connection(), graph_name, vertex_collections, edge_collections
-        )
-        gae = get_gae_connection()
-        _check_parameters(gae, name, parameters or {})
+    # Everything that can be rejected is rejected before an engine starts.
+    vertices, edges = _resolve_collections(
+        get_db_connection(), graph_name, vertex_collections, edge_collections
+    )
+    gae = get_gae_connection()
+    _check_parameters(gae, name, parameters or {})
 
-        running = _running_engine_ids(gae)
-        if running:
-            raise RuntimeError(
-                f"Not started: engine(s) already running: {', '.join(running)}. "
-                "They may be in use, so this tool will not reuse or delete them. "
-                "Wait for them to finish, or ask their owner to remove them."
-            )
-
-        target = result_collection or _default_result_collection(graph_name, name)
-        config = AnalysisConfig(
-            name=f"mcp:{graph_name}:{name}",
-            algorithm=name,
-            vertex_collections=vertices,
-            edge_collections=edges,
-            algorithm_params=parameters or {},
-            target_collection=target,
-            # Not left to GAE_AUTO_CLEANUP*: this tool always removes the engine
-            # it started, and never one it did not.
-            auto_cleanup=True,
-            auto_cleanup_existing=False,
+    running = [str(e.get("id")) for e in _engines(gae)]
+    if running:
+        raise RuntimeError(
+            f"Not started: engine(s) already running: {', '.join(running)}. "
+            "They may be in use, so this tool will not reuse or delete them. "
+            "Wait for them to finish, or ask their owner to remove them."
         )
-        result = GAEOrchestrator(gae_connection=gae).run_analysis(config)
+
+    target = result_collection or _default_result_collection(graph_name, name)
+    config = AnalysisConfig(
+        name=f"mcp:{graph_name}:{name}",
+        algorithm=name,
+        vertex_collections=vertices,
+        edge_collections=edges,
+        algorithm_params=parameters or {},
+        target_collection=target,
+        # Not left to GAE_AUTO_CLEANUP*: this tool always removes the engine
+        # it started, and never one it did not.
+        auto_cleanup=True,
+        auto_cleanup_existing=False,
+    )
+    result = GAEOrchestrator(gae_connection=gae).run_analysis(config)
 
     # Both connections forget their engine only once it has been deleted.
     leftover = getattr(gae, "current_engine_id", None) or getattr(
@@ -230,7 +209,6 @@ def run_analysis(
         status = "unverified"
         error = f"The engine reported success, but {target!r} holds no results."
     else:
-        # A finished run reads CLEANING_UP, because cleanup comes last.
         status, error = "completed", None
 
     return {
@@ -253,38 +231,55 @@ def run_analysis(
 # cleanup_engines
 # ---------------------------------------------------------------------------
 @mcp.tool()
-def cleanup_engines(dry_run: bool = True) -> dict:
-    """Stop and remove idle or stale GAE engine instances.
+def cleanup_engines(
+    dry_run: bool = True, engine_ids: Optional[List[str]] = None
+) -> dict:
+    """Delete Graph Analytics Engines that were left running.
+
+    The platform does not say whether an engine is in use, so this tool does
+    not guess: it deletes only the engines named in engine_ids. Deleting one
+    that is in use makes the analysis running on it fail. Ask the user which
+    to delete.
 
     Args:
-        dry_run: If True (default), report what would be cleaned up without
-            actually deleting anything. Set to False to perform the cleanup.
+        dry_run: If True (default), delete nothing and report what would be.
+        engine_ids: Ids to delete, as list_gae_engines returns them. Required
+            when dry_run is False.
 
-    Returns a dict with keys: cleaned_up (list of engine ids), dry_run.
+    Returns a dict with keys:
+      - engines: ids of every engine that was up when the call was made
+      - cleaned_up: ids deleted, or that would be if dry_run is True
+      - failed: {id: reason} for each engine that could not be deleted. These
+        may still be billing
+      - dry_run
     """
-    gae_config = get_gae_config()
-    manager = GAEManager(gae_config)
+    if not dry_run and not engine_ids:
+        raise ValueError(
+            "Nothing deleted: name the engines to delete in engine_ids. "
+            "list_gae_engines shows the ones that are up."
+        )
 
-    try:
-        engines = manager.list_engines() or []
-        idle_ids = []
-        for eng in engines:
-            eid = eng.get("id") if isinstance(eng, dict) else getattr(eng, "id", None)
-            status = (
-                eng.get("status")
-                if isinstance(eng, dict)
-                else str(getattr(eng, "status", ""))
-            ).lower()
-            if status in ("idle", "stopped", "error"):
-                idle_ids.append(eid)
+    gae = get_gae_connection()
+    up = [str(engine.get("id")) for engine in _engines(gae)]
+    chosen = list(dict.fromkeys(engine_ids or []))
+    unknown = [i for i in chosen if i not in up]
+    if unknown:
+        raise ValueError(
+            f"Nothing deleted: no such graph engine: {', '.join(unknown)}. "
+            f"Up now: {', '.join(up) or 'none'}."
+        )
 
-        if not dry_run:
-            for eid in idle_ids:
-                try:
-                    manager.delete_engine(eid)
-                except Exception:
-                    pass
+    failed: Dict[str, str] = {}
+    if not dry_run:
+        for engine_id in chosen:
+            try:
+                gae.delete_engine(engine_id)
+            except Exception as exc:
+                failed[engine_id] = str(exc)
 
-        return {"cleaned_up": idle_ids, "dry_run": dry_run}
-    except Exception as exc:
-        return {"error": str(exc), "dry_run": dry_run}
+    return {
+        "engines": up,
+        "cleaned_up": [i for i in chosen if i not in failed],
+        "failed": failed,
+        "dry_run": dry_run,
+    }

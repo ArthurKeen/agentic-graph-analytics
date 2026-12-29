@@ -102,7 +102,17 @@ jobs:
       run: |
         pip install -e ".[mcp]"
         python -c "import mcp"
-        pytest tests/unit/test_mcp_tools.py -q
+        pytest tests/unit/test_mcp_tools.py tests/test_mcp_arango.py \
+          -q --junitxml=mcp-tests.xml
+        python - <<'GUARD'
+        import sys, xml.etree.ElementTree as ET
+        root = ET.parse("mcp-tests.xml").getroot()
+        suite = root.find("testsuite") if root.tag == "testsuites" else root
+        total = int(suite.get("tests", 0))
+        skipped = int(suite.get("skipped", 0))
+        if total == 0 or skipped:
+            sys.exit(f"MCP tests must all run: {skipped} of {total} skipped")
+        GUARD
 
     - name: Upload coverage to Codecov
       uses: codecov/codecov-action@v3

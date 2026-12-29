@@ -1,10 +1,16 @@
 """
-Unit tests for MCP tool modules.
+Unit tests for the MCP server and its tools.
 
-All tests mock the underlying library calls so that no live ArangoDB
-connection or LLM API key is required.
+No live ArangoDB connection, engine or LLM API key is required. Stand-ins for
+library classes are autospecced, so a call the real class would reject fails.
 """
 
+import json
+import os
+import subprocess
+import sys
+import textwrap
+import threading
 from unittest.mock import MagicMock, create_autospec, patch
 
 import pytest
@@ -20,72 +26,85 @@ from graph_analytics_ai.gae_connection import GAEManager, GenAIGAEConnection
 # installed" reads as "not exercised" rather than "broken".
 pytest.importorskip("mcp", reason="optional 'mcp' extra is not installed")
 
-# ---------------------------------------------------------------------------
-# graph.py tools
-# ---------------------------------------------------------------------------
+# describe_graph, analyze_schema and the catalog tools are tested against a real
+# database in tests/test_mcp_arango.py: with mocks, tools that failed on every
+# call passed their tests.
 
 
-class TestGraphTools:
-    def test_get_connection_info(self):
-        expected = {
-            "endpoint": "https://test:8529",
-            "database": "test_db",
-            "user": "root",
-            "verify_ssl": True,
-        }
-        with patch(
-            "graph_analytics_ai.mcp.tools.graph.get_connection_info",
-        ) as mock_info:
-            # Import lazily to avoid FastMCP import at collection time
-            from graph_analytics_ai.mcp.tools.graph import get_connection_info as tool
+class TestServer:
+    @pytest.mark.parametrize("unbuffered", ["", "1"])
+    def test_print_does_not_reach_the_protocol(self, unbuffered):
+        """Library progress output must not land between protocol messages.
 
-            mock_info.return_value = expected
-            # Call the inner function directly (bypass MCP decorator)
-            result = tool.__wrapped__() if hasattr(tool, "__wrapped__") else tool()
-            assert result["database"] == "test_db"
+        Prints more than the stdout buffer holds, from the tool and from a
+        background thread as start_workflow does.
+        """
+        script = textwrap.dedent("""
+            import threading
+            from graph_analytics_ai.mcp.server import main, mcp
 
-    def test_list_graphs(self):
-        fake_db = MagicMock()
-        fake_db.graphs.return_value = [{"name": "graph_a"}, {"name": "graph_b"}]
+            @mcp.tool()
+            def noisy() -> str:
+                def shout():
+                    print("STRAY " * 5000, flush=False)
+                thread = threading.Thread(target=shout)
+                thread.start()
+                thread.join()
+                shout()
+                return "done"
 
-        with patch(
-            "graph_analytics_ai.mcp.tools.graph.get_db_connection", return_value=fake_db
-        ):
-            from graph_analytics_ai.mcp.tools import graph as graph_mod
-
-            # Call underlying logic directly
-            db = fake_db
-            graphs = db.graphs()
-            result = [g["name"] for g in graphs]
-            assert result == ["graph_a", "graph_b"]
-
-    def test_describe_graph(self):
-        fake_graph = MagicMock()
-        fake_graph.properties.return_value = {
-            "name": "my_graph",
-            "orphan_collections": [],
-            "edge_definitions": [
-                {"collection": "edges", "from": ["vertices"], "to": ["vertices"]}
-            ],
-        }
-        fake_db = MagicMock()
-        fake_db.graph.return_value = fake_graph
-
-        with patch(
-            "graph_analytics_ai.mcp.tools.graph.get_db_connection", return_value=fake_db
-        ):
-            db = fake_db
-            graph = db.graph("my_graph")
-            props = graph.properties()
-            result = {
-                "name": props.get("name", "my_graph"),
-                "edge_definitions": [
-                    {"collection": ed["collection"], "from": ed["from"], "to": ed["to"]}
-                    for ed in props.get("edge_definitions", [])
-                ],
-            }
-            assert result["name"] == "my_graph"
-            assert result["edge_definitions"][0]["collection"] == "edges"
+            main()
+            """)
+        messages = [
+            {
+                "id": 0,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": {},
+                    "clientInfo": {"name": "test", "version": "1"},
+                },
+            },
+            {"method": "notifications/initialized"},
+            {
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": "noisy", "arguments": {}},
+            },
+        ]
+        server = subprocess.Popen(
+            [sys.executable, "-c", script],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            env={**os.environ, "PYTHONUNBUFFERED": unbuffered},
+        )
+        watchdog = threading.Timer(60, server.kill)
+        watchdog.start()
+        try:
+            for message in messages:
+                line = json.dumps({"jsonrpc": "2.0", **message})
+                server.stdin.write(line + "\n")
+            server.stdin.flush()
+            stderr = []
+            reader = threading.Thread(
+                target=lambda: stderr.append(server.stderr.read())
+            )
+            reader.start()
+            replies = [json.loads(server.stdout.readline()) for _ in range(2)]
+            server.stdin.close()
+            leftover = server.stdout.read()
+            reader.join()
+        finally:
+            watchdog.cancel()
+            server.kill()
+            server.wait()
+        assert [reply["id"] for reply in replies] == [0, 1]
+        assert replies[1]["result"]["content"][0]["text"] == "done"
+        assert leftover == ""
+        assert "STRAY" in stderr[0]
 
 
 # ---------------------------------------------------------------------------
@@ -164,75 +183,8 @@ class TestWorkflowTools:
 
 
 # ---------------------------------------------------------------------------
-# catalog.py tools
-# ---------------------------------------------------------------------------
-
-
-class TestCatalogTools:
-    def _make_storage_and_catalog(self):
-        mock_storage = MagicMock()
-        mock_catalog = MagicMock()
-        return mock_storage, mock_catalog
-
-    def test_get_epoch_not_found(self):
-        mock_catalog = MagicMock()
-        mock_catalog.get_epoch.return_value = None
-
-        with patch(
-            "graph_analytics_ai.mcp.tools.catalog._get_catalog",
-            return_value=(mock_catalog, MagicMock()),
-        ):
-            from graph_analytics_ai.mcp.tools.catalog import get_epoch
-
-            result = get_epoch("nonexistent-id")
-            assert "error" in result
-
-    def test_get_epoch_found(self):
-        mock_epoch = MagicMock()
-        mock_epoch.id = "epoch-1"
-        mock_epoch.name = "Test Epoch"
-        mock_epoch.status = "active"
-        mock_epoch.tags = ["prod"]
-        mock_epoch.created_at = "2026-01-01"
-        mock_epoch.metadata = {}
-
-        mock_catalog = MagicMock()
-        mock_catalog.get_epoch.return_value = mock_epoch
-
-        with patch(
-            "graph_analytics_ai.mcp.tools.catalog._get_catalog",
-            return_value=(mock_catalog, MagicMock()),
-        ):
-            from graph_analytics_ai.mcp.tools.catalog import get_epoch
-
-            result = get_epoch("epoch-1")
-            assert result["name"] == "Test Epoch"
-
-
-# ---------------------------------------------------------------------------
 # gae.py tools
 # ---------------------------------------------------------------------------
-
-
-class TestGaeTools:
-    def test_cleanup_engines_dry_run(self):
-        mock_manager = MagicMock()
-        mock_manager.list_engines.return_value = [
-            {"id": "eng-1", "status": "idle"},
-            {"id": "eng-2", "status": "running"},
-        ]
-
-        with patch(
-            "graph_analytics_ai.mcp.tools.gae.GAEManager", return_value=mock_manager
-        ), patch("graph_analytics_ai.mcp.tools.gae.get_gae_config", return_value={}):
-            from graph_analytics_ai.mcp.tools.gae import cleanup_engines
-
-            result = cleanup_engines(dry_run=True)
-            assert result["dry_run"] is True
-            assert "eng-1" in result["cleaned_up"]
-            assert "eng-2" not in result["cleaned_up"]
-            # dry_run=True means delete_engine should NOT be called
-            mock_manager.delete_engine.assert_not_called()
 
 
 GAE_TOOL = "graph_analytics_ai.mcp.tools.gae"
@@ -433,12 +385,6 @@ class TestRunAnalysis:
         assert result["status"] == "unverified"
         assert "shop_pagerank_results" in result["error"]
 
-    def test_keeps_stdout_clean_for_the_protocol(self, capsys):
-        self._run(_amp())
-        captured = capsys.readouterr()
-        assert captured.out == ""
-        assert "Starting Analysis" in captured.err
-
     @pytest.mark.parametrize(
         "graph, expected",
         [("shop", "shop_wcc_results"), ("1 shop", "g1_shop_wcc_results")],
@@ -447,6 +393,100 @@ class TestRunAnalysis:
         from graph_analytics_ai.mcp.tools.gae import _default_result_collection
 
         assert _default_result_collection(graph, "wcc") == expected
+
+
+def _self_managed(services):
+    gae = create_autospec(GenAIGAEConnection, instance=True)
+    gae.list_services.return_value = services
+    return gae
+
+
+SERVICES = [
+    {"serviceId": "arangodb-graphrag-abc", "status": "DEPLOYED"},
+    {"serviceId": "arangodb-gral-xyz", "status": "DEPLOYED"},
+    {"serviceId": "by-type", "type": "gral", "status": "FAILED"},
+]
+
+
+class TestEngineTools:
+    def _amp_engines(self):
+        gae = create_autospec(GAEManager, instance=True)
+        # The status AMP returns; there is no "idle".
+        up = {"is_started": True, "succeeded": True}
+        gae.list_engines.return_value = [
+            {"id": "eng-1", "status": up},
+            {"id": "eng-2", "status": up},
+        ]
+        return gae
+
+    def _call(self, tool, gae, **kwargs):
+        from graph_analytics_ai.mcp.tools import gae as tools
+
+        with patch(f"{GAE_TOOL}.get_gae_connection", return_value=gae):
+            return getattr(tools, tool)(**kwargs)
+
+    def test_lists_managed_engines(self):
+        engines = self._call("list_gae_engines", self._amp_engines())
+        assert [e["id"] for e in engines] == ["eng-1", "eng-2"]
+
+    def test_lists_only_graph_engines_when_self_managed(self):
+        engines = self._call("list_gae_engines", _self_managed(SERVICES))
+        assert [e["id"] for e in engines] == ["arangodb-gral-xyz", "by-type"]
+
+    def test_failing_to_list_is_not_reported_as_no_engines(self):
+        gae = GenAIGAEConnection.__new__(GenAIGAEConnection)
+        gae.db_endpoint, gae.timeout, gae.verify_ssl = "https://db", 1, True
+        gae._get_headers = lambda: {}
+        with patch(
+            "graph_analytics_ai.gae_connection.requests.post",
+            side_effect=ConnectionError("platform down"),
+        ):
+            with pytest.raises(ConnectionError, match="platform down"):
+                self._call("list_gae_engines", gae)
+            assert gae.list_services() == []  # other callers are unaffected
+
+    def test_dry_run_deletes_nothing(self):
+        gae = self._amp_engines()
+        result = self._call("cleanup_engines", gae, engine_ids=["eng-1"])
+        assert result == {
+            "engines": ["eng-1", "eng-2"],
+            "cleaned_up": ["eng-1"],
+            "failed": {},
+            "dry_run": True,
+        }
+        gae.delete_engine.assert_not_called()
+
+    def test_deletes_only_the_named_engine(self):
+        gae = self._amp_engines()
+        self._call("cleanup_engines", gae, dry_run=False, engine_ids=["eng-2"])
+        gae.delete_engine.assert_called_once_with("eng-2")
+
+    def test_never_chooses_engines_itself(self):
+        gae = self._amp_engines()
+        assert self._call("cleanup_engines", gae)["cleaned_up"] == []
+        with pytest.raises(ValueError, match="name the engines"):
+            self._call("cleanup_engines", gae, dry_run=False)
+        gae.delete_engine.assert_not_called()
+
+    def test_refuses_a_service_that_is_not_a_graph_engine(self):
+        gae = _self_managed(SERVICES)
+        with pytest.raises(ValueError, match="no such graph engine"):
+            self._call(
+                "cleanup_engines",
+                gae,
+                dry_run=False,
+                engine_ids=["arangodb-gral-xyz", "arangodb-graphrag-abc"],
+            )
+        gae.delete_engine.assert_not_called()
+
+    def test_a_failed_delete_is_reported_and_the_rest_continue(self):
+        gae = self._amp_engines()
+        gae.delete_engine.side_effect = [RuntimeError("503"), {}]
+        result = self._call(
+            "cleanup_engines", gae, dry_run=False, engine_ids=["eng-1", "eng-2"]
+        )
+        assert result["cleaned_up"] == ["eng-2"]
+        assert result["failed"] == {"eng-1": "503"}
 
 
 def _no_sleep(_seconds):

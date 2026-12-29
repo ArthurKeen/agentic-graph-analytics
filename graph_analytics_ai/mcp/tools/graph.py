@@ -8,12 +8,17 @@ Tools:
   - analyze_schema        – full SchemaExtractor + SchemaAnalyzer run
 """
 
-from typing import Optional
+from typing import Any, Optional
 
 from graph_analytics_ai.db_connection import (
     get_db_connection,
 )  # noqa: F401 – imported for patching
 from ..server import mcp
+
+
+def _require_graph(db: Any, graph_name: str) -> None:
+    if not db.has_graph(graph_name):
+        raise ValueError(f"No graph named {graph_name!r} in database {db.name!r}")
 
 
 # ---------------------------------------------------------------------------
@@ -57,24 +62,25 @@ def describe_graph(graph_name: str) -> dict:
 
     Returns a dict with keys:
       - name: graph name
-      - vertex_collections: list of vertex collection names
-      - edge_definitions: list of {collection, from, to} dicts
+      - vertex_collections: list of vertex collection names, including those
+        that no edge collection uses
+      - edge_definitions: list of {collection, from, to} dicts, where from and
+        to are lists of vertex collection names
     """
     db = get_db_connection()
+    _require_graph(db, graph_name)
     graph = db.graph(graph_name)
-    props = graph.properties()
 
     return {
-        "name": props.get("name", graph_name),
-        "vertex_collections": list(props.get("orphan_collections", []))
-        + [ed["from"][0] for ed in props.get("edge_definitions", [])],
+        "name": graph_name,
+        "vertex_collections": sorted(graph.vertex_collections()),
         "edge_definitions": [
             {
-                "collection": ed["collection"],
-                "from": ed["from"],
-                "to": ed["to"],
+                "collection": definition["edge_collection"],
+                "from": definition["from_vertex_collections"],
+                "to": definition["to_vertex_collections"],
             }
-            for ed in props.get("edge_definitions", [])
+            for definition in graph.edge_definitions()
         ],
     }
 
@@ -93,40 +99,44 @@ def analyze_schema(
     then SchemaAnalyzer to produce LLM-generated insights.
 
     Args:
-        graph_name: Optional graph to focus on. If omitted, analyses the
-            whole database.
+        graph_name: Optional graph to limit the analysis to. If omitted,
+            analyses every collection in the database.
         max_sample_size: Max documents to sample per collection (default 100).
 
     Returns a dict with keys:
-      - collections: list of collection summaries
+      - collections: list of {name, type, document_count, attributes} dicts
       - relationships: list of edge relationships
-      - analysis: LLM-generated schema analysis text
+      - analysis: LLM-generated description of the graph. If the LLM call fails
+        this is a basic description that says so
+      - domain: what the graph appears to be about
+      - suggested_analyses: analyses the LLM suggests
     """
-    from graph_analytics_ai.db_connection import get_db_connection
     from graph_analytics_ai.ai.schema import SchemaExtractor, SchemaAnalyzer
     from graph_analytics_ai.ai.llm import create_llm_provider
 
     db = get_db_connection()
-    extractor = SchemaExtractor(db, max_sample_size=max_sample_size)
-    schema = extractor.extract()
+    if graph_name:
+        # The extractor would otherwise fall back to the whole database.
+        _require_graph(db, graph_name)
+    provider = create_llm_provider()  # fails here, before sampling, if unset
 
-    provider = create_llm_provider()
-    analyzer = SchemaAnalyzer(provider)
-    analysis = analyzer.analyze(schema)
+    schema = SchemaExtractor(db, sample_size=max_sample_size).extract(graph_name)
+    analysis = SchemaAnalyzer(provider).analyze(schema)
+    collections = {
+        **schema.vertex_collections,
+        **schema.edge_collections,
+        **schema.document_collections,
+    }
 
     return {
         "collections": [
             {
                 "name": c.name,
-                "type": (
-                    c.collection_type.value
-                    if hasattr(c.collection_type, "value")
-                    else str(c.collection_type)
-                ),
+                "type": c.type.value,
                 "document_count": c.document_count,
-                "attributes": [a.name for a in (c.attributes or [])],
+                "attributes": sorted(c.attributes),
             }
-            for c in schema.collections
+            for c in collections.values()
         ],
         "relationships": [
             {
@@ -134,7 +144,9 @@ def analyze_schema(
                 "from_collection": r.from_collection,
                 "to_collection": r.to_collection,
             }
-            for r in (schema.relationships or [])
+            for r in schema.relationships
         ],
-        "analysis": analysis.summary if hasattr(analysis, "summary") else str(analysis),
+        "analysis": analysis.description,
+        "domain": analysis.domain,
+        "suggested_analyses": analysis.suggested_analyses,
     }

@@ -840,9 +840,9 @@ Copy this into your `mcp_servers.json` (see [`mcp_config.example.json`](mcp_conf
 |-------|------|-------------|
 | **Graph** | `get_connection_info` | Returns ArangoDB endpoint + database (no password) |
 | | `list_graphs` | Lists named graphs in the configured database |
-| | `describe_graph` | Vertex/edge collection definitions for a graph |
+| | `describe_graph` | Vertex and edge collections of a graph, and which connect to which |
 | | `analyze_schema` | Full schema extraction + LLM analysis |
-| **Workflow** | `start_workflow` | Launch an agentic workflow; returns `job_id` immediately |
+| **Workflow** | `start_workflow` | Launch an agentic workflow; returns `job_id` immediately. **Starts billable engines**, and can delete engines already running |
 | | `get_workflow_status` | Poll status of a running workflow by `job_id` |
 | | `list_workflow_jobs` | List all jobs in the current server session |
 | **Catalog** | `list_epochs` | Recent analysis epochs |
@@ -852,7 +852,7 @@ Copy this into your `mcp_servers.json` (see [`mcp_config.example.json`](mcp_conf
 | | `get_catalog_stats` | Summary statistics |
 | **GAE** | `list_gae_engines` | Active GAE engine instances |
 | | `run_analysis` | Run a single algorithm directly (no AI planning needed). **Starts a billable engine**, and deletes it when done; refuses if another engine is running |
-| | `cleanup_engines` | Remove idle/stale engines (dry-run by default) |
+| | `cleanup_engines` | Delete the engines you name in `engine_ids` (dry-run by default) |
 
 ### Interactive Testing (MCP Inspector)
 

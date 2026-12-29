@@ -21,6 +21,9 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   `.graph-analytics/industry_vertical.json`
 
 ### Changed
+- The MCP tool `cleanup_engines` deletes only the engines named in the new `engine_ids`
+  argument. It was meant to pick idle ones, but the platform does not report which
+  engines are idle, so it never could
 - An unknown industry name is now an error that lists the valid ones. It used to produce
   a generic report without saying so
 - `get_or_refresh_token()` no longer prompts on the terminal when `oasisctl` fails
@@ -40,6 +43,14 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   pull request can merge (#53)
 
 ### Fixed
+- MCP tools that failed on every call now work: `describe_graph` (for any graph with
+  edges), `analyze_schema`, `list_epochs`, `query_executions` with a `status`, and, on
+  self-managed deployments, `list_gae_engines` and `cleanup_engines`.
+  `get_catalog_stats` always returned nothing, `query_executions` left the start time and
+  duration empty and counted only the current page in `total`, and `get_lineage` returned
+  Python source text. Failures are now reported as MCP errors
+- The MCP server no longer mixes the library's progress output into its replies, which
+  could break the connection while a workflow was running
 - The MCP tool `run_analysis` failed on every call: it passed arguments that
   `AnalysisConfig` and `GAEOrchestrator` do not accept. It now runs the analysis and
   **starts a billable engine**. Bad input is rejected before the engine starts, the

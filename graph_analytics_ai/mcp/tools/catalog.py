@@ -25,6 +25,15 @@ def _get_catalog():
     return AnalysisCatalog(storage), storage
 
 
+def _epoch_summary(epoch) -> dict:
+    return {
+        "id": epoch.epoch_id,
+        "name": epoch.name,
+        "status": epoch.status.value,
+        "created_at": epoch.created_at.isoformat(),
+    }
+
+
 # ---------------------------------------------------------------------------
 # list_epochs
 # ---------------------------------------------------------------------------
@@ -35,30 +44,11 @@ def list_epochs(limit: int = 20) -> list:
     Args:
         limit: Maximum number of epochs to return (default 20).
 
-    Returns a list of epoch summary dicts (id, name, status, created_at).
+    Returns a list of epoch summary dicts (id, name, status, created_at),
+    newest first. Use query_executions(epoch_id=...) for the runs in one.
     """
-    from graph_analytics_ai.catalog import CatalogQueries, EpochFilter
-
-    _, storage = _get_catalog()
-    queries = CatalogQueries(storage)
-    result = queries.query_with_pagination(
-        filter=EpochFilter(),
-        page=1,
-        page_size=limit,
-    )
-    epochs = result.items if hasattr(result, "items") else result
-    out = []
-    for e in epochs:
-        out.append(
-            {
-                "id": getattr(e, "id", None) or getattr(e, "epoch_id", None),
-                "name": getattr(e, "name", None),
-                "status": str(getattr(e, "status", "")),
-                "created_at": str(getattr(e, "created_at", "")),
-                "execution_count": getattr(e, "execution_count", None),
-            }
-        )
-    return out
+    catalog, _ = _get_catalog()
+    return [_epoch_summary(epoch) for epoch in catalog.query_epochs(limit=limit)]
 
 
 # ---------------------------------------------------------------------------
@@ -69,19 +59,18 @@ def get_epoch(epoch_id: str) -> dict:
     """Get full details for a single analysis epoch.
 
     Args:
-        epoch_id: The ID of the epoch to retrieve.
+        epoch_id: The ID of the epoch to retrieve. Fails if there is none.
+
+    Returns a dict with keys: id, name, status, created_at, description, tags,
+        metadata.
     """
     catalog, _ = _get_catalog()
     epoch = catalog.get_epoch(epoch_id)
-    if epoch is None:
-        return {"error": f"Epoch {epoch_id!r} not found"}
     return {
-        "id": getattr(epoch, "id", None) or getattr(epoch, "epoch_id", None),
-        "name": getattr(epoch, "name", None),
-        "status": str(getattr(epoch, "status", "")),
-        "tags": getattr(epoch, "tags", []),
-        "created_at": str(getattr(epoch, "created_at", "")),
-        "metadata": getattr(epoch, "metadata", {}),
+        **_epoch_summary(epoch),
+        "description": epoch.description,
+        "tags": epoch.tags,
+        "metadata": epoch.metadata,
     }
 
 
@@ -101,40 +90,49 @@ def query_executions(
     Args:
         algorithm: Filter by algorithm name (e.g. 'pagerank', 'wcc').
         epoch_id: Filter by epoch ID.
-        status: Filter by execution status string (e.g. 'completed', 'failed').
+        status: Filter by status: completed, failed, partial or running.
         page: Page number (1-indexed, default 1).
         page_size: Results per page (default 20).
 
-    Returns a dict with keys: items, total, page, page_size.
+    Returns a dict with keys: items, total, page, page_size. Items are newest
+        first. total counts every match, up to 10,000.
     """
-    from graph_analytics_ai.catalog import CatalogQueries, ExecutionFilter
+    from graph_analytics_ai.catalog import (
+        CatalogQueries,
+        ExecutionFilter,
+        ExecutionStatus,
+    )
+
+    wanted = None
+    if status:
+        known = [s.value for s in ExecutionStatus]
+        if status.lower() not in known:
+            raise ValueError(f"Unknown status {status!r}. Use: {', '.join(known)}.")
+        wanted = ExecutionStatus(status.lower())
 
     _, storage = _get_catalog()
-    queries = CatalogQueries(storage)
-
-    f = ExecutionFilter()
-    if algorithm:
-        f.algorithm = algorithm
-    if epoch_id:
-        f.epoch_id = epoch_id
-    if status:
-        f.status = status
-
-    result = queries.query_with_pagination(filter=f, page=page, page_size=page_size)
-    items = result.items if hasattr(result, "items") else result
+    result = CatalogQueries(storage).query_with_pagination(
+        filter=ExecutionFilter(algorithm=algorithm, epoch_id=epoch_id, status=wanted),
+        page=page,
+        page_size=page_size,
+    )
     return {
         "items": [
             {
-                "id": getattr(e, "id", None) or getattr(e, "execution_id", None),
-                "algorithm": getattr(e, "algorithm", None),
-                "status": str(getattr(e, "status", "")),
-                "epoch_id": getattr(e, "epoch_id", None),
-                "started_at": str(getattr(e, "started_at", "")),
-                "duration_ms": getattr(e, "duration_ms", None),
+                "id": e.execution_id,
+                "algorithm": e.algorithm,
+                "status": e.status.value,
+                "epoch_id": e.epoch_id,
+                "started_at": e.timestamp.isoformat(),
+                "duration_ms": round(
+                    e.performance_metrics.execution_time_seconds * 1000
+                ),
+                "result_count": e.result_count,
+                "error": e.error_message,
             }
-            for e in items
+            for e in result.items
         ],
-        "total": getattr(result, "total", len(items)),
+        "total": result.total_count,
         "page": page,
         "page_size": page_size,
     }
@@ -150,25 +148,18 @@ def get_lineage(execution_id: str) -> dict:
     Traces backwards through: Execution → Template → Use Case → Requirements.
 
     Args:
-        execution_id: The ID of the execution to trace lineage for.
+        execution_id: The ID of the execution to trace. Fails if there is none.
+
+    Returns a dict with keys: execution, template, use_case, requirements,
+        epoch. A step that was not tracked is null.
     """
     from graph_analytics_ai.catalog import LineageTracker
-    from graph_analytics_ai.catalog.storage import ArangoDBStorage
-    from graph_analytics_ai.db_connection import get_db_connection
 
-    db = get_db_connection()
-    storage = ArangoDBStorage(db)
-    tracker = LineageTracker(storage)
-    lineage = tracker.get_complete_lineage(execution_id)
-
-    if lineage is None:
-        return {"error": f"No lineage found for execution {execution_id!r}"}
-
-    return (
-        lineage.to_dict()
-        if hasattr(lineage, "to_dict")
-        else {"execution_id": execution_id, "lineage": str(lineage)}
-    )
+    _, storage = _get_catalog()
+    lineage = LineageTracker(storage).get_complete_lineage(execution_id)
+    steps = ("execution", "template", "use_case", "requirements", "epoch")
+    records = {step: getattr(lineage, step) for step in steps}
+    return {step: r.to_dict() if r else None for step, r in records.items()}
 
 
 # ---------------------------------------------------------------------------
@@ -178,19 +169,8 @@ def get_lineage(execution_id: str) -> dict:
 def get_catalog_stats() -> dict:
     """Return summary statistics for the analytics catalog.
 
-    Includes epoch count, execution count, algorithm breakdown, and more.
+    Returns a dict with keys: total_executions, total_epochs,
+        execution_count_by_algorithm, execution_count_by_status.
     """
-    from graph_analytics_ai.catalog import CatalogManager
-    from graph_analytics_ai.catalog.storage import ArangoDBStorage
-    from graph_analytics_ai.db_connection import get_db_connection
-
-    db = get_db_connection()
-    storage = ArangoDBStorage(db)
-    manager = CatalogManager(storage)
-    stats = manager.get_statistics() if hasattr(manager, "get_statistics") else {}
-
-    return (
-        stats
-        if isinstance(stats, dict)
-        else (stats.to_dict() if hasattr(stats, "to_dict") else str(stats))
-    )
+    _, storage = _get_catalog()
+    return storage.get_statistics()

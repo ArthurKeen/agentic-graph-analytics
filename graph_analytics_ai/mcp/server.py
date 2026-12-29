@@ -4,10 +4,28 @@ MCP Server entry point.
 Creates the FastMCP server instance and registers all tool groups.
 """
 
+import contextlib
+import sys
+from typing import AsyncIterator
+
 from mcp.server.fastmcp import FastMCP
+
+
+@contextlib.asynccontextmanager
+async def _print_to_stderr(_server: FastMCP) -> AsyncIterator[None]:
+    """Send print() output to stderr while the server runs.
+
+    On the stdio transport stdout carries the protocol, and the library reports
+    progress with print(), from background threads too. The transport takes its
+    own handle on stdout before this runs, so only stray output is redirected.
+    """
+    with contextlib.redirect_stdout(sys.stderr):
+        yield
+
 
 mcp = FastMCP(
     "graph-analytics-ai",
+    lifespan=_print_to_stderr,
     dependencies=["python-arango", "python-dotenv", "requests"],
 )
 
