@@ -69,6 +69,7 @@ class AgenticWorkflowRunner:
         enable_debug_mode: bool = False,
         catalog: Optional[Any] = None,
         industry: str = "generic",
+        gae_connection: Optional[Any] = None,
     ):
         """
         Initialize workflow runner.
@@ -87,6 +88,9 @@ class AgenticWorkflowRunner:
                 or the name in ./.graph-analytics/industry_vertical.json. Raises
                 ValueError if there is none by that name. A generic run still
                 switches to eda_ic_design for a chip-design schema.
+            gae_connection: Engine login for the analyses. With one, they load from
+                and store in ``db_connection``'s database. Without, both the login
+                and the database are the deployment's configured ones.
         """
         self.db = db_connection or get_db_connection()
         self.llm_provider = llm_provider or create_llm_provider()
@@ -97,6 +101,7 @@ class AgenticWorkflowRunner:
         self.enable_debug_mode = enable_debug_mode
         self.catalog = catalog
         self.industry = industry
+        self.gae_connection = gae_connection
 
         # Initialize tracing
         self.trace_collector = None
@@ -156,6 +161,8 @@ class AgenticWorkflowRunner:
                 llm_provider=self.llm_provider,
                 trace_collector=self.trace_collector,
                 catalog=self.catalog,
+                gae_connection=self.gae_connection,
+                db_connection=self.db if self.gae_connection is not None else None,
             ),
             AgentNames.REPORTING_SPECIALIST: ReportingAgent(
                 llm_provider=self.llm_provider,

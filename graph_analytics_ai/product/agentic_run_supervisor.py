@@ -49,6 +49,7 @@ from .profile_connection import (
     STARTED_BY_KEY,
     is_platform_login,
     open_as_platform_user,
+    uses_platform_login,
 )
 
 logger = logging.getLogger(__name__)
@@ -698,6 +699,7 @@ class AgenticRunSupervisor:
                     run, role_keys=("satellite", "metadata", "lookup")
                 ),
                 enable_tracing=True,
+                gae_connection=self._build_gae_connection(run),
             )
 
             # Subscribe the reporter so trace events from this runner
@@ -890,6 +892,27 @@ class AgenticRunSupervisor:
             password=password,
             database=connection_profile.database,
             verify_ssl=connection_profile.verify_ssl,
+        )
+
+    def _build_gae_connection(self, run: Any) -> Any:
+        """The engine login of a platform-login run (NFR-24 (d)).
+
+        ``None`` for a run on a password profile, whose analyses use the
+        deployment's configured engine login. Called after
+        :meth:`_build_db_connection`, which has refused a run without a starter.
+        """
+
+        graph_profile = self._service.repository.get_graph_profile(run.graph_profile_id)
+        connection_profile = self._service.repository.get_connection_profile(
+            graph_profile.connection_profile_id
+        )
+        if not uses_platform_login(connection_profile):
+            return None
+
+        from ..gae_connection import get_platform_gae_connection
+
+        return get_platform_gae_connection(
+            connection_profile.database, run.metadata[STARTED_BY_KEY]
         )
 
     def _resolve_graph_name(self, run: Any) -> str:

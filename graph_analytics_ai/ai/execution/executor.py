@@ -70,6 +70,8 @@ class AnalysisExecutor:
         auto_track: bool = True,
         epoch_id: Optional[str] = None,
         workflow_mode: str = "traditional",
+        gae_connection: Optional[Any] = None,
+        db_connection: Optional[Any] = None,
     ):
         """
         Initialize analysis executor.
@@ -81,9 +83,16 @@ class AnalysisExecutor:
             auto_track: Automatically track executions if catalog provided
             epoch_id: Default epoch ID for tracked executions
             workflow_mode: Workflow mode identifier (traditional, agentic, parallel_agentic)
+            gae_connection: Engine login to use instead of the deployment's own.
+                Ignored when an orchestrator is given.
+            db_connection: Database to load from, store in and read results from,
+                instead of the configured one
         """
         self.config = config or ExecutionConfig()
-        self.orchestrator = orchestrator or GAEOrchestrator()
+        self.db = db_connection
+        self.orchestrator = orchestrator or GAEOrchestrator(
+            gae_connection=gae_connection, db_connection=db_connection
+        )
         self.job_history: List[AnalysisJob] = []
 
         # Catalog integration (optional)
@@ -306,6 +315,7 @@ class AnalysisExecutor:
         # based on ALGORITHM_RESULT_FIELDS mapping (e.g., wcc -> "component")
         config = AnalysisConfig(
             name=config_dict["name"],
+            database=self.db.name if self.db is not None else None,
             description=template.description,
             vertex_collections=vertex_collections,
             edge_collections=edge_collections,
@@ -435,7 +445,7 @@ class AnalysisExecutor:
             # Get database connection
             from ...db_connection import get_db_connection
 
-            db = get_db_connection()
+            db = self.db if self.db is not None else get_db_connection()
 
             # Check if result collection exists
             if not db.has_collection(job.result_collection):

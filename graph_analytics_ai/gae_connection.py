@@ -42,6 +42,14 @@ from .constants import (
     TOKEN_LIFETIME_HOURS,
     TOKEN_REFRESH_THRESHOLD_HOURS,
 )
+from .platform_auth import (
+    SidecarError,
+    SidecarTokenSource,
+    open_user_database,
+    platform_endpoint,
+    platform_tls_verify,
+    user_token_source,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -809,8 +817,9 @@ class GenAIGAEConnection(GAEConnectionBase):
         db_user: Optional[str] = None,
         db_password: Optional[str] = None,
         timeout: int = DEFAULT_TIMEOUT,
-        verify_ssl: bool = False,
+        verify_ssl: Union[bool, str] = False,
         auto_reuse_services: bool = True,
+        token_source: Optional[SidecarTokenSource] = None,
     ):
         """
         Initialize GenAI GAE Connection.
@@ -821,19 +830,33 @@ class GenAIGAEConnection(GAEConnectionBase):
             db_user: Database username
             db_password: Database password
             timeout: Request timeout in seconds
-            verify_ssl: Verify SSL certificates (False for self-signed)
+            verify_ssl: Verify SSL certificates (False for self-signed), or the
+                path of a CA bundle to verify against
             auto_reuse_services: Automatically reuse existing services (default: True)
+            token_source: Log in with this user's tokens instead of a password.
+                ``db_endpoint``, ``db_name`` and ``verify_ssl`` are then used as
+                given, and no login is read from the environment.
         """
-        # Get config from environment or parameters
-        arango_config = get_arango_config()
+        self.token_source = token_source
+        self.db_password: Optional[str]
+        if token_source is not None:
+            if not db_endpoint or not db_name:
+                raise ValueError("A token login needs db_endpoint and db_name")
+            self.db_endpoint = db_endpoint.rstrip("/")
+            self.db_name = db_name
+            self.db_user = token_source.user
+            self.db_password = None
+        else:
+            # Get config from environment or parameters
+            arango_config = get_arango_config()
 
-        self.db_endpoint = (db_endpoint or arango_config["endpoint"]).rstrip("/")
-        self.db_name = db_name or arango_config["database"]
-        self.db_user = db_user or arango_config["user"]
-        self.db_password = db_password or arango_config["password"]
+            self.db_endpoint = (db_endpoint or arango_config["endpoint"]).rstrip("/")
+            self.db_name = db_name or arango_config["database"]
+            self.db_user = db_user or arango_config["user"]
+            self.db_password = db_password or arango_config["password"]
 
         self.timeout = timeout
-        if verify_ssl is False:
+        if verify_ssl is False and token_source is None:
             verify_ssl_str = os.getenv("ARANGO_VERIFY_SSL", "false").lower()
             verify_ssl = verify_ssl_str in ("true", "1", "yes")
         self.verify_ssl = verify_ssl
@@ -870,7 +893,7 @@ class GenAIGAEConnection(GAEConnectionBase):
         self.engine_id: Optional[str] = None
 
         # Validate required credentials
-        if not self.db_endpoint or not self.db_password:
+        if token_source is None and (not self.db_endpoint or not self.db_password):
             raise ValueError(
                 "Database credentials are required. Set ARANGO_ENDPOINT and ARANGO_PASSWORD"
             )
@@ -889,7 +912,11 @@ class GenAIGAEConnection(GAEConnectionBase):
                 )
 
     def _get_jwt_token(self) -> str:
-        """Get JWT session token from ArangoDB."""
+        """Get JWT session token from ArangoDB, or from the token source."""
+        if self.token_source is not None:
+            self.jwt_token = self.token_source.token()
+            return self.jwt_token
+
         print("Getting JWT token from ArangoDB...")
 
         auth_url = f"{self.db_endpoint}/_open/auth"
@@ -956,7 +983,8 @@ class GenAIGAEConnection(GAEConnectionBase):
 
     def _get_headers(self) -> Dict[str, str]:
         """Get HTTP headers with JWT authentication."""
-        if not self.jwt_token:
+        # A token source renews before expiry, so it is asked for every request.
+        if not self.jwt_token or self.token_source is not None:
             self._get_jwt_token()
 
         return {
@@ -967,6 +995,8 @@ class GenAIGAEConnection(GAEConnectionBase):
     def _refresh_jwt_token(self) -> None:
         """Force-refresh the JWT token (e.g., when a 401 indicates expiry)."""
         self.jwt_token = None
+        if self.token_source is not None:
+            self.token_source.refresh()
         self._get_jwt_token()
 
     def start_engine(self) -> str:
@@ -1750,7 +1780,7 @@ class GenAIGAEConnection(GAEConnectionBase):
             self._get_jwt_token()
 
             # Try to list services (lightweight operation)
-            self.list_services()
+            self.list_services(raise_on_error=True)
             print("Connection test successful")
             return True
         except Exception as e:
@@ -1916,6 +1946,9 @@ class GenAIGAEConnection(GAEConnectionBase):
         Returns:
             StandardDatabase: ArangoDB database connection
         """
+        if self.token_source is not None:
+            return open_user_database(self.db_name, self.db_user)
+
         from .db_connection import get_db_connection
 
         return get_db_connection()
@@ -2170,3 +2203,23 @@ def get_gae_connection() -> GAEConnectionBase:
         return GAEManager()
     else:
         return GenAIGAEConnection()
+
+
+def get_platform_gae_connection(database: str, user: str) -> GenAIGAEConnection:
+    """An engine connection that acts as *user* on the Arango platform (NFR-24).
+
+    Engines are started, loaded from *database* and stopped with that user's
+    permissions, on tokens the integration sidecar mints for them.
+    """
+    endpoint = platform_endpoint()
+    if endpoint is None:
+        raise SidecarError(
+            "platform login is not available here (no ARANGO_DEPLOYMENT_ENDPOINT, "
+            "or AGA_PLATFORM_AUTH=off)"
+        )
+    return GenAIGAEConnection(
+        db_endpoint=endpoint,
+        db_name=database,
+        verify_ssl=platform_tls_verify(),
+        token_source=user_token_source(user),
+    )

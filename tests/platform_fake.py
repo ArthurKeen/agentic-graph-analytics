@@ -2,7 +2,7 @@
 
 One real HTTP server on localhost plays both the integration sidecar
 (``/_integration/authn/v1/identity`` and ``/createToken``) and the coordinator
-(``/_api/version``, ``/_db/<db>/_api/database/current`` and
+(``/gen-ai/v1/list_services``, ``/_api/version``, ``/_db/<db>/_api/database/current`` and
 ``/_db/<db>/_api/database/user``), so database handles under test are real
 python-arango objects talking HTTP. Database permissions are per user:
 ``readers[db]`` is the set of users who may use ``db``.
@@ -54,6 +54,11 @@ class FakePlatform:
         self.fail_create = False
         self.expire_after = 3600
         self.seen_tokens = []
+        # The engine API: who listed engines, whether this endpoint serves it,
+        # and whether to refuse the next call as if its token had been revoked.
+        self.engine_users = []
+        self.serves_engines = True
+        self.reject_next = False
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -128,6 +133,17 @@ class FakePlatform:
                     self._send(404, {})
 
             def do_POST(self):
+                if self.path == "/gen-ai/v1/list_services":
+                    user = self._caller()
+                    if user is None or fake.reject_next:
+                        fake.reject_next = False
+                        self._refuse(401)
+                    elif not fake.serves_engines:
+                        self._refuse(404)
+                    else:
+                        fake.engine_users.append(user)
+                        self._send(200, {"services": []})
+                    return
                 if self.path != "/_integration/authn/v1/createToken":
                     self._send(404, {})
                     return

@@ -922,6 +922,8 @@ Your goal: Execute analyses reliably and efficiently."""
         llm_provider: LLMProvider,
         trace_collector: Optional[Any] = None,
         catalog: Optional[Any] = None,
+        gae_connection: Optional[Any] = None,
+        db_connection: Optional[Any] = None,
     ):
         super().__init__(
             agent_type=AgentType.EXECUTION,
@@ -932,7 +934,10 @@ Your goal: Execute analyses reliably and efficiently."""
         )
         # Create executor with catalog support and agentic workflow mode
         self.executor = AnalysisExecutor(
-            catalog=catalog, workflow_mode="agentic" if catalog else "traditional"
+            catalog=catalog,
+            workflow_mode="agentic" if catalog else "traditional",
+            gae_connection=gae_connection,
+            db_connection=db_connection,
         )
 
     @handle_agent_errors

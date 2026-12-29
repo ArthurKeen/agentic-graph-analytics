@@ -201,13 +201,8 @@ class TestService:
         with pytest.raises(LoginRequiredError):
             service.list_default_cluster_databases()
 
-    def test_verifying_records_success_for_a_reader(self, fake, monkeypatch):
+    def test_verifying_records_success_for_a_reader(self, fake):
         service, repository, _, _, profile = _seed(PLATFORM_REFS)
-        monkeypatch.setattr(
-            ProductService,
-            "_check_gae_access",
-            staticmethod(lambda: {"status": "skipped"}),
-        )
         result = as_user(
             "alice", service.verify_connection_profile, profile.connection_profile_id
         )
@@ -215,15 +210,8 @@ class TestService:
         stored = repository.get_connection_profile(profile.connection_profile_id)
         assert stored.last_verification_status == ConnectionVerificationStatus.SUCCESS
 
-    def test_verifying_records_failure_naming_the_missing_grant(
-        self, fake, monkeypatch
-    ):
+    def test_verifying_records_failure_naming_the_missing_grant(self, fake):
         service, _, _, _, profile = _seed(PLATFORM_REFS)
-        monkeypatch.setattr(
-            ProductService,
-            "_check_gae_access",
-            staticmethod(lambda: {"status": "skipped"}),
-        )
         result = as_user(
             "bob", service.verify_connection_profile, profile.connection_profile_id
         )

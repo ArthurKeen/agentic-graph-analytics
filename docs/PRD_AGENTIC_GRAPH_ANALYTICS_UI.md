@@ -1,6 +1,6 @@
 # Product Requirements Document: Agentic Graph Analytics UI
 
-**Version:** 0.8.7  
+**Version:** 0.8.8  
 **Date:** 2026-12-29  
 **Status:** Draft  
 **Target Release:** Product UI MVP  
@@ -14,6 +14,9 @@ annotation rather than rewritten — see the `(Since 0.8.1: ...)` note under 0.8
 the status note under 0.7. Rewriting an entry would falsify the record of what the
 version actually changed.*
 
+- **0.8.8 (2026-12-29)** — NFR-24's note: engine jobs that use the signed-in
+  user's login are coded, but not yet verified on a platform, so it stays
+  PARTIAL. No requirement changed.
 - **0.8.7 (2026-12-29)** — FR-72 is implemented, and its note says how. No
   requirement changed.
 - **0.8.6 (2026-12-29)** — FR-58 no longer counts low baseline confidence as a
@@ -590,12 +593,13 @@ version without losing prior context, audit trail, or domain.
 - **FR-6:** Connection profiles store non-secret descriptors and secret references.
 - **FR-7:** The backend can test database, graph inventory, and GAE access. *(Implemented:
   DB verification + named-graph inventory as before, plus a best-effort GAE reachability probe
-  — `ProductService._check_gae_access` in `graph_analytics_ai/product/connections.py:469`,
+  — `ProductService._check_gae_access` in `graph_analytics_ai/product/connections.py:470`,
   surfaced as `ConnectionVerificationResult.gae_status` and rendered by the `gaeStatus` block
   in `frontend/src/components/workspace/ConnectionProfileCanvas.tsx:136`. The probe never
-  raises and never blocks the DB result. Note GAE credentials are deployment-wide env vars
-  (`config.GAEConfig`), not per-profile fields, so this reports deployment reachability rather
-  than anything scoped to the profile being verified.)*
+  raises and never blocks the DB result. For a platform-login profile it lists the
+  engines as the signed-in user (NFR-24). For any other profile the GAE credentials are
+  deployment-wide env vars (`config.GAEConfig`), not per-profile fields, so it reports
+  deployment reachability rather than anything scoped to the profile being verified.)*
 - **FR-8:** The UI displays connection status, last verification time, and diagnostic errors.
 - **FR-8a:** The connection-profile creation form prefills from the deployment
   environment's non-secret connection settings (endpoint, username, database, SSL
@@ -603,7 +607,7 @@ version without losing prior context, audit trail, or domain.
   returned by the API or shown in the UI; unset variables degrade to empty strings so the form
   falls back to its own placeholders. *(Implemented: `GET /api/connections/defaults` in
   `graph_analytics_ai/product/api.py:211`; `ProductService.get_connection_defaults` in
-  `graph_analytics_ai/product/connections.py:280`; prefill effect ("Prefill from the deployment
+  `graph_analytics_ai/product/connections.py:281`; prefill effect ("Prefill from the deployment
   environment") in `frontend/src/components/workspace/CreateConnectionProfileOverlay.tsx:75`;
   tested in `tests/unit/product/test_get_connection_defaults.py`.)*
 - **FR-8b (Zero-config connect):** When the deployment's own environment
@@ -812,7 +816,7 @@ version without losing prior context, audit trail, or domain.
 
 - **FR-27:** Users can launch traditional, agentic, and parallel agentic workflows.
   *(Implemented: `AgenticRunSupervisor._execute_runner`
-  (`graph_analytics_ai/product/agentic_run_supervisor.py:581`) runs an agentic run's analyses
+  (`graph_analytics_ai/product/agentic_run_supervisor.py:582`) runs an agentic run's analyses
   one at a time and a parallel agentic run's up to `GAE_MAX_CONCURRENT_ANALYSES` at a time.
   `run_async(enable_parallelism=False)` runs one at a time too: the orchestrator passes the
   mode to each agent in its task message, so an agent that fans out inside its own step
@@ -842,7 +846,7 @@ version without losing prior context, audit trail, or domain.
 - **FR-31:** Completed executions are recorded in the Analysis Catalog.
   *(Implemented: `AgenticRunSupervisor` captures the runner's returned
   `AgentState` and calls `ProductService.record_workflow_analysis_executions`
-  (`graph_analytics_ai/product/agentic_run_supervisor.py:723`). The service
+  (`graph_analytics_ai/product/agentic_run_supervisor.py:725`). The service
   mirrors each GAE result into the workspace-scoped product catalog and
   appends its ID to `WorkflowRun.analysis_execution_ids`
   (`graph_analytics_ai/product/service.py:1991` and `:1996`). Recording is
@@ -896,14 +900,14 @@ FR-31b/FR-31c and FR-34.
   (`record_workflow_analysis_executions`), not the agent runner, so no trace event can carry
   it — rather than invent a fake runner phase, the supervisor drives the row directly where
   the work happens (`_update_catalog_step`,
-  `graph_analytics_ai/product/agentic_run_supervisor.py:639`). A catalog failure fails only
+  `graph_analytics_ai/product/agentic_run_supervisor.py:640`). A catalog failure fails only
   that step: the analysis itself succeeded, so the run stays COMPLETED with a warning.)*
 - **FR-34:** The DAG supports parallel branches for parallel agentic workflows.
   *(Implemented: `_run_parallel_workflow` was fully written and never reached —
   the supervisor called the sync `runner.run()` and the service folded
   `parallel_agentic` to `agentic` before dispatch. Both are fixed:
   `AgenticRunSupervisor._execute_runner`
-  (`graph_analytics_ai/product/agentic_run_supervisor.py:581`) routes
+  (`graph_analytics_ai/product/agentic_run_supervisor.py:582`) routes
   PARALLEL_AGENTIC through `run_async` on a per-run event loop (worker threads
   have none), degrading to the sequential path if a runner lacks `run_async`.
   `_build_canonical_agentic_dag(parallel=True)`
@@ -1043,7 +1047,7 @@ FR-31b/FR-31c and FR-34.
 
 ### Administration and Audit
 
-- **FR-53:** The system records audit events for create, update, approve, launch, publish, import, export, and delete/archive actions. *(Implemented: `approve_requirement_version`, `export_workspace_bundle`, and `import_workspace_bundle` audit events sit alongside the pre-existing create/update/launch/publish/archive events. Deletion is the one operation that leaves no surviving record of itself, so any hard delete MUST audit before removing. Four paths hard-delete: `delete_connection_profile` (`graph_analytics_ai/product/connections.py:163`), `delete_graph_profile` (`graph_analytics_ai/product/service.py:594`), the `delete_workflow_run` cascade (`graph_analytics_ai/product/service.py:486`) and the retention sweep (`graph_analytics_ai/product/retention.py:138`); `archive_workspace` is a soft delete. All four go through one shared helper, `_audited_delete` (`graph_analytics_ai/product/audit.py:53`), which writes the audit event BEFORE removing anything, then writes a `<action>_failed` event and re-raises if the delete fails — so the log corrects itself rather than over-claiming, keeping NFR-19 satisfied. A cascade additionally gets an `<action>_completed` event carrying the actual counts, which it only knows afterwards. The ordering is pinned by tests that fail against the previous implementation, not merely pass against this one (`tests/unit/product/test_fr53_audit_before_delete.py:64`).)*
+- **FR-53:** The system records audit events for create, update, approve, launch, publish, import, export, and delete/archive actions. *(Implemented: `approve_requirement_version`, `export_workspace_bundle`, and `import_workspace_bundle` audit events sit alongside the pre-existing create/update/launch/publish/archive events. Deletion is the one operation that leaves no surviving record of itself, so any hard delete MUST audit before removing. Four paths hard-delete: `delete_connection_profile` (`graph_analytics_ai/product/connections.py:164`), `delete_graph_profile` (`graph_analytics_ai/product/service.py:594`), the `delete_workflow_run` cascade (`graph_analytics_ai/product/service.py:486`) and the retention sweep (`graph_analytics_ai/product/retention.py:138`); `archive_workspace` is a soft delete. All four go through one shared helper, `_audited_delete` (`graph_analytics_ai/product/audit.py:53`), which writes the audit event BEFORE removing anything, then writes a `<action>_failed` event and re-raises if the delete fails — so the log corrects itself rather than over-claiming, keeping NFR-19 satisfied. A cascade additionally gets an `<action>_completed` event carrying the actual counts, which it only knows afterwards. The ordering is pinned by tests that fail against the previous implementation, not merely pass against this one (`tests/unit/product/test_fr53_audit_before_delete.py:64`).)*
 - **FR-54:** Admins can configure retention for drafts, runs, documents, report
   snapshots, and audit logs. *(Implemented. UI: a "Retention" admin canvas
   (`frontend/src/components/workspace/RetentionAdminCanvas.tsx:52`), reached
@@ -1386,7 +1390,7 @@ older requirement, this section wins.
     over unchanged data re-runs as a no-op and reuses the same collection,
     satisfying the "reusable across runs" half of this requirement.
     *(Implemented: `_materialize_projections`,
-    `graph_analytics_ai/gae_orchestrator.py:745`; strategy chain resolved from `load_strategy` at `graph_analytics_ai/gae_orchestrator.py:820`. A materialization failure falls through to the
+    `graph_analytics_ai/gae_orchestrator.py:748`; strategy chain resolved from `load_strategy` at `graph_analytics_ai/gae_orchestrator.py:823`. A materialization failure falls through to the
     next tier rather than failing the run.)*
 
     > **Superseded wording.** This fallback previously specified a
@@ -1561,7 +1565,7 @@ older requirement, this section wins.
   applied is named as such rather than passed off as the scope, and where the scope cannot be
   determined it is left unstated (NFR-19). Each report is matched to its use case through the
   template that produced it (`_use_case_for_result`,
-  `graph_analytics_ai/ai/agents/specialized.py:1384`) rather than by position in the results
+  `graph_analytics_ai/ai/agents/specialized.py:1389`) rather than by position in the results
   list: a failed execution used to shift every later report onto the previous analysis's
   reason, which was invisible while the context held only a title and becomes a false
   statement once it carries the reason. Where no sound match exists, nothing is claimed.)*
@@ -1581,7 +1585,7 @@ older requirement, this section wins.
   (`graph_analytics_ai/ai/reporting/generator.py:1270`); the error for unknown names
   (`graph_analytics_ai/ai/reporting/custom_verticals.py:199`); and the chip-design
   switch, for a schema with a vertex collection named `RTL_*` or `FSM_*`
-  (`graph_analytics_ai/ai/agents/specialized.py:1281`, and `:1500` for parallel
+  (`graph_analytics_ai/ai/agents/specialized.py:1286`, and `:1505` for parallel
   runs). The switch also applies when `generic` is passed explicitly. Runs started
   from the product UI do not offer the choice, so they use the default.)*
 
@@ -1623,7 +1627,7 @@ older requirement, this section wins.
   RUNNING forever; and GAE result rows carrying identifiers with no entity names, so reports
   described distributions without naming them and an LLM filled the gap by citing sectors the
   graph does not contain (closed: `AnalysisExecutor._attach_source_attributes`,
-  `graph_analytics_ai/ai/execution/executor.py:494`).)*
+  `graph_analytics_ai/ai/execution/executor.py:504`).)*
 - **NFR-20 (Identifiable build):** A running instance MUST report which build it
   is, from a single source. The version exposed by `/openapi.json` and
   `/healthz` MUST derive from the package `__version__` — never a literal — and
@@ -1817,15 +1821,23 @@ older requirement, this section wins.
   (`graph_analytics_ai/product/fastapi_app.py:250`, `_dispatch_as_caller`); a user without
   access gets 403 naming the database, a request without a login 401. On the platform the
   zero-config connect flow lists the databases the signed-in user can use
-  (`_list_platform_user_databases`, `graph_analytics_ai/product/connections.py:329`) and the UI
+  (`_list_platform_user_databases`, `graph_analytics_ai/product/connections.py:330`) and the UI
   creates a `platform_login` profile (`frontend/src/lib/product-api/client.ts:1599`). (c)
   done: starting a run records who started it (`STARTED_BY_KEY`,
   `graph_analytics_ai/product/service.py:1202`) and the supervisor opens the run's graph as
   that user (`open_as_platform_user`,
-  `graph_analytics_ai/product/agentic_run_supervisor.py:878`). (d) not yet done: GAE still
-  logs in with the deployment's password (`gae_connection.py`, `/_open/auth`) and loads from
-  the deployment's `ARANGO_DATABASE`, so NFR-22's entrypoint check for `ARANGO_PASSWORD` stays
-  until it is.)*
+  `graph_analytics_ai/product/agentic_run_supervisor.py:878`). (d) coded, not
+  yet verified on a platform: a platform-login run gets an engine login for its starter
+  (`_build_gae_connection`, `graph_analytics_ai/product/agentic_run_supervisor.py:897`;
+  `get_platform_gae_connection`, `graph_analytics_ai/gae_connection.py:2208`), and its analyses
+  load from, store in and read results from the profile's own database rather than the
+  deployment's `ARANGO_DATABASE`. Open question: nothing the platform documents says whether
+  `ARANGO_DEPLOYMENT_ENDPOINT` serves the engine API (`/gen-ai`, `/gral`) or only the
+  coordinators. Verifying a platform-login connection profile answers it without starting an
+  engine, because it lists the engines as the signed-in user (`_check_gae_access`,
+  `graph_analytics_ai/product/connections.py:470`). A run on a password profile still uses the
+  deployment's engine login. NFR-22's entrypoint check for `ARANGO_PASSWORD` stays until (d)
+  is verified.)*
 - **NFR-24a (AMP access tokens):** In AMP mode the GAE client MUST obtain its access token
   from, in order, `ARANGO_GRAPH_TOKEN`, a per-user on-disk cache, then `oasisctl login` with
   `ARANGO_GRAPH_API_KEY_ID`/`ARANGO_GRAPH_API_KEY_SECRET`, and MUST cache every token it mints.

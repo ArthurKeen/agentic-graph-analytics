@@ -53,6 +53,7 @@ from .profile_connection import (
     open_as_platform_user,
     open_profile_database,
     platform_login_ref,
+    uses_platform_login,
 )
 from .repository import ProductRepository
 from .secrets import SecretResolver
@@ -449,7 +450,7 @@ class ConnectionsMixin:
                 endpoint=profile.endpoint,
                 database=profile.database,
                 error_message=self._mask_secret(str(exc), password),
-                gae_status=self._check_gae_access(),
+                gae_status=self._check_gae_access(profile),
             )
 
         profile.last_verified_at = verified_at
@@ -462,23 +463,30 @@ class ConnectionsMixin:
             verified_at=verified_at.isoformat(),
             endpoint=profile.endpoint,
             database=profile.database,
-            gae_status=self._check_gae_access(),
+            gae_status=self._check_gae_access(profile),
         )
 
     @staticmethod
-    def _check_gae_access() -> Dict[str, Any]:
-        """Best-effort GAE deployment reachability check (FR-7).
+    def _check_gae_access(profile: ConnectionProfile) -> Dict[str, Any]:
+        """Best-effort GAE reachability check (FR-7).
 
-        GAE credentials come from deployment-wide environment variables
-        (see ``config.GAEConfig``), not from the connection profile, so
-        this reports the deployment's GAE reachability rather than
-        anything scoped to the profile being verified. Never raises —
-        an unreachable or unconfigured GAE deployment degrades to
-        ``{"status": "failed", ...}`` rather than blocking the DB
-        verification result above.
+        For a platform-login profile this lists the engines as the signed-in
+        user, which is how that user's runs will reach them (NFR-24). For any
+        other profile the credentials are the deployment's own (see
+        ``config.GAEConfig``), so it reports the deployment's reachability.
+        Never raises: a failure degrades to ``{"status": "failed", ...}``
+        rather than blocking the DB verification result above.
         """
 
         try:
+            if uses_platform_login(profile):
+                from ..gae_connection import get_platform_gae_connection
+
+                get_platform_gae_connection(
+                    profile.database, acting_user() or ""
+                ).list_services(raise_on_error=True)
+                return {"status": "success"}
+
             from ..gae_connection import get_gae_connection
 
             connection = get_gae_connection()
