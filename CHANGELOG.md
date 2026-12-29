@@ -15,6 +15,8 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
 
 ### Added
 - Scheduled health probe for the deployed service, `scripts/healthz-probe.sh` (#37)
+- Every row in the workspace's asset panel has a "More actions" button, so deleting a
+  connection, graph profile or run, and retrying a run, no longer need a right-click
 
 - `AgenticWorkflowRunner(industry=...)` and `gaai run-agentic --industry` choose the
   industry vertical for a run: built-in, platform, or the project's own

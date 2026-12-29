@@ -392,13 +392,16 @@ button {
   background: var(--aga-panel);
   color: var(--aga-text);
   display: flex;
+  /* Two actions leave the label no room in a narrow panel; let them drop
+   * below it instead. */
+  flex-wrap: wrap;
   align-items: stretch;
   gap: 4px;
   overflow: hidden;
 }
 
 .asset-row-main {
-  flex: 1 1 auto;
+  flex: 1 1 130px;
   min-width: 0;
   display: grid;
   gap: 2px;
@@ -418,7 +421,7 @@ button {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding-right: 8px;
+  padding: 0 4px 0 8px;
   /* Visible on hover and on keyboard focus, so the actions are reachable
    * without a mouse — the point of surfacing them at all. */
   opacity: 0;
@@ -448,6 +451,29 @@ button {
 
 .asset-row-action:hover,
 .asset-row-action:focus-visible {
+  border-color: var(--aga-accent);
+  color: var(--aga-accent);
+  outline: none;
+}
+
+/* Always shown, unlike .asset-row-actions. */
+.asset-row-more {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 28px;
+  height: 28px;
+  margin: 6px 6px 6px auto;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--aga-text);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.asset-row-more:hover,
+.asset-row-more:focus-visible {
   border-color: var(--aga-accent);
   color: var(--aga-accent);
   outline: none;

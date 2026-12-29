@@ -180,10 +180,11 @@ export function AssetExplorer({
     onPublishReport: onRequestPublishReport
   };
 
-  /** Full action set, still on right-click.
+  /** Full action set, behind the row's "More actions" button and on
+   * right-click.
    *
    * The items themselves come from buildAssetMenuItems, which the canvas
-   * action bar also renders. One definition, two surfaces (NFR-23).
+   * action bar also renders. One definition, every surface (NFR-23).
    */
   const assetMenuHandlers: AssetMenuHandlers = {
     onOpenInCanvas: (asset) => {
@@ -228,6 +229,22 @@ export function AssetExplorer({
     onOpenMenu({
       x: event.clientX,
       y: event.clientY,
+      items: buildAssetMenuItems(asset, assetMenuHandlers)
+    });
+  };
+
+  const openRowMenu = (
+    asset: WorkspaceAsset,
+    event: React.MouseEvent<HTMLButtonElement>
+  ) => {
+    // The shell closes any open menu on click, so this click must not reach it.
+    event.stopPropagation();
+    // Anchored to the button, not the pointer: Enter and Space produce a click
+    // with no coordinates.
+    const rect = event.currentTarget.getBoundingClientRect();
+    onOpenMenu({
+      x: rect.left,
+      y: rect.bottom + 4,
       items: buildAssetMenuItems(asset, assetMenuHandlers)
     });
   };
@@ -386,6 +403,7 @@ export function AssetExplorer({
                     actions={primaryActions(asset, handlers)}
                     onSelect={() => onSelectAsset(asset)}
                     onContextMenu={(event) => openContextMenu(asset, event)}
+                    onOpenMenu={(event) => openRowMenu(asset, event)}
                   />
                 ))}
               </div>
@@ -464,9 +482,10 @@ function WorkspaceHealthSummary({ health }: { health: WorkspaceHealth | null }) 
  *
  * Every one of these already existed — reachable only by right-clicking the
  * correct object, which is why 32 actions were effectively undiscoverable.
- * Right-click still offers the full set; this is the visible path for the
- * verbs people actually reach for. Deliberately capped at two: a row with
- * five buttons is its own kind of unreadable.
+ * This is the visible path for the verbs people actually reach for.
+ * Deliberately capped at two: a row with five buttons is its own kind of
+ * unreadable. The full set, deletes included, is behind the row's "More
+ * actions" button.
  */
 function primaryActions(
   asset: WorkspaceAsset,
@@ -518,16 +537,18 @@ interface RowHandlers {
  * a div carrying the context menu, with the label as the button so click and
  * keyboard selection behave as before.
  */
-function AssetRow({
+export function AssetRow({
   asset,
   actions,
   onSelect,
-  onContextMenu
+  onContextMenu,
+  onOpenMenu
 }: {
   asset: WorkspaceAsset;
   actions: RowAction[];
   onSelect: () => void;
   onContextMenu: (event: React.MouseEvent) => void;
+  onOpenMenu: (event: React.MouseEvent<HTMLButtonElement>) => void;
 }) {
   return (
     <div className="asset-row" onContextMenu={onContextMenu}>
@@ -554,6 +575,18 @@ function AssetRow({
           ))}
         </div>
       ) : null}
+      {/* Outside .asset-row-actions, which is hidden until hover: this is the
+          only visible sign that the row has more to offer (NFR-23). */}
+      <button
+        type="button"
+        className="asset-row-more"
+        aria-haspopup="menu"
+        aria-label={`More actions for ${asset.label}`}
+        title="More actions"
+        onClick={onOpenMenu}
+      >
+        <span aria-hidden="true">{"\u22ef"}</span>
+      </button>
     </div>
   );
 }

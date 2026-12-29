@@ -30,6 +30,8 @@ function clampToViewport(
 
 export function ContextMenu({ menu, onClose }: ContextMenuProps) {
   const menuRef = useRef<HTMLDivElement | null>(null);
+  /** What had focus when the menu opened, so Escape can put it back. */
+  const openerRef = useRef<HTMLElement | null>(null);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(
     null
   );
@@ -50,6 +52,8 @@ export function ContextMenu({ menu, onClose }: ContextMenuProps) {
     if (!menu) {
       return;
     }
+    openerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const first = menuRef.current?.querySelector<HTMLButtonElement>(
       "[role='menuitem']"
     );
@@ -99,6 +103,7 @@ export function ContextMenu({ menu, onClose }: ContextMenuProps) {
       case "Escape":
         event.preventDefault();
         onClose();
+        openerRef.current?.focus();
         break;
       default:
         break;

@@ -94,11 +94,9 @@ class ConnectionsMixin:
 
         # Reject a profile that targets a cluster/database/user this workspace
         # already has. Two profiles with the same target are indistinguishable
-        # in the Assets panel, so discovering against "the wrong one" is silent
-        # and unrecoverable — the product has no delete path for connection
-        # profiles, so an accidental duplicate is permanent. Name is
-        # deliberately NOT part of the identity: a differently-labelled profile
-        # pointing at the same place is still the same connection.
+        # in the Assets panel, so discovering against "the wrong one" is silent.
+        # Name is deliberately NOT part of the identity: a differently-labelled
+        # profile pointing at the same place is still the same connection.
         existing = self._find_matching_connection_profile(
             workspace_id=workspace_id,
             endpoint=endpoint.strip(),
