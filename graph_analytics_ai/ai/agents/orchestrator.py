@@ -609,13 +609,15 @@ cost, and providing clear diagnostics on any failures."""
         This method enables parallel execution of independent workflow steps:
         - Schema analysis and requirements extraction run in parallel
         - Template generation can process multiple templates concurrently
-        - Execution runs multiple analyses in parallel
+        - Execution runs several analyses at once, up to
+          ``GAE_MAX_CONCURRENT_ANALYSES``
         - Report generation processes all reports concurrently
 
         Args:
             input_documents: Input requirement documents
             database_config: Database configuration
-            enable_parallelism: Enable parallel execution of independent steps
+            enable_parallelism: Run independent steps, analyses and reports
+                concurrently. When False, one of each at a time.
 
         Returns:
             Final workflow state with performance metrics
@@ -633,7 +635,8 @@ cost, and providing clear diagnostics on any failures."""
         if _is_cancel_requested(cancel_token):
             raise WorkflowCancelled(observed_at_step=None)
 
-        self.log("🚀 Starting parallel agentic workflow orchestration")
+        mode = "parallel" if enable_parallelism else "sequential"
+        self.log(f"🚀 Starting {mode} agentic workflow orchestration")
 
         if enable_parallelism:
             await self._run_parallel_workflow(state)
@@ -652,7 +655,7 @@ cost, and providing clear diagnostics on any failures."""
             if _is_cancel_requested(state.metadata.get("_cancel_token")):
                 raise WorkflowCancelled(observed_at_step=step)
             self.log(f"Executing step: {step}")
-            await self._execute_step_async(step, state)
+            await self._execute_step_async(step, state, sequential=True)
             state.mark_step_complete(step)
 
     async def _run_parallel_workflow(self, state: AgentState):
@@ -715,8 +718,14 @@ cost, and providing clear diagnostics on any failures."""
         await self._execute_step_async(WorkflowSteps.REPORTING, state)
         await state.mark_step_complete_async(WorkflowSteps.REPORTING)
 
-    async def _execute_step_async(self, step: str, state: AgentState):
-        """Execute a single workflow step asynchronously."""
+    async def _execute_step_async(
+        self, step: str, state: AgentState, sequential: bool = False
+    ):
+        """Execute a single workflow step asynchronously.
+
+        ``sequential`` travels to the agent in the task message: some agents
+        fan out inside their own step, which ordering the steps cannot prevent.
+        """
         # Map steps to agents
         step_to_agent = {
             WorkflowSteps.SCHEMA_ANALYSIS: AgentNames.SCHEMA_ANALYST,
@@ -743,6 +752,7 @@ cost, and providing clear diagnostics on any failures."""
                 "instructions": f"Execute {step}",
                 "documents": state.input_documents,  # Pass documents for requirements agent
                 "max_executions": state.metadata.get("max_executions"),
+                "sequential": sequential,
             },
         )
 

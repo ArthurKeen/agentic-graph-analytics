@@ -298,13 +298,13 @@ response = await llm.generate_async("prompt")
 # Enable parallel execution (default, recommended)
 state = await runner.run_async(enable_parallelism=True)
 
-# Disable parallel execution (sequential, for debugging)
+# One step, one analysis and one report at a time (for debugging)
 state = await runner.run_async(enable_parallelism=False)
 ```
 
 ### Control Concurrency
 
-The system automatically manages concurrency, but you can cap how many analyses are executed (and therefore run concurrently in Phase 4):
+`GAE_MAX_CONCURRENT_ANALYSES` (default 2) sets how many analyses run at once on the shared engine in a parallel run. You can also cap how many are executed at all:
 
 ```python
 state = await runner.run_async(

@@ -813,6 +813,13 @@ version without losing prior context, audit trail, or domain.
 ### Workflow Runs
 
 - **FR-27:** Users can launch traditional, agentic, and parallel agentic workflows.
+  *(Implemented: `AgenticRunSupervisor._execute_runner`
+  (`graph_analytics_ai/product/agentic_run_supervisor.py:581`) runs an agentic run's analyses
+  one at a time and a parallel agentic run's up to `GAE_MAX_CONCURRENT_ANALYSES` at a time.
+  `run_async(enable_parallelism=False)` runs one at a time too: the orchestrator passes the
+  mode to each agent in its task message, so an agent that fans out inside its own step
+  (`ExecutionAgent.process_async`) does not. A traditional run executes nothing: it is a list
+  of free-form steps whose status changes only by `PATCH`, and the create overlay says so.)*
 - **FR-28:** The backend persists run state, step status, checkpoints, warnings, errors, and timestamps.
 - **FR-29:** Users can view run progress and GAE job IDs. *(Implemented: job ids
   lived only on `ExecutionResult.job` inside the runner. `ExecutionAgent` now reports

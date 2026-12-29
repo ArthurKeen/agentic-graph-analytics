@@ -23,6 +23,8 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   `.graph-analytics/industry_vertical.json`
 
 ### Changed
+- `run_async(enable_parallelism=False)` runs analyses and reports one at a time. It used
+  to order the workflow steps but still run analyses side by side within one
 - The MCP tool `cleanup_engines` deletes only the engines named in the new `engine_ids`
   argument. It was meant to pick idle ones, but the platform does not report which
   engines are idle, so it never could

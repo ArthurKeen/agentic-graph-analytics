@@ -1,10 +1,9 @@
 """Analyses must run bounded-concurrently, and one blow-up must not sink the rest.
 
-`enable_parallelism=False` sequences workflow *steps* and never reaches
-`ExecutionAgent.process_async`, so the fan-out there used to run every template
-at once regardless. Analyses share one GAE engine and each loads the whole graph
-first, so a FinReflectKG run (3.1M vertices / 17.5M edges) died on `503 Service
-Unavailable` from /loaddata with three engines orphaned and billing.
+Analyses share one GAE engine and each loads the whole graph first, so when the
+fan-out in `ExecutionAgent.process_async` was unbounded a FinReflectKG run (3.1M
+vertices / 17.5M edges) died on `503 Service Unavailable` from /loaddata with
+three engines orphaned and billing. A sequential run must not fan out at all.
 """
 
 import asyncio
@@ -86,7 +85,7 @@ def _agent(tracker):
     return agent
 
 
-def _run(agent, templates):
+def _run(agent, templates, sequential=False):
     state = AgentState.__new__(AgentState)
     state.templates = templates
     state.metadata = {}
@@ -100,7 +99,7 @@ def _run(agent, templates):
         from_agent="orchestrator",
         to_agent="execution-specialist",
         message_type="execute",
-        content={"max_executions": len(templates)},
+        content={"max_executions": len(templates), "sequential": sequential},
     )
     agent.create_success_message = lambda **kw: kw
     return (
@@ -153,3 +152,87 @@ def test_one_raising_analysis_does_not_sink_the_others(monkeypatch):
     assert {r.job.template_name for r in failed} == {"t1", "t3"}
     assert all("503" in (r.error or "") for r in failed)
     assert len([r for r in results if r.success]) == 3
+
+
+def test_sequential_run_ignores_the_configured_concurrency(monkeypatch):
+    """The environment sizes a parallel run; it must not make a sequential one
+    run analyses side by side."""
+    monkeypatch.setenv("GAE_MAX_CONCURRENT_ANALYSES", "4")
+    tracker = _Tracker()
+    templates = [_template(f"t{i}") for i in range(4)]
+
+    _run(_agent(tracker), templates, sequential=True)
+
+    assert tracker.peak == 1
+    assert tracker.started == ["t0", "t1", "t2", "t3"]
+
+
+@pytest.mark.parametrize("enable_parallelism", [True, False])
+def test_the_mode_reaches_every_agent(enable_parallelism):
+    """What the caller asked for must arrive in each agent's task message."""
+    from types import SimpleNamespace
+
+    from graph_analytics_ai.ai.agents.constants import AgentNames
+    from graph_analytics_ai.ai.agents.orchestrator import OrchestratorAgent
+
+    seen = {}
+
+    def _stub(name):
+        async def process_async(message, state):
+            seen[name] = message.content["sequential"]
+            return AgentMessage(
+                from_agent=name,
+                to_agent="orchestrator",
+                message_type="result",
+                content={"status": "success"},
+            )
+
+        return SimpleNamespace(process_async=process_async)
+
+    names = [
+        AgentNames.SCHEMA_ANALYST,
+        AgentNames.REQUIREMENTS_ANALYST,
+        AgentNames.USE_CASE_EXPERT,
+        AgentNames.TEMPLATE_ENGINEER,
+        AgentNames.EXECUTION_SPECIALIST,
+        AgentNames.REPORTING_SPECIALIST,
+    ]
+    orchestrator = OrchestratorAgent(
+        llm_provider=None, agents={name: _stub(name) for name in names}
+    )
+
+    asyncio.run(orchestrator.run_workflow_async(enable_parallelism=enable_parallelism))
+
+    assert seen == {name: not enable_parallelism for name in names}
+
+
+@pytest.mark.parametrize("sequential", [True, False])
+def test_reports_overlap_only_in_a_parallel_run(sequential):
+    """Reports have no engine to overload, but "sequential" is documented as
+    one thing at a time, and debugging interleaved LLM calls is why it exists."""
+    from types import SimpleNamespace
+
+    from graph_analytics_ai.ai.agents.specialized import ReportingAgent
+
+    tracker = _Tracker()
+    agent = ReportingAgent(llm_provider=object())
+    agent.log = lambda *a, **k: None
+    agent.generator = SimpleNamespace(
+        industry="generic",
+        generate_report=lambda result, context: tracker.execute_template(
+            _template(result.job.template_name), True, None, None, None
+        ),
+    )
+    state = AgentState()
+    state.execution_results = [_ok(_template(f"t{i}")) for i in range(4)]
+    message = AgentMessage(
+        from_agent="orchestrator",
+        to_agent="reporting",
+        message_type="task",
+        content={"sequential": sequential},
+    )
+
+    asyncio.run(agent.process_async(message, state))
+
+    assert len(tracker.started) == 4
+    assert (tracker.peak == 1) is sequential

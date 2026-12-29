@@ -68,9 +68,11 @@ export function CreateWorkflowRunOverlay({
       <section className="confirmation-overlay" aria-label="Create workflow run">
         <h3>Create Workflow Run</h3>
         <p className="muted">
-          Create a queued, visualizable run. Agentic mode uses a fixed
-          six-step pipeline run by the agent supervisor. Traditional mode
-          accepts free-form step labels, one per line.
+          {isAgentic
+            ? workflowMode === "parallel_agentic"
+              ? "Agents run the six steps below, with several analyses at a time."
+              : "Agents run the six steps below, one analysis at a time."
+            : "A checklist for work done elsewhere. Creating it runs no analysis, and a step changes status only when someone updates it."}
         </p>
         <label>
           Workflow mode
@@ -92,8 +94,7 @@ export function CreateWorkflowRunOverlay({
             aria-label="Agentic canonical steps"
           >
             <p className="muted">
-              The agent supervisor runs these six phases in order. Step
-              labels are not user-configurable in agentic mode.
+              These steps are fixed.
             </p>
             <ol className="agentic-step-list">
               {CANONICAL_AGENTIC_STEP_LABELS.map((label) => (
@@ -103,7 +104,7 @@ export function CreateWorkflowRunOverlay({
           </div>
         ) : (
           <label>
-            Steps
+            Steps, one per line
             <textarea
               value={stepText}
               disabled={isCreating}

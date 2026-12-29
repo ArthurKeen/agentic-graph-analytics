@@ -986,7 +986,7 @@ Your goal: Execute analyses reliably and efficiently."""
     async def process_async(
         self, message: AgentMessage, state: AgentState
     ) -> AgentMessage:
-        """Execute analyses (async version - executes templates in parallel)."""
+        """Execute analyses, several at once unless the run is sequential."""
         self.log("Executing analyses...")
 
         if not state.templates:
@@ -1000,21 +1000,21 @@ Your goal: Execute analyses reliably and efficiently."""
 
         # Execute templates concurrently, but BOUNDED (FR-27, NFR-19).
         #
-        # `enable_parallelism=False` sequences workflow *steps*; it does not
-        # reach here, so this fan-out used to run every template at once
-        # whatever the caller asked for. FR-27 promises distinct agentic and
-        # parallel-agentic modes; bounding both is honest but does not yet
-        # derive the limit from WorkflowMode, so FR-27 stays PARTIAL. Analyses share one GAE engine and each
-        # loads the whole graph first, so an unbounded gather multiplies load on
-        # a single engine: a FinReflectKG run died on `503 Service Unavailable`
-        # from /loaddata, with jobs failing to register inside the status-poll
-        # window and three engines left orphaned and billing.
-        limit = int(
-            os.environ.get(
-                "GAE_MAX_CONCURRENT_ANALYSES",
-                AgentDefaults.MAX_CONCURRENT_ANALYSES,
+        # Analyses share one GAE engine and each loads the whole graph first, so
+        # an unbounded gather multiplies load on a single engine: a FinReflectKG
+        # run died on `503 Service Unavailable` from /loaddata, with jobs failing
+        # to register inside the status-poll window and three engines left
+        # orphaned and billing. A sequential run gets one at a time, whatever the
+        # environment allows a parallel one.
+        if message.content.get("sequential"):
+            limit = 1
+        else:
+            limit = int(
+                os.environ.get(
+                    "GAE_MAX_CONCURRENT_ANALYSES",
+                    AgentDefaults.MAX_CONCURRENT_ANALYSES,
+                )
             )
-        )
         limit = max(1, min(limit, len(templates_to_run) or 1))
         semaphore = asyncio.Semaphore(limit)
         self.log(f"Executing {len(templates_to_run)} analyses, " f"{limit} at a time")
@@ -1492,7 +1492,8 @@ Remember: Business stakeholders need insights they can act on immediately, not j
 
         baseline_epoch_id = state.metadata.get("baseline_epoch_id")
 
-        # Generate reports in parallel!
+        # Reports are generated concurrently, or one at a time in a sequential run.
+        sequential = bool(message.content.get("sequential"))
         tasks = []
         loop = asyncio.get_event_loop()
         use_case_lookup = self._use_case_lookup(state, context)
@@ -1509,6 +1510,8 @@ Remember: Business stakeholders need insights they can act on immediately, not j
                 None, self.generator.generate_report, result, use_case_context
             )
             tasks.append(task)
+            if sequential:
+                await task
 
         # Wait for all reports to be generated
         reports = await asyncio.gather(*tasks)
