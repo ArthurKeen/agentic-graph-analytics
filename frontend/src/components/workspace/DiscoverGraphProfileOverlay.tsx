@@ -241,6 +241,14 @@ export function DiscoverGraphProfileOverlay({
           />
           Verify system database access first
         </label>
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={form.forceLlm ?? false}
+            onChange={(event) => updateField("forceLlm", event.target.checked)}
+          />
+          Use the LLM even if the schema is clear
+        </label>
 
         {errorMessage ? <p className="error-text">{errorMessage}</p> : null}
 

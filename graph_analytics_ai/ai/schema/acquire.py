@@ -4,9 +4,9 @@ This module is the canonical entry point for "give me a typed
 conceptual + physical mapping of this database/graph". It implements:
 
 1. Analyzer tier (primary). Delegates to ``arangodb-schema-analyzer``
-   (the ``schema_analyzer`` package) which runs an algorithmic
-   baseline first (``infer_baseline_from_snapshot``) and escalates
-   to LLM repair only when triggered (PRD FR-58). The analyzer
+   (the ``schema_analyzer`` package) for an algorithmic baseline, and
+   calls it again with an LLM only when :func:`_difficulty_triggers`
+   finds something the baseline had to guess (PRD FR-58). The analyzer
    handles PG, LPG, hybrid, and (via ``arango-sparql-py``) RPT
    schemas and emits ``style ∈ {COLLECTION, LABEL,
    DEDICATED_COLLECTION, GENERIC_WITH_TYPE}`` mapping styles plus
@@ -340,12 +340,12 @@ def acquire_schema(
     - ``shape`` matches but ``full`` differs → reuse mapping, refresh
       statistics on top.
     - ``shape`` differs → full re-introspection.
-    - ``force_refresh=True`` bypasses caches entirely.
+    - ``force_refresh=True`` and ``force_llm=True`` bypass caches entirely.
+    - A cached bundle whose LLM repair is still owed is not reused; see
+      :func:`_escalation_is_settled`.
 
-    LLM-on-difficulty escalation (PRD FR-58) is handled inside the
-    analyzer; this function passes ``force_llm`` through as a
-    metadata hint that the analyzer's prompt-version selection
-    respects.
+    ``force_llm`` asks for LLM repair whether or not the schema looks hard
+    (PRD FR-58). What happened is in ``analyzer_metadata["escalation"]``.
     """
     if strategy not in ("auto", "analyzer", "heuristic"):
         raise ValueError(
@@ -355,9 +355,9 @@ def acquire_schema(
     database = getattr(db, "name", "")
     key = cache_key(database=database, graph_name=graph_name)
 
-    if not force_refresh:
+    if not force_refresh and not force_llm:
         cached = _lookup_layered_cache(key, cache)
-        if cached is not None:
+        if cached is not None and _escalation_is_settled(cached):
             shape_now = _shape_fingerprint(db)
             if cached.shape_fingerprint == shape_now:
                 full_now = _full_fingerprint(db)
@@ -566,19 +566,38 @@ def _build_analyzer_bundle(
     """
     try:
         from schema_analyzer import AgenticSchemaAnalyzer  # type: ignore
+        from schema_analyzer.snapshot import snapshot_physical_schema  # type: ignore
     except ImportError as exc:
         raise ImportError(
             "arangodb-schema-analyzer is not installed; install with: "
             "pip install 'arangodb-schema-analyzer>=0.6.1,<0.7'"
         ) from exc
 
-    analyzer = AgenticSchemaAnalyzer(review_threshold=review_threshold)
-    result = analyzer.analyze_physical_schema(db)
+    snapshot = snapshot_physical_schema(db)
+    baseline = AgenticSchemaAnalyzer(
+        review_threshold=review_threshold
+    ).analyze_physical_schema(db, _snapshot=snapshot)
+    triggers = _difficulty_triggers(
+        db, baseline.conceptual_schema, baseline.physical_mapping
+    )
+    if force_llm:
+        triggers.append({"reason": "requested"})
+    repaired, status = (
+        _llm_repair(
+            db,
+            AgenticSchemaAnalyzer,
+            review_threshold,
+            _without_document_values(snapshot, baseline.physical_mapping),
+        )
+        if triggers
+        else (None, "not_needed")
+    )
+    result = repaired if repaired is not None else baseline
+
     md = result.metadata.model_dump(by_alias=True)
     md["source"] = _analyzer_source_from_metadata(md)
     md["analyzer_version"] = _analyzer_version_string()
-    if force_llm:
-        md["force_llm_requested"] = True
+    md["escalation"] = {"status": status, "triggers": triggers}
 
     schema_kind = _classify_schema_kind(result.physical_mapping)
 
@@ -592,6 +611,168 @@ def _build_analyzer_bundle(
         database=getattr(db, "name", ""),
         graph_name=graph_name,
     )
+
+
+def _llm_repair(
+    db: "StandardDatabase",
+    analyzer_class: Any,
+    review_threshold: float,
+    snapshot: Dict[str, Any],
+) -> tuple[Optional[Any], str]:
+    """Analyze again with the configured LLM. Returns ``(result, status)``.
+
+    The analyzer reconciles the LLM's mapping with the baseline itself, so a
+    collection the LLM leaves out is put back and listed in
+    ``metadata.reconciliation``. ``result`` is None when there is nothing better
+    than the baseline: no LLM is configured, or the call failed. Neither may
+    stop discovery.
+    """
+    from ..llm.factory import llm_credentials_from_env
+
+    credentials = llm_credentials_from_env(_REPAIR_LLM_PROVIDER)
+    if credentials is None:
+        return None, "no_llm_configured"
+    api_key, model = credentials
+    try:
+        result = analyzer_class(
+            llm_provider=_REPAIR_LLM_PROVIDER,
+            api_key=api_key,
+            model=model,
+            review_threshold=review_threshold,
+        ).analyze_physical_schema(db, _snapshot=snapshot)
+    except Exception:  # noqa: BLE001 — the baseline is still usable
+        logger.warning("Schema LLM repair failed; using the baseline", exc_info=True)
+        return None, "llm_failed"
+    if result.metadata.used_baseline:
+        # The analyzer swallows LLM errors and returns the baseline instead.
+        logger.warning(
+            "Schema LLM repair failed; using the baseline: %s",
+            "; ".join(result.metadata.warnings),
+        )
+        return None, "llm_failed"
+    return result, "llm_used"
+
+
+def _without_document_values(
+    snapshot: Dict[str, Any], physical_mapping: Dict[str, Any]
+) -> Dict[str, Any]:
+    """A copy of the snapshot that is safe to send to an LLM.
+
+    The snapshot lists the most common values of every field that might hold a
+    type. A ``label`` or ``name``-like field often holds free text instead, such
+    as people's names, and those are the collections that trigger repair. Values
+    are kept only where they are type names: the field the baseline settled on,
+    or a tier-1 type field whose values look like type names.
+    """
+    adopted = {
+        (spec.get("collectionName") or spec.get("edgeCollectionName"), field_name)
+        for section in ("entities", "relationships")
+        for spec in (physical_mapping.get(section) or {}).values()
+        if isinstance(spec, dict) and (field_name := spec.get("typeField"))
+    }
+    collections = []
+    for entry in snapshot.get("collections") or []:
+        kept = {}
+        for field_name, items in (entry.get("sample_field_value_counts") or {}).items():
+            values = [str(item.get("value")) for item in items]
+            if (entry.get("name"), field_name) in adopted or (
+                field_name in _TIER_1_DOC_TYPE_FIELDS
+                and all(_CLASS_LIKE_VALUE_RE.match(value) for value in values)
+            ):
+                kept[field_name] = items
+        collections.append({**entry, "sample_field_value_counts": kept})
+    return {**snapshot, "collections": collections}
+
+
+def _escalation_is_settled(cached: SchemaAcquisitionBundle) -> bool:
+    """Whether a cached bundle needs no further LLM repair.
+
+    Without this a schema that was hard while no LLM was configured, or whose
+    one LLM call failed, would keep its guessed mapping until its shape changed.
+    """
+    md = cached.analyzer_metadata
+    escalation = md.get("escalation")
+    if not isinstance(escalation, dict):
+        # Built by the heuristic tier, which never escalates, or cached before
+        # escalation existed and so never checked.
+        return not str(md.get("source", "")).startswith("analyzer")
+    if escalation.get("status") not in ("no_llm_configured", "llm_failed"):
+        return True
+
+    from ..llm.factory import llm_credentials_from_env
+
+    return llm_credentials_from_env(_REPAIR_LLM_PROVIDER) is None
+
+
+def _difficulty_triggers(
+    db: "StandardDatabase",
+    conceptual_schema: Dict[str, Any],
+    physical_mapping: Dict[str, Any],
+) -> List[Dict[str, Any]]:
+    """What the deterministic baseline had to guess about this schema (FR-58).
+
+    The baseline's confidence is not consulted: the analyzer reports the same
+    constant for every baseline, so it cannot tell a hard schema from an easy
+    one.
+    """
+    triggers: List[Dict[str, Any]] = []
+    for name, is_edge in _list_user_collections(db):
+        if is_edge:
+            continue
+        sample = _sample_collection(db, name, _HEURISTIC_SAMPLE_SIZE)
+        competing = [
+            field_name
+            for field_name in _TIER_1_DOC_TYPE_FIELDS
+            if _covered_values(sample, field_name)
+        ]
+        if len(competing) > 1:
+            triggers.append(
+                {
+                    "reason": "competing_type_fields",
+                    "collection": name,
+                    "fields": competing,
+                }
+            )
+        if competing:
+            continue
+        rejected = [
+            field_name
+            for field_name in _TIER_2_DOC_TYPE_FIELDS
+            if (values := _covered_values(sample, field_name))
+            and not _is_class_like(values, len(sample))
+        ]
+        if rejected:
+            triggers.append(
+                {
+                    "reason": "rejected_type_field",
+                    "collection": name,
+                    "fields": rejected,
+                }
+            )
+
+    # The endpoints are in the conceptual schema and the style in the physical one.
+    unresolved: Dict[str, List[str]] = {}
+    physical = physical_mapping.get("relationships") or {}
+    for relationship in conceptual_schema.get("relationships") or []:
+        if _UNRESOLVED_ENDPOINT not in (
+            relationship.get("fromEntity"),
+            relationship.get("toEntity"),
+        ):
+            continue
+        relation = str(relationship.get("type"))
+        spec = physical.get(relation) or {}
+        if spec.get("style") == "GENERIC_WITH_TYPE":
+            collection = spec.get("edgeCollectionName") or spec.get("collectionName")
+            unresolved.setdefault(str(collection), []).append(relation)
+    for collection, relations in sorted(unresolved.items()):
+        triggers.append(
+            {
+                "reason": "unresolved_endpoints",
+                "collection": collection,
+                "relationships": sorted(relations),
+            }
+        )
+    return triggers
 
 
 def _analyzer_source_from_metadata(md: Dict[str, Any]) -> str:
@@ -680,6 +861,9 @@ _COVERAGE_THRESHOLD: float = 0.80
 _TIER_2_MAX_DISTINCT: int = 32
 _TIER_2_MAX_RATIO: float = 0.5
 _CLASS_LIKE_VALUE_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+# What the analyzer writes for a relationship endpoint it could not pin down.
+_UNRESOLVED_ENDPOINT: str = "Any"
+_REPAIR_LLM_PROVIDER: str = "openrouter"
 
 
 def build_heuristic_bundle(
@@ -852,39 +1036,39 @@ def _detect_discriminator(
     tier_1_fields: tuple[str, ...],
     tier_2_fields: tuple[str, ...],
 ) -> Optional[tuple[str, set[str]]]:
-    if not sample:
-        return None
-    n = len(sample)
-
     for field_name in tier_1_fields:
-        present = [d[field_name] for d in sample if field_name in d]
-        if len(present) / n < _COVERAGE_THRESHOLD:
-            continue
-        distinct = set(_flatten_values(present))
-        if not distinct:
-            continue
-        return field_name, distinct
+        distinct = _covered_values(sample, field_name)
+        if distinct:
+            return field_name, distinct
 
     for field_name in tier_2_fields:
-        present = [d[field_name] for d in sample if field_name in d]
-        if len(present) / n < _COVERAGE_THRESHOLD:
-            continue
-        distinct = set(_flatten_values(present))
-        if not distinct:
-            continue
-        # Cardinality checks operate on DISTINCT values, not the flat
-        # value list — otherwise a 5-doc sample with values
-        # ["Alpha", "Alpha", "Beta", "Beta", "Beta"] would compute
-        # 5/5 == 1.0 > 0.5 and reject a perfectly good discriminator.
-        if len(distinct) > _TIER_2_MAX_DISTINCT:
-            continue
-        if len(distinct) / n > _TIER_2_MAX_RATIO:
-            continue
-        if not all(_CLASS_LIKE_VALUE_RE.match(v) for v in distinct):
-            continue
-        return field_name, distinct
+        distinct = _covered_values(sample, field_name)
+        if distinct and _is_class_like(distinct, len(sample)):
+            return field_name, distinct
 
     return None
+
+
+def _covered_values(sample: List[Dict[str, Any]], field_name: str) -> set[str]:
+    """The field's distinct string values, or none if too few documents have it."""
+    present = [d[field_name] for d in sample if field_name in d]
+    if not sample or len(present) / len(sample) < _COVERAGE_THRESHOLD:
+        return set()
+    return set(_flatten_values(present))
+
+
+def _is_class_like(distinct: set[str], sampled: int) -> bool:
+    """Whether a tier-2 field's values read as type names, not free text.
+
+    Counts DISTINCT values, not the flat list — otherwise a 5-doc sample with
+    values ["Alpha", "Alpha", "Beta", "Beta", "Beta"] would compute 5/5 == 1.0
+    > 0.5 and reject a perfectly good discriminator.
+    """
+    return (
+        len(distinct) <= _TIER_2_MAX_DISTINCT
+        and len(distinct) / sampled <= _TIER_2_MAX_RATIO
+        and all(_CLASS_LIKE_VALUE_RE.match(v) for v in distinct)
+    )
 
 
 def _flatten_values(raw: List[Any]) -> List[str]:

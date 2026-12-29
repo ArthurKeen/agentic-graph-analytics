@@ -6,7 +6,7 @@ LLM provider based on configuration.
 """
 
 import os
-from typing import Optional
+from typing import Optional, Tuple
 
 from .base import LLMProvider, LLMConfig, LLMProviderError
 from .openrouter import OpenRouterProvider
@@ -89,6 +89,18 @@ def create_llm_provider(
     )
 
     return OpenRouterProvider(config)
+
+
+def llm_credentials_from_env(
+    provider: str = "openrouter",
+) -> Optional[Tuple[str, str]]:
+    """The ``(api_key, model)`` the environment configures, or None.
+
+    For handing the configured LLM to a library that makes its own calls.
+    """
+    api_key = _get_api_key_from_env(provider)
+    model = _get_model_from_env(provider)
+    return (api_key, model) if api_key and model else None
 
 
 def _get_api_key_from_env(provider: str) -> Optional[str]:

@@ -70,6 +70,7 @@ import type {
   RetentionPolicy,
   RetentionSweepResult,
   SetRetentionPolicyInput,
+  SchemaEscalation,
   ShardingProfile,
   VerticalProjectImportResult,
   RawRetentionPolicy,
@@ -1212,6 +1213,20 @@ export function mapConnectionProfileSummary(
   };
 }
 
+function mapSchemaEscalation(
+  metadata: RawGraphProfileSummary["analyzer_metadata"]
+): SchemaEscalation | null {
+  const triggers = metadata?.escalation?.triggers ?? [];
+  if (!metadata?.escalation || triggers.length === 0) {
+    return null;
+  }
+  return {
+    status: metadata.escalation.status,
+    triggers,
+    backfilledCollections: metadata.reconciliation?.backfilled_collections ?? []
+  };
+}
+
 export function mapGraphProfileSummary(raw: RawGraphProfileSummary): GraphProfileSummary {
   return {
     graphProfileId: raw.graph_profile_id,
@@ -1227,7 +1242,8 @@ export function mapGraphProfileSummary(raw: RawGraphProfileSummary): GraphProfil
     counts: raw.counts ?? {},
     shardingProfile: raw.analyzer_metadata?.sharding_profile
       ? mapShardingProfile(raw.analyzer_metadata.sharding_profile)
-      : null
+      : null,
+    schemaEscalation: mapSchemaEscalation(raw.analyzer_metadata)
   };
 }
 
@@ -1627,7 +1643,8 @@ function discoverGraphProfilePayload(input: DiscoverGraphProfileInput): Record<s
     sample_size: input.sampleSize,
     max_samples_per_collection: input.maxSamplesPerCollection,
     verify_system: input.verifySystem,
-    ...(input.forceDatabaseScope ? { force_database_scope: true } : {})
+    ...(input.forceDatabaseScope ? { force_database_scope: true } : {}),
+    ...(input.forceLlm ? { force_llm: true } : {})
   };
 }
 

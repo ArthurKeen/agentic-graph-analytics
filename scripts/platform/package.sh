@@ -108,6 +108,7 @@ click>=8.0.0
 PyYAML>=6.0
 fastapi>=0.110.0
 uvicorn[standard]>=0.27.0
+arangodb-schema-analyzer>=0.6.1,<0.7
 REQS
 
 rsync -a --exclude '__pycache__' --exclude '*.pyc' \

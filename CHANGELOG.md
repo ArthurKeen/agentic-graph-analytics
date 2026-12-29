@@ -15,6 +15,10 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
 
 ### Added
 - Scheduled health probe for the deployed service, `scripts/healthz-probe.sh` (#37)
+- Schema discovery calls the configured LLM when the database leaves its types unclear, or
+  when asked to with `force_llm`. The graph profile shows what was unclear and whether the
+  LLM resolved it. Only names, indexes, counts and type names are sent, never document
+  values. The deployed bundle now includes `arangodb-schema-analyzer`, which this needs
 - Every row in the workspace's asset panel has a "More actions" button, so deleting a
   connection, graph profile or run, and retrying a run, no longer need a right-click
 

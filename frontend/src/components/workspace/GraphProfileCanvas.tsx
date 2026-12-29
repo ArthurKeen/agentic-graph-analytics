@@ -1,6 +1,11 @@
 "use client";
 
-import type { GraphProfileSummary, ShardingProfile } from "@/lib/product-api/types";
+import type {
+  GraphProfileSummary,
+  SchemaEscalation,
+  SchemaEscalationTrigger,
+  ShardingProfile
+} from "@/lib/product-api/types";
 
 interface GraphProfileCanvasProps {
   graphProfile: GraphProfileSummary;
@@ -73,6 +78,10 @@ export function GraphProfileCanvas({
         <ShardingCard sharding={graphProfile.shardingProfile} />
       ) : null}
 
+      {graphProfile.schemaEscalation ? (
+        <SchemaEscalationCard escalation={graphProfile.schemaEscalation} />
+      ) : null}
+
       <section className="graph-profile-card">
         <h4>Edge Definitions</h4>
         {graphProfile.edgeDefinitions.length > 0 ? (
@@ -104,6 +113,50 @@ function CollectionList({
       ) : (
         <p className="muted">No collections discovered.</p>
       )}
+    </section>
+  );
+}
+
+const ESCALATION_STATUS: Record<string, string> = {
+  llm_used: "An LLM worked out the mapping.",
+  llm_failed: "The LLM call failed, so these are guesses. Discover again to retry.",
+  no_llm_configured: "No LLM is configured, so these are guesses."
+};
+
+function describeTrigger(trigger: SchemaEscalationTrigger): string {
+  const fields = (trigger.fields ?? []).join(", ");
+  switch (trigger.reason) {
+    case "competing_type_fields":
+      return `${trigger.collection}: more than one field could name the type (${fields})`;
+    case "rejected_type_field":
+      return `${trigger.collection}: ${fields} looks like free text, not a type`;
+    case "unresolved_endpoints":
+      return `${trigger.collection}: unclear what ${(trigger.relationships ?? []).join(", ")} connects`;
+    case "requested":
+      return "The LLM was requested for this discovery";
+    default:
+      return [trigger.collection, trigger.reason].filter(Boolean).join(": ");
+  }
+}
+
+/** FR-58: a mapping that was guessed, or that a model produced, must not look
+ * like one read from the database. */
+export function SchemaEscalationCard({ escalation }: { escalation: SchemaEscalation }) {
+  return (
+    <section className="graph-profile-card">
+      <h4>Schema Mapping</h4>
+      <ul>
+        {escalation.triggers.map((trigger, index) => (
+          <li key={index}>{describeTrigger(trigger)}</li>
+        ))}
+      </ul>
+      <p>{ESCALATION_STATUS[escalation.status] ?? escalation.status}</p>
+      {escalation.backfilledCollections.length > 0 ? (
+        <p>
+          Left out by the LLM and added back:{" "}
+          {escalation.backfilledCollections.join(", ")}
+        </p>
+      ) : null}
     </section>
   );
 }

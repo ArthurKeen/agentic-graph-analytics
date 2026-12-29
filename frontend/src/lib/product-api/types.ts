@@ -97,6 +97,25 @@ export interface GraphProfileSummary {
   /** FR-65: deployment sharding/tenancy layout, read from ArangoDB during
    * discovery. Absent on profiles discovered before FR-65 shipped. */
   shardingProfile?: ShardingProfile | null;
+  /** FR-58: what the schema left unclear and whether an LLM resolved it.
+   * Absent when nothing was unclear, or the check has not run. */
+  schemaEscalation?: SchemaEscalation | null;
+}
+
+/** FR-58. Mirrors analyzer_metadata.escalation and .reconciliation from
+ * ai/schema/acquire.py. */
+export interface SchemaEscalation {
+  status: string;
+  triggers: SchemaEscalationTrigger[];
+  /** Collections the LLM left out of its mapping and the baseline put back. */
+  backfilledCollections: string[];
+}
+
+export interface SchemaEscalationTrigger {
+  reason: string;
+  collection?: string;
+  fields?: string[];
+  relationships?: string[];
 }
 
 /** FR-65. Mirrors ShardingProfile.to_dict from ai/schema/sharding.py. */
@@ -618,6 +637,8 @@ export interface DiscoverGraphProfileInput {
   /** FR-67b: when true, ignore graphName and create a database-scope
    * profile named "default" covering every collection in the database. */
   forceDatabaseScope?: boolean;
+  /** FR-58: use the LLM even if the schema looks clear. */
+  forceLlm?: boolean;
 }
 
 export interface GraphDiscoveryResult {
@@ -1229,10 +1250,11 @@ export interface RawGraphProfileSummary {
   edge_definitions?: Array<Record<string, unknown>>;
   collection_roles?: Record<string, string[]>;
   counts?: Record<string, number>;
-  analyzer_metadata?: { sharding_profile?: RawShardingProfile } & Record<
-    string,
-    unknown
-  >;
+  analyzer_metadata?: {
+    sharding_profile?: RawShardingProfile;
+    escalation?: { status: string; triggers?: SchemaEscalationTrigger[] };
+    reconciliation?: { backfilled_collections?: string[] } | null;
+  } & Record<string, unknown>;
 }
 
 export interface RawWorkflowDAGNode {
