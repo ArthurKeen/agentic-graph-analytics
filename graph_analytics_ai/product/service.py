@@ -84,6 +84,13 @@ from .connections import ConnectionsMixin
 from .discovery import DiscoveryMixin
 from .graph_sets import GraphSetMixin
 from .repository import ProductRepository
+from .requirements_copilot import (
+    build_draft,
+    build_provenance,
+    copilot_questions,
+    describe_entity_types,
+    describe_relationship_types,
+)
 from .retention import RetentionMixin
 from .secrets import EnvironmentSecretResolver, SecretResolver
 from .use_cases import UseCaseMixin
@@ -1051,15 +1058,13 @@ class ProductService(
         relationship_types = observations.get("relationship_types") or []
         if entity_types:
             lines.append(
-                f"- Entity types ({len(entity_types)}): {', '.join(entity_types)}"
+                f"- Entity types ({len(entity_types)}): "
+                f"{describe_entity_types(observations)}"
             )
         if relationship_types:
             lines.append(
                 f"- Relationship types ({len(relationship_types)}): "
-                + ", ".join(
-                    f"{rel['type']} ({rel['from']} to {rel['to']})"
-                    for rel in relationship_types
-                )
+                f"{describe_relationship_types(observations, ' to ')}"
             )
 
         vertex_collections = observations.get("vertex_collections") or []
@@ -3047,7 +3052,7 @@ class ProductService(
         schema_observations = self._schema_observations_from_graph_profile(
             graph_profile
         )
-        questions = self._requirements_copilot_questions(schema_observations)
+        questions = copilot_questions(schema_observations)
 
         prefilled_answers: List[Dict[str, Any]] = []
         prior_version_metadata: Dict[str, Any] = {}
@@ -3179,8 +3184,8 @@ class ProductService(
             answer["question_id"]: answer.get("answer", "")
             for answer in interview.answers
         }
-        draft_brd = self._build_requirements_draft(interview, answer_map)
-        provenance_labels = self._build_requirements_provenance(interview, answer_map)
+        draft_brd = build_draft(interview, answer_map)
+        provenance_labels = build_provenance(interview, answer_map)
 
         interview.draft_brd = draft_brd
         interview.provenance_labels = provenance_labels
@@ -3859,149 +3864,6 @@ class ProductService(
                 }
             )
         return issues
-
-    def _requirements_copilot_questions(
-        self,
-        schema_observations: Dict[str, Any],
-    ) -> List[Dict[str, Any]]:
-        graph_name = schema_observations.get("graph_name", "the graph")
-        return [
-            {
-                "id": "business_goal",
-                "text": f"What business decision should {graph_name} support?",
-                "provenance": "user_provided",
-            },
-            {
-                "id": "analytics_questions",
-                "text": "What graph analytics questions should the system answer?",
-                "provenance": "user_provided",
-            },
-            {
-                "id": "audience",
-                "text": "Who will consume the report and what level of detail do they need?",
-                "provenance": "user_provided",
-            },
-            {
-                "id": "constraints",
-                "text": "What runtime, cost, freshness, sensitivity, or evidence constraints apply?",
-                "provenance": "user_provided",
-            },
-        ]
-
-    def _build_requirements_draft(
-        self,
-        interview: RequirementInterview,
-        answer_map: Dict[str, str],
-    ) -> str:
-        observations = interview.schema_observations
-        vertex_collections = (
-            ", ".join(observations.get("vertex_collections", [])) or "None observed"
-        )
-        edge_collections = (
-            ", ".join(observations.get("edge_collections", [])) or "None observed"
-        )
-        domain = interview.domain or "Unspecified domain"
-
-        # FR-72: lead with logical entity/relationship types when the
-        # profile carries a conceptual schema — on an LPG graph the raw
-        # collection names ("Entities"/"Relationships") are meaningless
-        # to a business reviewer. Raw collections stay below either way.
-        schema_lines: List[str] = [
-            f"- Graph: {observations.get('graph_name', interview.graph_profile_id)}"
-        ]
-        if observations.get("graph_purpose"):
-            schema_lines.append(f"- Graph purpose: {observations['graph_purpose']}")
-
-        entity_types = observations.get("entity_types") or []
-        relationship_types = observations.get("relationship_types") or []
-        if entity_types:
-            schema_lines.append(
-                f"- Entity types ({len(entity_types)}): {', '.join(entity_types)}"
-            )
-        if relationship_types:
-            rendered_relationships = ", ".join(
-                f"{rel['type']} ({rel['from']}→{rel['to']})"
-                for rel in relationship_types
-            )
-            schema_lines.append(
-                f"- Relationship types ({len(relationship_types)}): "
-                f"{rendered_relationships}"
-            )
-
-        schema_lines.extend(
-            [
-                f"- Vertex collections: {vertex_collections}",
-                f"- Edge collections: {edge_collections}",
-                f"- Counts: {json.dumps(observations.get('counts', {}), sort_keys=True)}",
-            ]
-        )
-
-        cross_graph_links = observations.get("cross_graph_links") or []
-        if cross_graph_links:
-            schema_lines.append(
-                f"- Cross-graph links ({len(cross_graph_links)}): "
-                + ", ".join(
-                    f"{link['from_field']}→{link['to_field']} "
-                    f"(via {link['graph_set']})"
-                    for link in cross_graph_links
-                )
-            )
-
-        return "\n".join(
-            [
-                "# Business Requirements Draft",
-                "",
-                "## Domain",
-                domain,
-                "",
-                "## Observed Graph Schema",
-                *schema_lines,
-                "",
-                "## Business Goal",
-                answer_map.get("business_goal", "[Needs user input]"),
-                "",
-                "## Analytics Questions",
-                answer_map.get("analytics_questions", "[Needs user input]"),
-                "",
-                "## Reporting Audience",
-                answer_map.get("audience", "[Needs user input]"),
-                "",
-                "## Constraints",
-                answer_map.get("constraints", "[Needs user input]"),
-                "",
-                "## Assumptions To Confirm",
-                "- Generated requirements should be reviewed before use-case or template generation.",
-                "- Graph schema observations may need business terminology refinement.",
-            ]
-        )
-
-    def _build_requirements_provenance(
-        self,
-        interview: RequirementInterview,
-        answer_map: Dict[str, str],
-    ) -> List[Dict[str, Any]]:
-        labels = [
-            {"path": "observed_schema.graph_name", "label": "observed_from_schema"},
-            {
-                "path": "observed_schema.vertex_collections",
-                "label": "observed_from_schema",
-            },
-            {
-                "path": "observed_schema.edge_collections",
-                "label": "observed_from_schema",
-            },
-            {"path": "assumptions.review_required", "label": "assumption"},
-        ]
-        for question_id in sorted(answer_map):
-            labels.append(
-                {
-                    "path": f"answers.{question_id}",
-                    "label": "user_provided",
-                }
-            )
-        if interview.domain:
-            labels.append({"path": "domain", "label": "user_provided"})
-        return labels
 
     def _answer_for_question(
         self,

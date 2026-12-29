@@ -67,6 +67,11 @@ from .views import (
     SchemaChangeView,
     WorkspaceGraphInventoryResult,
 )
+from .requirements_copilot import (
+    observe_types,
+    purpose_provenance,
+    summarize_workspace_graphs,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -1086,8 +1091,10 @@ class DiscoveryMixin:
         (FR-62) the copilot should reason about *logical* entity and
         relationship types rather than raw collection names — on an LPG
         graph the collection list is often just ``Entities`` /
-        ``Relationships``, which tells a business user nothing. The
-        graph purpose (FR-67) and any cross-graph links declared on a
+        ``Relationships``, which tells a business user nothing. Those
+        types, their counts and what they suggest come from
+        :mod:`graph_analytics_ai.product.requirements_copilot`. The graph
+        purpose (FR-67) and any cross-graph links declared on a
         GraphSet containing this profile (FR-68/69) are included for the
         same reason.
 
@@ -1108,33 +1115,13 @@ class DiscoveryMixin:
 
         if graph_profile.graph_purpose:
             observations["graph_purpose"] = graph_profile.graph_purpose
-
-        conceptual = graph_profile.conceptual_schema or {}
-        entities = conceptual.get("entities") or []
-        relationships = conceptual.get("relationships") or []
-        if entities or relationships:
-            observations["entity_types"] = [
-                name
-                for name in (
-                    entity.get("name")
-                    for entity in entities
-                    if isinstance(entity, dict)
-                )
-                if name
-            ]
-            observations["relationship_types"] = [
-                {
-                    "type": rel.get("type"),
-                    "from": rel.get("fromEntity", "Any"),
-                    "to": rel.get("toEntity", "Any"),
-                }
-                for rel in relationships
-                if isinstance(rel, dict) and rel.get("type")
-            ]
-            observations["entity_type_count"] = len(observations["entity_types"])
-            observations["relationship_type_count"] = len(
-                observations["relationship_types"]
-            )
+            observations["purpose_provenance"] = purpose_provenance(graph_profile)
+        if graph_profile.schema_kind:
+            observations["schema_kind"] = graph_profile.schema_kind
+        observations.update(observe_types(graph_profile))
+        observations["workspace_graphs"] = summarize_workspace_graphs(
+            self.repository.list_graph_profiles(graph_profile.workspace_id)
+        )
 
         cross_graph_links = self._cross_graph_links_for_profile(graph_profile)
         if cross_graph_links:
@@ -1190,6 +1177,7 @@ class DiscoveryMixin:
                         "to_graph_profile_id": link.to_graph_profile_id,
                         "from_field": link.from_field,
                         "to_field": link.to_field,
+                        "confidence": link.confidence,
                     }
                 )
         return links

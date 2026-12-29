@@ -545,6 +545,95 @@ class TestAcquireSchema:
 # ---------------------------------------------------------------------------
 
 
+class TestTypeStatistics:
+    """PRD FR-72: counts per entity and relationship type, on every path."""
+
+    def _lpg(self, people: int):
+        entities = [{"type": "Person"}] * people + [{"type": "Org"}]
+        db = _make_db(
+            collections=[
+                {"name": "Entities", "type": "document"},
+                {"name": "Relationships", "type": "edge"},
+                {"name": "Country", "type": "document"},
+            ],
+            samples={
+                "Entities": entities,
+                "Relationships": [{"type": "KNOWS"}] * 3,
+                "Country": [{"name": "NL"}, {"name": "DE"}],
+            },
+        )
+        samples = db.aql.execute.side_effect
+
+        def execute(query: str, bind_vars: Dict[str, Any]):
+            rows = list(samples(query, bind_vars))
+            if "WITH COUNT INTO total" not in query:
+                return iter(rows)
+            values = [row.get(bind_vars["field"]) for row in rows]
+            return iter(
+                {"type": value, "total": values.count(value)} for value in set(values)
+            )
+
+        db.aql.execute.side_effect = execute
+        return db
+
+    def test_heuristic_bundle_counts_each_type(self):
+        statistics = build_heuristic_bundle(self._lpg(people=4)).analyzer_metadata[
+            "statistics"
+        ]
+
+        assert statistics["entities"] == {
+            "Person": {"estimated_count": 4},
+            "Org": {"estimated_count": 1},
+            "Country": {"estimated_count": 2},
+        }
+        assert statistics["relationships"] == {"KNOWS": {"edge_count": 3}}
+        assert statistics["collections"]["Relationships"] == {
+            "count": 3,
+            "is_edge": True,
+        }
+        assert statistics["status"] == "ok"
+
+    def test_each_collection_is_scanned_once_however_many_types_it_holds(self):
+        db = self._lpg(people=4)
+        build_heuristic_bundle(db)
+
+        counted = [
+            call.kwargs["bind_vars"]["@col"]
+            for call in db.aql.execute.call_args_list
+            if "WITH COUNT INTO total" in call.args[0]
+        ]
+        assert sorted(counted) == ["Entities", "Relationships"]
+
+    def test_stats_only_refresh_recounts_types(self):
+        first = acquire_schema(self._lpg(people=4), strategy="heuristic")
+        # What the analyzer derives from its counts is stale once they change.
+        first.analyzer_metadata["statistics"]["relationships"]["KNOWS"][
+            "avg_out_degree"
+        ] = 0.75
+
+        second = acquire_schema(self._lpg(people=7), strategy="heuristic")
+
+        assert "last_stats_refreshed_at" in second.analyzer_metadata
+        statistics = second.analyzer_metadata["statistics"]
+        assert statistics["entities"]["Person"] == {"estimated_count": 7}
+        assert statistics["relationships"]["KNOWS"] == {"edge_count": 3}
+
+    def test_a_failed_count_is_left_out_not_reported_as_zero(self):
+        db = self._lpg(people=4)
+        working = db.aql.execute.side_effect
+
+        def execute(query: str, bind_vars: Dict[str, Any]):
+            if "WITH COUNT INTO total" in query and bind_vars["@col"] == "Entities":
+                raise RuntimeError("query killed")
+            return working(query, bind_vars)
+
+        db.aql.execute.side_effect = execute
+        statistics = build_heuristic_bundle(db).analyzer_metadata["statistics"]
+
+        assert statistics["entities"] == {"Country": {"estimated_count": 2}}
+        assert statistics["status"] == "partial"
+
+
 class TestDescribeSchemaChange:
     def test_no_cache_status(self, monkeypatch):
         monkeypatch.setattr(acquire_mod, "_shape_fingerprint", lambda d: "S")

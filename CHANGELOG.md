@@ -19,6 +19,10 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   when asked to with `force_llm`. The graph profile shows what was unclear and whether the
   LLM resolved it. Only names, indexes, counts and type names are sent, never document
   values. The deployed bundle now includes `arangodb-schema-analyzer`, which this needs
+- The Requirements Copilot shows how many of each entity and relationship type a graph has,
+  suggests analyses for specific types ("PageRank on Person via KNOWS"), describes the other
+  graphs in the workspace, and marks where every statement in the draft came from. It asks
+  about anything the schema analysis could not settle
 - Every row in the workspace's asset panel has a "More actions" button, so deleting a
   connection, graph profile or run, and retrying a run, no longer need a right-click
 

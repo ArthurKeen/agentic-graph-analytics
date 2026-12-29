@@ -797,19 +797,15 @@ def _refresh_statistics(
     *,
     full_fingerprint: str,
 ) -> SchemaAcquisitionBundle:
-    """Re-run cardinality stats only — shape was unchanged.
+    """Recount only; the shape, and so the mapping, was unchanged.
 
-    When the analyzer is installed and exposes a stats helper we use
-    it so the new ``analyzer_metadata.statistics`` block is
-    byte-identical to a fresh acquisition's. Otherwise we just rebuild
-    the heuristic counts. The conceptual + physical mapping is
-    reused unchanged.
+    The whole block is replaced. The analyzer also derives degrees and a
+    cardinality pattern from its counts, and keeping those beside new counts
+    would leave them describing the old data.
     """
-    new_stats = _compute_collection_counts(db)
     new_md = dict(cached.analyzer_metadata)
-    new_md.setdefault("statistics", {})
-    if isinstance(new_md["statistics"], dict):
-        new_md["statistics"]["collection_counts"] = new_stats
+    new_md["statistics"] = _type_statistics(db, cached.physical_mapping)
+    new_md["statistics_status"] = new_md["statistics"]["status"]
     new_md["last_stats_refreshed_at"] = _utc_now_iso()
     return SchemaAcquisitionBundle(
         schema_kind=cached.schema_kind,
@@ -821,6 +817,87 @@ def _refresh_statistics(
         database=cached.database,
         graph_name=cached.graph_name,
     )
+
+
+def _type_statistics(
+    db: "StandardDatabase", physical_mapping: Dict[str, Any]
+) -> Dict[str, Any]:
+    """Count every collection, entity type and relationship type (FR-72).
+
+    Same shape as the analyzer's ``metadata.statistics``, without the values it
+    derives. A count that fails is left out and makes the status ``partial``.
+    """
+    counts = _compute_collection_counts(db)
+    by_value: Dict[tuple[str, str], Optional[Dict[str, int]]] = {}
+    complete = -1 not in counts.values()
+
+    def count_types(
+        section: str, collection_key: str, typed_style: str, count_key: str
+    ) -> Dict[str, Any]:
+        nonlocal complete
+        out: Dict[str, Any] = {}
+        for name, spec in (physical_mapping.get(section) or {}).items():
+            collection = str(
+                spec.get(collection_key) or spec.get("collectionName") or ""
+            )
+            if spec.get("style") == typed_style:
+                key = (collection, str(spec.get("typeField")))
+                if key not in by_value:
+                    by_value[key] = _count_by_value(db, *key)
+                values = by_value[key]
+                count = (
+                    None
+                    if values is None
+                    else values.get(str(spec.get("typeValue")), 0)
+                )
+            else:
+                count = counts.get(collection, -1)
+            if count is None or count < 0:
+                complete = False
+                continue
+            out[name] = {count_key: count}
+        return out
+
+    entities = count_types("entities", "collectionName", "LABEL", "estimated_count")
+    relationships = count_types(
+        "relationships", "edgeCollectionName", "GENERIC_WITH_TYPE", "edge_count"
+    )
+    edge_collections = {n for n, is_edge in _list_user_collections(db) if is_edge}
+    return {
+        "computed_at": _utc_now_iso(),
+        "status": "ok" if complete else "partial",
+        "collections": {
+            name: {"count": count, "is_edge": name in edge_collections}
+            for name, count in counts.items()
+            if count >= 0
+        },
+        "entities": entities,
+        "relationships": relationships,
+    }
+
+
+def _count_by_value(
+    db: "StandardDatabase", collection: str, field_name: str
+) -> Optional[Dict[str, int]]:
+    """Documents per value of a type field, in one pass over the collection.
+
+    A document with several labels counts once under each.
+    """
+    query = """
+    FOR d IN @@col
+      LET value = d[@field]
+      FOR name IN (IS_ARRAY(value) ? UNIQUE(value) : [value])
+        COLLECT type = name WITH COUNT INTO total
+        RETURN { type, total }
+    """
+    try:
+        rows = db.aql.execute(
+            query, bind_vars={"@col": collection, "field": field_name}
+        )
+        return {str(row["type"]): int(row["total"]) for row in rows}
+    except Exception as exc:  # noqa: BLE001 - a count is never worth the schema
+        logger.warning("Could not count %s by %s: %s", collection, field_name, exc)
+        return None
 
 
 def _compute_collection_counts(db: "StandardDatabase") -> Dict[str, int]:
@@ -887,6 +964,9 @@ def build_heuristic_bundle(
     conceptual = _emit_conceptual(physical_entities, physical_relationships)
     schema_kind = _aggregate_schema_kind(classifications)
     detected = _detected_pattern_tags(classifications)
+    statistics = _type_statistics(
+        db, {"entities": physical_entities, "relationships": physical_relationships}
+    )
     timestamp = (now if now is not None else datetime.now(timezone.utc)).isoformat()
 
     doc_count = sum(1 for c in classifications if not c.is_edge)
@@ -899,6 +979,8 @@ def build_heuristic_bundle(
         "used_baseline": True,
         "timestamp": timestamp,
         "detected_patterns": detected,
+        "statistics": statistics,
+        "statistics_status": statistics["status"],
         "analyzed_collection_counts": {
             "documentCollections": doc_count,
             "edgeCollections": edge_count,
