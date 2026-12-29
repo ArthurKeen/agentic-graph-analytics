@@ -503,7 +503,7 @@ class GAEOrchestrator:
                 self._store_results(result)
                 self._validate_results(result)  # Validate results after storing
 
-                # Mark as completed
+                result.error_message = None  # an earlier attempt may have set it
                 result.status = AnalysisStatus.COMPLETED
                 result.end_time = datetime.now()
                 result.duration_seconds = (
@@ -1253,21 +1253,23 @@ class GAEOrchestrator:
     def _cleanup_engine(self, result: AnalysisResult):
         """Delete the engine to stop billing.
 
-        Never overwrite a terminal ``FAILED`` status. Cleanup runs
-        unconditionally after the retry loop ("ALWAYS cleanup engine, even on
-        failure"), and ``AnalysisExecutor._wait_for_completion`` treats
-        ``CLEANING_UP`` as success — it means "finished, just releasing
-        resources". Stamping ``CLEANING_UP`` over a failure therefore converted
-        a hard failure into a reported success with ``result_count = 0``: the
-        workflow printed "Errors: 0" and emitted "No Results Generated"
-        reports instead of surfacing the real error. The retry loop already set
-        ``FAILED`` and ``error_message``; preserve both.
+        Cleanup runs after the outcome is known, so it must leave the outcome
+        as it found it. ``CLEANING_UP`` shows only while the engine is being
+        deleted, and never replaces ``FAILED``. Leaving it behind has hidden
+        the outcome both ways: over a failure, ``AnalysisExecutor`` read it as
+        success and reported "Errors: 0" with no results; over a success,
+        ``run_batch`` and any caller checking for ``COMPLETED`` read it as
+        failure.
         """
-        if result.status != AnalysisStatus.FAILED:
+        outcome = result.status
+        if outcome != AnalysisStatus.FAILED:
             result.status = AnalysisStatus.CLEANING_UP
         self._log(f"Cleaning up engine {result.engine_id}...")
 
-        self.gae.delete_engine(result.engine_id)
+        try:
+            self.gae.delete_engine(result.engine_id)
+        finally:
+            result.status = outcome
 
         self._log("✓ Engine deleted (billing stopped)")
 

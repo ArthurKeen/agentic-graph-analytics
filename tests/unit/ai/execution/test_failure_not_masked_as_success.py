@@ -41,11 +41,13 @@ def _failed_result() -> AnalysisResult:
 class _StubGAE:
     """Minimal GAE stand-in; records the engine it was asked to delete."""
 
-    def __init__(self):
+    def __init__(self, on_delete=lambda: None):
         self.deleted = []
+        self.on_delete = on_delete
 
     def delete_engine(self, engine_id):
         self.deleted.append(engine_id)
+        self.on_delete()
         return {"status": "deleted"}
 
 
@@ -65,18 +67,20 @@ def test_cleanup_preserves_terminal_failure():
     assert result.error_message
 
 
-def test_cleanup_still_marks_cleaning_up_on_success_path():
-    """A non-failed analysis keeps the informational CLEANING_UP status."""
-    orchestrator = GAEOrchestrator.__new__(GAEOrchestrator)
-    orchestrator.gae = _StubGAE()
-    orchestrator._log = lambda *a, **k: None
-
+def test_cleanup_shows_cleaning_up_only_while_it_runs():
+    """A completed analysis reads COMPLETED again once its engine is gone."""
     result = _failed_result()
-    result.status = AnalysisStatus.STORING_RESULTS
+    result.status = AnalysisStatus.COMPLETED
     result.error_message = None
+
+    during = []
+    orchestrator = GAEOrchestrator.__new__(GAEOrchestrator)
+    orchestrator.gae = _StubGAE(on_delete=lambda: during.append(result.status))
+    orchestrator._log = lambda *a, **k: None
     orchestrator._cleanup_engine(result)
 
-    assert result.status is AnalysisStatus.CLEANING_UP
+    assert during == [AnalysisStatus.CLEANING_UP]
+    assert result.status is AnalysisStatus.COMPLETED
 
 
 @pytest.mark.parametrize(

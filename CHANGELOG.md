@@ -110,6 +110,12 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   OpenRouter, the only implemented LLM provider; `.env.test` is gitignored
 - Documentation checked against the code: README, contributor and onboarding docs,
   feature guides, API reference and the published article, one-pager and deck
+- An analysis that succeeded on a retry was reported as failed, and the agentic workflow
+  left it out of the reports: the first attempt's error stayed on the result. It is now
+  cleared when a later attempt succeeds
+- `GAEOrchestrator.run_batch()` reported every successful analysis as failed. A finished
+  analysis was left with the status `CLEANING_UP`; it now ends as `COMPLETED`, which is
+  what the documentation says to check for
 
 ### Removed
 - The `openai` and `anthropic` options of `create_llm_provider()`. Neither provider was

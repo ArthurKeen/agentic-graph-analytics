@@ -1,8 +1,11 @@
 """Tests for GAE orchestrator module."""
 
-from unittest.mock import patch, MagicMock
+from unittest.mock import create_autospec, patch, MagicMock
 from datetime import datetime
 
+import pytest
+
+from graph_analytics_ai.gae_connection import GAEManager
 from graph_analytics_ai.gae_orchestrator import (
     GAEOrchestrator,
     AnalysisConfig,
@@ -147,3 +150,86 @@ class TestGAEOrchestrator:
         assert "1,000" in summary
         assert "5,000" in summary
         assert "0.10" in summary
+
+
+class TestOutcomeAfterCleanup:
+    """What a caller reads once run_analysis() or run_batch() has returned.
+
+    Only the engine and the database are stand-ins.
+    """
+
+    @pytest.fixture
+    def orchestrator(self, mock_env_amp, monkeypatch):
+        monkeypatch.setattr("graph_analytics_ai.gae_orchestrator.time.sleep", _no_wait)
+        gae = create_autospec(GAEManager, instance=True)
+        gae.current_engine_id = None
+        gae.list_engines.return_value = []
+        gae.deploy_engine.return_value = {"id": "eng-1"}
+        gae.load_graph.return_value = LOADED
+        gae.get_graph.return_value = {"vertex_count": 3, "edge_count": 4}
+        gae.supports_aql_load.return_value = False
+        gae.run_pagerank.return_value = {"job_id": "run"}
+        gae.store_results.return_value = {"job_id": "store"}
+        gae.get_job.return_value = {"status": "succeeded"}
+
+        db = MagicMock()
+        db.collection.return_value.count.return_value = 3
+        db.collection.return_value.all.return_value = [
+            {"id": f"v/{i}", "rank": 0.5} for i in range(3)
+        ]
+        with patch(
+            "graph_analytics_ai.gae_orchestrator.get_db_connection", return_value=db
+        ):
+            yield GAEOrchestrator(gae_connection=gae)
+
+    def _config(self):
+        return AnalysisConfig(
+            name="ranks",
+            algorithm="pagerank",
+            vertex_collections=["v"],
+            edge_collections=["e"],
+            target_collection="ranks",
+            auto_cleanup=True,
+        )
+
+    def test_batch_counts_successes_and_failures(self, orchestrator, capsys):
+        permanent = RuntimeError("Invalid configuration")  # not retried
+        orchestrator.gae.load_graph.side_effect = [LOADED, permanent, LOADED]
+        results = orchestrator.run_batch([self._config() for _ in range(3)])
+        assert [r.status for r in results] == [
+            AnalysisStatus.COMPLETED,
+            AnalysisStatus.FAILED,
+            AnalysisStatus.COMPLETED,
+        ]
+        output = capsys.readouterr().out
+        assert "Completed: 2/3" in output
+        assert "Failed: 1/3" in output
+        assert orchestrator.gae.delete_engine.call_count == 3
+
+    def test_success_after_a_retry_is_a_success(self, orchestrator):
+        from graph_analytics_ai.ai.execution.executor import AnalysisExecutor
+
+        orchestrator.gae.load_graph.side_effect = [RuntimeError("503"), LOADED]
+        result = orchestrator.run_analysis(self._config())
+        assert result.status is AnalysisStatus.COMPLETED
+        assert result.retry_count == 1
+        assert result.error_message is None
+
+        executor = AnalysisExecutor.__new__(AnalysisExecutor)
+        executor._analysis_results = {"job-1": result}
+        assert executor._wait_for_completion(MagicMock(job_id="job-1")) is True
+
+    def test_completed_even_if_the_engine_could_not_be_deleted(
+        self, orchestrator, capsys
+    ):
+        orchestrator.gae.delete_engine.side_effect = RuntimeError("503")
+        result = orchestrator.run_analysis(self._config())
+        assert result.status is AnalysisStatus.COMPLETED
+        assert "MUST manually delete engine: eng-1" in capsys.readouterr().out
+
+
+LOADED = {"graph_id": "g1", "job_id": "load"}
+
+
+def _no_wait(_seconds):
+    return None
