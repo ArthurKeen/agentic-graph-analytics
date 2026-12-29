@@ -2,6 +2,8 @@
 Unit tests for use case generator.
 """
 
+import pytest
+
 from graph_analytics_ai.ai.generation.use_cases import (
     UseCaseGenerator,
     UseCaseType,
@@ -181,3 +183,64 @@ class TestUseCaseContent:
         schema_uc = [uc for uc in use_cases if uc.id.startswith("UC-S")]
         if schema_uc:
             assert any(len(uc.data_needs) > 0 for uc in schema_uc)
+
+
+class TestSuggestedAlgorithms:
+    """FR-18a: the analyzer's suggestion type is free text, and a use case may
+    name only algorithms the engine implements."""
+
+    @staticmethod
+    def _use_case(suggestion, schema):
+        from graph_analytics_ai.ai.schema.models import SchemaAnalysis
+
+        analysis = SchemaAnalysis(
+            schema=schema, description="", suggested_analyses=[suggestion]
+        )
+        return UseCaseGenerator()._use_case_from_suggestion(
+            suggestion, 0, None, analysis
+        )
+
+    @pytest.mark.parametrize(
+        "suggested, algorithm",
+        [
+            ("wcc", "wcc"),
+            ("Betweenness_Centrality", "betweenness"),
+            ("label-propagation", "label_propagation"),
+        ],
+    )
+    def test_a_supported_name_is_stored_in_the_engine_s_spelling(
+        self, sample_graph_schema, suggested, algorithm
+    ):
+        use_case = self._use_case(
+            {"type": suggested, "title": "T"}, sample_graph_schema
+        )
+
+        assert use_case.graph_algorithms == [algorithm]
+        assert use_case.requested_algorithms == []
+
+    @pytest.mark.parametrize(
+        "suggested, algorithm",
+        [
+            ("centrality", "pagerank"),
+            ("community_detection", "wcc"),
+            ("shortest_path", "pagerank"),
+            ("anomaly", "wcc"),
+        ],
+    )
+    def test_an_unsupported_name_is_replaced_and_remembered(
+        self, sample_graph_schema, suggested, algorithm
+    ):
+        use_case = self._use_case(
+            {"type": suggested, "title": "T"}, sample_graph_schema
+        )
+
+        assert use_case.graph_algorithms == [algorithm]
+        assert use_case.requested_algorithms == [suggested]
+
+    def test_a_suggestion_naming_nothing_records_no_substitution(
+        self, sample_graph_schema
+    ):
+        use_case = self._use_case({"title": "T"}, sample_graph_schema)
+
+        assert use_case.graph_algorithms == ["pagerank"]
+        assert use_case.requested_algorithms == []

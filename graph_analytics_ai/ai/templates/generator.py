@@ -409,9 +409,9 @@ class TemplateGenerator:
         }
 
         # FR-18a: "algorithms" is what the use case planned; algorithm_type is
-        # what will run. They diverge whenever a planned name does not resolve
-        # — the schema analyzer's free-form suggestion type is copied into
-        # graph_algorithms unchecked — and selection then falls back to
+        # what will run. A use case that already carries a substitute says what was
+        # asked for in requested_algorithms. One built elsewhere may still name
+        # something that does not resolve, and selection then falls back to
         # USE_CASE_TO_ALGORITHM. Storing both without saying so leaves the
         # template asserting two different algorithms, which is the state the
         # requirement forbids.
@@ -422,9 +422,10 @@ class TemplateGenerator:
         #   - a planned entry names no algorithm the engine implements
         # A membership test alone misses the second whenever some *other*
         # entry happens to match, so they are checked separately.
-        planned = [
-            str(a).strip() for a in (use_case.graph_algorithms or []) if str(a).strip()
-        ]
+        source = (
+            getattr(use_case, "requested_algorithms", None) or use_case.graph_algorithms
+        )
+        planned = [str(a).strip() for a in (source or []) if str(a).strip()]
         resolved = {name: resolve_algorithm_name(name) for name in planned}
         unrunnable = [name for name, algo in resolved.items() if algo is None]
         substituted = planned and algorithm_type not in set(resolved.values())

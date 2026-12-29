@@ -47,6 +47,9 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   pull request can merge (#53)
 
 ### Fixed
+- Use cases built from a schema suggestion, and imported project bundles, no longer carry
+  an algorithm the engine does not implement. When another one is substituted, the
+  report's Overview says which was planned and which ran
 - MCP tools that failed on every call now work: `describe_graph` (for any graph with
   edges), `analyze_schema`, `list_epochs`, `query_executions` with a `status`, and, on
   self-managed deployments, `list_gae_engines` and `cleanup_engines`.

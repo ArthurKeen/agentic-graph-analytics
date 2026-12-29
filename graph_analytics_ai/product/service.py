@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from ..ai.schema.extractor import SchemaExtractor
+from ..ai.templates.generator import resolve_algorithm_name
 from ..db_connection import connect_arango_database
 from .constants import (
     ANALYSIS_EXECUTIONS_COLLECTION,
@@ -1701,13 +1702,26 @@ class ProductService(
                 )
                 priority = "medium"
 
+            # FR-18a: a bundle is outside input, and a name the engine does not
+            # implement would be stored as though it could run.
+            algorithms: List[str] = []
+            for item in raw.get("algorithms") or []:
+                resolved = resolve_algorithm_name(item)
+                if resolved is None:
+                    warnings.append(
+                        f"use_cases[{index}] names unsupported algorithm "
+                        f"{str(item)!r}; dropped"
+                    )
+                elif resolved.value not in algorithms:
+                    algorithms.append(resolved.value)
+
             use_case = self.create_use_case(
                 workspace_id=workspace_id,
                 title=title,
                 description=str(raw.get("description") or ""),
                 use_case_type=use_case_type,
                 priority=priority,
-                graph_algorithms=[str(item) for item in (raw.get("algorithms") or [])],
+                graph_algorithms=algorithms,
                 data_needs=[str(item) for item in (raw.get("data_needs") or [])],
                 expected_outputs=[
                     str(item) for item in (raw.get("expected_outputs") or [])
@@ -1733,6 +1747,15 @@ class ProductService(
                     f"templates[{index}] needs both 'name' and 'algorithm'; skipped"
                 )
                 continue
+
+            runnable = resolve_algorithm_name(algorithm)
+            if runnable is None:
+                warnings.append(
+                    f"templates[{index}] names unsupported algorithm "
+                    f"{algorithm!r}; skipped"
+                )
+                continue
+            algorithm = runnable.value
 
             linked_title = str(raw.get("use_case") or "").strip().lower()
             use_case_id = (

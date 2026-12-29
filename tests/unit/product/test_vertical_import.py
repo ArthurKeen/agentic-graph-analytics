@@ -191,3 +191,34 @@ def test_malformed_and_empty_bundles_are_rejected():
         service.import_vertical_project(
             workspace.workspace_id, ADTECH_BUNDLE, document_format="toml"
         )
+
+
+def test_algorithms_the_engine_lacks_are_not_stored():
+    """FR-18a: a bundle is outside input, and what it names must be runnable."""
+
+    repository = FakeProductRepository()
+    workspace = _workspace(repository)
+    document = """
+vertical: adtech
+use_cases:
+  - title: Find brokers
+    type: centrality
+    algorithms: [closeness, betweenness_centrality]
+templates:
+  - name: Louvain on Audience
+    algorithm: louvain
+  - name: PageRank on Audience
+    algorithm: Page_Rank
+"""
+
+    result = ProductService(repository).import_vertical_project(
+        workspace.workspace_id, document
+    )
+
+    assert repository.use_cases[0].graph_algorithms == ["betweenness"]
+    assert [t.algorithm for t in repository.analysis_templates] == ["pagerank"]
+    assert result["counts"] == {"use_cases": 1, "templates": 1}
+    assert result["warnings"] == [
+        "use_cases[0] names unsupported algorithm 'closeness'; dropped",
+        "templates[0] names unsupported algorithm 'louvain'; skipped",
+    ]

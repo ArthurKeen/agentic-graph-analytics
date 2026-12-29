@@ -254,11 +254,9 @@ def test_the_assembled_reporting_agent_attributes_the_surviving_report():
 def test_the_summary_names_the_algorithm_that_ran_not_the_one_planned():
     """A use case can carry an unparseable algorithm string.
 
-    ``UseCaseGenerator._use_case_from_suggestion`` copies a free-form
-    analyzer suggestion into ``graph_algorithms`` verbatim. The template
-    generator cannot parse it, falls back to the use-case-type mapping,
-    and something else runs. Reporting the planned name would state an
-    algorithm that never executed (NFR-19).
+    The template generator cannot parse it, falls back to the
+    use-case-type mapping, and something else runs. Reporting the planned
+    name would state an algorithm that never executed (NFR-19).
     """
 
     use_case = _use_case("UC-S01", "Household resolution", "Accounts cluster.", [])
@@ -341,3 +339,61 @@ def test_the_agent_carries_the_template_s_real_scope_into_the_report():
     summary = _discovery_summary(state.reports[0])
     assert "- **Scoped to:** Person, KNOWS" in summary
     assert "- **Requested but not applied:** Household" in summary
+
+
+def _report_through_the_pipeline(suggestion_type: str):
+    """Analyzer suggestion -> use case -> template -> report, nothing stubbed
+    but the engine's result."""
+    from graph_analytics_ai.ai.documents.models import ExtractedRequirements
+    from graph_analytics_ai.ai.generation.use_cases import UseCaseGenerator
+    from graph_analytics_ai.ai.schema.models import GraphSchema, SchemaAnalysis
+    from graph_analytics_ai.ai.templates.generator import TemplateGenerator
+
+    schema = GraphSchema(database_name="demo")
+    use_cases = UseCaseGenerator().generate(
+        ExtractedRequirements(documents=[]),
+        SchemaAnalysis(
+            schema=schema,
+            description="",
+            suggested_analyses=[
+                {"type": suggestion_type, "title": "Key people", "reason": "r"}
+            ],
+        ),
+    )
+    templates = TemplateGenerator(graph_name="g").generate_templates(use_cases, schema)
+    state = AgentState()
+    state.use_cases = use_cases
+    state.templates = templates
+    context = _context(use_cases)
+    context["use_case"] = ReportingAgent._use_case_lookup(state, context)[
+        templates[0].name
+    ]
+    context["workflow"] = {"discovery_mode": False}
+    report = ReportGenerator(
+        use_llm_interpretation=False, enable_charts=False
+    ).generate_report(_result(templates[0].name), context)
+    overview = next(s for s in report.sections if s.title == "1. Overview")
+    return use_cases[0], templates[0], overview.content
+
+
+def test_a_reader_of_any_report_is_told_about_a_substitution():
+    """Not only of a discovery report: the note is in the Overview, which every
+    report has (FR-18a)."""
+
+    use_case, template, overview = _report_through_the_pipeline("closeness")
+
+    assert use_case.graph_algorithms == ["pagerank"]
+    assert template.metadata["algorithms"] == ["pagerank"]
+    assert template.metadata["algorithm_substituted_from"] == ["closeness"]
+    assert (
+        "**Planned algorithm:** closeness. The Graph Analytics Engine has no "
+        "algorithm named closeness. pagerank ran instead."
+    ) in overview
+
+
+def test_a_report_with_no_substitution_mentions_none():
+    use_case, template, overview = _report_through_the_pipeline("page_rank")
+
+    assert use_case.graph_algorithms == ["pagerank"]
+    assert "algorithm_substituted_from" not in template.metadata
+    assert "Planned algorithm" not in overview

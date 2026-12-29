@@ -151,6 +151,12 @@ class ReportGenerator:
                     # None means "not known", which the summary reports as
                     # silence; [] means "ran over the whole graph".
                     "applied_collections": use_case_ctx.get("applied_collections"),
+                    "algorithm_substituted_from": list(
+                        use_case_ctx.get("algorithm_substituted_from") or []
+                    ),
+                    "algorithm_unrunnable_names": list(
+                        use_case_ctx.get("algorithm_unrunnable_names") or []
+                    ),
                 }
 
         # Extract metrics from results
@@ -205,10 +211,8 @@ class ReportGenerator:
             title = selected.get("title") or selected.get("id") or "this analysis"
             lines.append(f"**Analysis selected:** {title}")
 
-            # The algorithm that RAN, not the one the plan named. A use case
-            # can carry an unparseable algorithm string (a free-form analyzer
-            # suggestion), in which case the template generator silently falls
-            # back to the use-case-type mapping and something else executes.
+            # The algorithm that RAN, not the one the plan named; the overview
+            # below says so when the two differ.
             if report.algorithm:
                 lines.append(f"- **Algorithm:** {report.algorithm}")
 
@@ -276,6 +280,25 @@ class ReportGenerator:
             lines.append("")
 
         return "\n".join(lines).strip() or "_No discovery summary available._"
+
+    @staticmethod
+    def _substitution_note(report: AnalysisReport) -> str:
+        """Say that something other than the planned algorithm ran (FR-18a)."""
+        selected = report.metadata.get("selected_analysis") or {}
+        planned = selected.get("algorithm_substituted_from")
+        if not planned:
+            return ""
+        unrunnable = selected.get("algorithm_unrunnable_names")
+        why = (
+            f" The Graph Analytics Engine has no algorithm named "
+            f"{', '.join(unrunnable)}."
+            if unrunnable
+            else ""
+        )
+        return (
+            f"**Planned algorithm:** {', '.join(planned)}.{why} "
+            f"{report.algorithm} ran instead."
+        )
 
     @property
     def industry(self) -> str:
@@ -1802,9 +1825,11 @@ Provide ONLY the reformatted insights, nothing else."""
     ) -> str:
         """Create overview section content."""
         job = execution_result.job
+        substitution = self._substitution_note(report)
 
         lines = [
             f"**Algorithm:** {job.algorithm}",
+            *([substitution] if substitution else []),
             f"**Job ID:** {job.job_id}",
             (
                 f"**Execution Time:** {job.execution_time_seconds:.2f}s"

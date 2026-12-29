@@ -5,12 +5,15 @@ Generates actionable graph analytics use cases that map requirements
 to specific analytics algorithms and expected outputs.
 """
 
+import logging
 from dataclasses import dataclass, field
 from typing import List, Optional, Dict, Any
 from enum import Enum
 
 from ..documents.models import ExtractedRequirements, Requirement, Priority
 from ..schema.models import SchemaAnalysis
+
+logger = logging.getLogger(__name__)
 
 
 class UseCaseType(Enum):
@@ -59,6 +62,10 @@ class UseCase:
 
     graph_algorithms: List[str] = field(default_factory=list)
     """Suggested algorithms (e.g., PageRank, WCC, Label Propagation)."""
+
+    requested_algorithms: List[str] = field(default_factory=list)
+    """What the source asked for, when ``graph_algorithms`` is a substitute
+    because the engine has no such algorithm (FR-18a). Empty otherwise."""
 
     data_needs: List[str] = field(default_factory=list)
     """What data/collections are needed."""
@@ -178,6 +185,9 @@ class UseCaseGenerator:
         schema_analysis: SchemaAnalysis,
     ) -> Optional[UseCase]:
         """Create use case from schema analysis suggestion."""
+        # Imported here because the templates package imports this module.
+        from ..templates.generator import USE_CASE_TO_ALGORITHM, resolve_algorithm_name
+
         sug_type = suggestion.get("type", "analysis")
         title = suggestion.get("title", f"Graph Analysis {index + 1}")
         reason = suggestion.get("reason", "")
@@ -205,6 +215,22 @@ class UseCaseGenerator:
         print(f"  Suggestion type: {sug_type}")
         print(f"  Final use case type: {use_case_type}")
 
+        # FR-18a: the suggestion's type is free text from the schema analyzer,
+        # so it may name something the engine does not implement.
+        algorithm = resolve_algorithm_name(sug_type)
+        requested: List[str] = []
+        if algorithm is None:
+            algorithm = USE_CASE_TO_ALGORITHM[use_case_type][0]
+            if suggestion.get("type"):
+                requested = [str(sug_type)]
+                logger.warning(
+                    "Suggestion %r asks for %r, which the engine does not "
+                    "implement; using %s",
+                    title,
+                    sug_type,
+                    algorithm.value,
+                )
+
         # Infer data needs from schema
         data_needs = []
         if schema_analysis.key_entities:
@@ -223,7 +249,8 @@ class UseCaseGenerator:
             use_case_type=use_case_type,
             priority=Priority.MEDIUM,
             related_requirements=[],
-            graph_algorithms=[sug_type],
+            graph_algorithms=[algorithm.value],
+            requested_algorithms=requested,
             data_needs=data_needs,
             expected_outputs=[f"{title} results"],
             success_metrics=[],

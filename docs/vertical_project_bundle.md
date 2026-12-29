@@ -40,14 +40,14 @@ use_cases:
     type: centrality                       # a UseCaseType; unknown -> pattern + warning
     priority: high                         # critical|high|medium|low; unknown -> medium
     description: Optional prose.
-    algorithms: [pagerank]
+    algorithms: [pagerank]                 # unsupported names -> dropped + warning
     data_needs: [Audience, targets]
     expected_outputs: [ranked audience list]
     success_metrics: ["top-50 reviewed"]
 
 templates:
   - name: PageRank on Audience             # required
-    algorithm: pagerank                    # required
+    algorithm: pagerank                    # required; unsupported -> skipped + warning
     description: Optional prose.
     parameters: {damping_factor: 0.85}
     config: {graph_name: adtech_graph}

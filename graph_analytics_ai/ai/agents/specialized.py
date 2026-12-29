@@ -1367,7 +1367,17 @@ Remember: Business stakeholders need insights they can act on immediately, not j
             applied = list(getattr(config, "vertex_collections", None) or []) + list(
                 getattr(config, "edge_collections", None) or []
             )
-            lookup[str(name)] = {**entry, "applied_collections": applied}
+            metadata = getattr(template, "metadata", None) or {}
+            lookup[str(name)] = {
+                **entry,
+                "applied_collections": applied,
+                "algorithm_substituted_from": metadata.get(
+                    "algorithm_substituted_from"
+                ),
+                "algorithm_unrunnable_names": metadata.get(
+                    "algorithm_unrunnable_names"
+                ),
+            }
         return lookup
 
     @staticmethod

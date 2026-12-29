@@ -1,11 +1,9 @@
 """FR-18a: a template may not store a planned algorithm that contradicts the
 one it will run.
 
-``UseCaseGenerator._use_case_from_suggestion`` copies the schema analyzer's
-free-form ``suggestion["type"]`` into ``graph_algorithms`` unchecked, so a use
-case can name something the engine has no implementation of. Selection then
-falls back to the use-case-type mapping and a different algorithm runs. The
-template used to keep both values and say nothing.
+A use case can name something the engine has no implementation of. Selection
+then falls back to the use-case-type mapping and a different algorithm runs.
+The template used to keep both values and say nothing.
 """
 
 import logging
