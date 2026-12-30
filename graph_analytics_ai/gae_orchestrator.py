@@ -18,7 +18,7 @@ import threading
 import time
 import json
 from dataclasses import dataclass, field, asdict
-from typing import Optional, Dict, List, Any, Sequence, Set
+from typing import Optional, Callable, Dict, List, Any, Sequence, Set
 from datetime import datetime
 from enum import Enum
 
@@ -27,6 +27,11 @@ from .gae_connection import get_gae_connection, GAEConnectionBase
 from .db_connection import get_db_connection
 from .config import get_arango_config
 from .constants import DEFAULT_JOB_TIMEOUT, DEFAULT_POLL_INTERVAL
+
+
+class ResultValidationError(ValueError):
+    """The stored results are wrong. Running the same analysis again on another
+    engine would only store the same results again, so it is never retried."""
 
 
 class AnalysisStatus(Enum):
@@ -464,7 +469,11 @@ class GAEOrchestrator:
             )
         self._log(f"{found} {advice}", "WARN")
 
-    def run_analysis(self, config: AnalysisConfig) -> AnalysisResult:
+    def run_analysis(
+        self,
+        config: AnalysisConfig,
+        cancel_requested: Optional[Callable[[], bool]] = None,
+    ) -> AnalysisResult:
         """
         Run a complete analysis workflow.
 
@@ -478,6 +487,8 @@ class GAEOrchestrator:
 
         Args:
             config: Analysis configuration
+            cancel_requested: Asked before each retry. When True, the result is
+                the failure that would have been retried.
 
         Returns:
             AnalysisResult with complete information
@@ -504,6 +515,9 @@ class GAEOrchestrator:
 
         while attempt < max_attempts:
             if attempt > 0:
+                if cancel_requested is not None and cancel_requested():
+                    self._log("Cancelled: not retrying", "WARN")
+                    break
                 result.retry_count = attempt
                 self._log(f"Retry attempt {attempt}/{config.max_retries}")
 
@@ -552,12 +566,12 @@ class GAEOrchestrator:
                 self._log(f"✗ Analysis failed: {e}", "ERROR")
 
                 # Check if error is retryable
-                is_retryable = self._is_retryable_error(str(e))
+                rejected = isinstance(e, ResultValidationError)
+                is_retryable = not rejected and self._is_retryable_error(str(e))
 
                 if not is_retryable:
-                    self._log(
-                        "Error is not retryable (configuration/setup issue)", "ERROR"
-                    )
+                    kind = "results rejected" if rejected else "configuration/setup"
+                    self._log(f"Error is not retryable ({kind})", "ERROR")
                     self._log("Fix the issue and try again", "ERROR")
                     break  # Don't retry configuration errors
 
@@ -1111,7 +1125,7 @@ class GAEOrchestrator:
             result: AnalysisResult to validate
 
         Raises:
-            ValueError: If validation fails
+            ResultValidationError: If validation fails
         """
         if not result.results_stored or result.documents_updated == 0:
             self._log("Skipping validation - no results stored")
@@ -1137,7 +1151,7 @@ class GAEOrchestrator:
                     actual_fields = set()
                     for doc in samples:
                         actual_fields.update(doc.keys())
-                    raise ValueError(
+                    raise ResultValidationError(
                         f"Results missing expected field '{expected_field}'. "
                         f"Found fields: {sorted(actual_fields)}"
                     )
@@ -1161,7 +1175,7 @@ class GAEOrchestrator:
 
                 # If every vertex is its own component, WCC didn't actually run
                 if len(components) > 0 and len(components) == len(vertex_ids):
-                    raise ValueError(
+                    raise ResultValidationError(
                         f"WCC/SCC validation failed: Every vertex is its own component "
                         f"({len(components)} components for {len(vertex_ids)} vertices). "
                         f"This suggests the algorithm didn't run properly or result field is incorrect."
@@ -1192,7 +1206,7 @@ class GAEOrchestrator:
 
                 if excluded_collections:
                     unique_excluded = set(excluded_collections)
-                    raise ValueError(
+                    raise ResultValidationError(
                         f"Results contain documents from excluded collections: {unique_excluded}. "
                         f"Expected only: {allowed_collections}. "
                         f"This suggests load_graph included collections beyond those specified."

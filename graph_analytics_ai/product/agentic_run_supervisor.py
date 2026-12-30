@@ -48,6 +48,7 @@ from ..ai.tracing import TraceEvent, TraceEventType
 from .profile_connection import (
     STARTED_BY_KEY,
     is_platform_login,
+    on_same_cluster,
     open_as_platform_user,
     uses_platform_login,
 )
@@ -898,8 +899,11 @@ class AgenticRunSupervisor:
         """The engine login of a platform-login run (NFR-24 (d)).
 
         ``None`` for a run on a password profile, whose analyses use the
-        deployment's configured engine login. Called after
-        :meth:`_build_db_connection`, which has refused a run without a starter.
+        deployment's configured engine login on the profile's own database.
+        Those engines read the deployment's cluster, so a profile for another one
+        is refused: they would analyze a database of the same name there, or
+        start only to find none. Called after :meth:`_build_db_connection`, which
+        has refused a run without a starter.
         """
 
         graph_profile = self._service.repository.get_graph_profile(run.graph_profile_id)
@@ -907,6 +911,15 @@ class AgenticRunSupervisor:
             graph_profile.connection_profile_id
         )
         if not uses_platform_login(connection_profile):
+            engines_at = (os.getenv("ARANGO_ENDPOINT") or "").strip()
+            if engines_at and not on_same_cluster(
+                connection_profile.endpoint, engines_at
+            ):
+                raise RuntimeError(
+                    f"This service's graph engines read {engines_at}, but the run's "
+                    f"connection is to {connection_profile.endpoint}. No engine was "
+                    "started. Use a connection to the same cluster"
+                )
             return None
 
         from ..gae_connection import get_platform_gae_connection

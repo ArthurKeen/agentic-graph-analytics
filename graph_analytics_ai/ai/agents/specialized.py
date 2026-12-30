@@ -33,7 +33,8 @@ from .base import (
     handle_agent_errors,
     handle_agent_errors_async,
 )
-from .constants import AgentNames, AgentDefaults
+from .cancellation import WorkflowCancelled, _is_cancel_requested
+from .constants import AgentNames, AgentDefaults, WorkflowSteps
 
 
 class SchemaAnalysisAgent(SpecializedAgent):
@@ -906,6 +907,21 @@ def _execution_result_outputs(results) -> dict:
     return outputs
 
 
+def _cancelled_during_execution(
+    results: List[ExecutionResult], planned: int
+) -> WorkflowCancelled:
+    """What to raise when a cancel leaves some analyses unstarted.
+
+    Names the collections already written: they stay in the user's database,
+    and a cancelled step records no outputs that would list them.
+    """
+    during = f"{len(results)} of {planned} analyses run"
+    stored = [r.job.result_collection for r in results if r.success]
+    if stored:
+        during += f", results in {', '.join(stored)}"
+    return WorkflowCancelled(WorkflowSteps.EXECUTION, during=during)
+
+
 class ExecutionAgent(SpecializedAgent):
     """
     Agent specialized in analysis execution.
@@ -960,8 +976,14 @@ Your goal: Execute analyses reliably and efficiently."""
         )
         templates_to_run = state.templates[:max_executions]
 
+        def cancelled() -> bool:
+            return _is_cancel_requested(state.metadata.get("_cancel_token"))
+
         results = []
         for template in templates_to_run:
+            if cancelled():
+                state.execution_results = results
+                raise _cancelled_during_execution(results, len(templates_to_run))
             self.log(f"Executing: {template.name}")
             result = self.executor.execute_template(
                 template,
@@ -969,6 +991,7 @@ Your goal: Execute analyses reliably and efficiently."""
                 epoch_id=state.metadata.get("epoch_id"),
                 requirements_id=state.metadata.get("requirements_id"),
                 use_case_id=state.metadata.get("use_case_id"),
+                cancel_requested=cancelled,
             )
             results.append(result)
 
@@ -1030,8 +1053,13 @@ Your goal: Execute analyses reliably and efficiently."""
         semaphore = asyncio.Semaphore(limit)
         self.log(f"Executing {len(templates_to_run)} analyses, " f"{limit} at a time")
 
+        def cancelled() -> bool:
+            return _is_cancel_requested(state.metadata.get("_cancel_token"))
+
         async def _run(template):
             async with semaphore:
+                if cancelled():
+                    return None
                 self.log(f"Starting: {template.name}")
                 loop = asyncio.get_event_loop()
                 return await loop.run_in_executor(
@@ -1042,6 +1070,7 @@ Your goal: Execute analyses reliably and efficiently."""
                     state.metadata.get("epoch_id"),
                     state.metadata.get("requirements_id"),
                     state.metadata.get("use_case_id"),
+                    cancelled,
                 )
 
         # return_exceptions keeps one blown-up analysis from cancelling the rest;
@@ -1051,6 +1080,8 @@ Your goal: Execute analyses reliably and efficiently."""
         )
         results = []
         for template, item in zip(templates_to_run, raw):
+            if item is None:
+                continue  # cancelled before it started
             if isinstance(item, BaseException):
                 self.log(
                     f"✗ {template.name} raised: {type(item).__name__}: {item}",
@@ -1089,6 +1120,8 @@ Your goal: Execute analyses reliably and efficiently."""
                 self.log(f"✗ {template_name} failed: {result.error}", "error")
 
         state.execution_results = list(results)
+        if len(results) < len(templates_to_run):
+            raise _cancelled_during_execution(results, len(templates_to_run))
         await state.mark_step_complete_async("execution")
 
         successful = sum(1 for r in results if r.success)

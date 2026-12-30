@@ -6,63 +6,13 @@ Coordinates all specialized agents and manages workflow execution.
 
 import asyncio
 import time
-from typing import Any, Callable, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional
 
 from ..llm.base import LLMProvider
 from ..tracing import TraceEventType
 from .base import Agent, AgentType, AgentMessage, AgentState
+from .cancellation import CancelToken, WorkflowCancelled, _is_cancel_requested
 from .constants import AgentNames, WorkflowSteps
-
-
-class WorkflowCancelled(Exception):
-    """Raised when a cooperative cancel token is set mid-workflow.
-
-    The orchestrator checks the cancel token between steps. If it is
-    set, the orchestrator raises this exception so the caller (the
-    product-layer ``AgenticRunSupervisor``) can surface a ``cancelled``
-    status without confusing the failure with an agent error. Carries
-    the step name where cancellation was observed so audit logs can
-    distinguish "cancelled before step N" from "step N raised".
-    """
-
-    def __init__(self, observed_at_step: Optional[str] = None) -> None:
-        self.observed_at_step = observed_at_step
-        suffix = (
-            f" (observed before step={observed_at_step})" if observed_at_step else ""
-        )
-        super().__init__(f"workflow cancelled by cooperative cancel token{suffix}")
-
-
-# A cancel token is anything truthy when the caller wants to cancel.
-# Most callers will pass a ``threading.Event`` and we'll call ``.is_set()``,
-# but plain callables and even raw booleans are accepted so unit tests can
-# stay lightweight.
-CancelToken = Union[Callable[[], bool], Any]
-
-
-def _is_cancel_requested(token: Optional[CancelToken]) -> bool:
-    """Inspect a cancel token in a duck-typed way.
-
-    Accepts None, ``threading.Event``-likes (with ``.is_set()``), plain
-    callables, and bare booleans. Anything we can't recognize as a
-    cancellation signal is treated as "not cancelled" so a misuse never
-    accidentally aborts a real run.
-    """
-
-    if token is None:
-        return False
-    if callable(token):
-        try:
-            return bool(token())
-        except Exception:  # noqa: BLE001
-            return False
-    is_set = getattr(token, "is_set", None)
-    if callable(is_set):
-        try:
-            return bool(is_set())
-        except Exception:  # noqa: BLE001
-            return False
-    return bool(token)
 
 
 class OrchestratorAgent(Agent):
@@ -479,6 +429,8 @@ cost, and providing clear diagnostics on any failures."""
         step_started = time.monotonic()
         try:
             response = agent.process(task_message, state)
+        except WorkflowCancelled:
+            raise  # not a failure: the supervisor marks the step cancelled
         except Exception as exc:
             self._emit_step_event(TraceEventType.AGENT_ERROR, step, error=str(exc))
             raise
@@ -558,8 +510,8 @@ cost, and providing clear diagnostics on any failures."""
             database_config: Database configuration
             cancel_token: Optional cooperative cancel token. The
                 orchestrator checks this before delegating to each
-                agent in the message-driven path; if set, raises
-                ``WorkflowCancelled``.
+                agent in the message-driven path, and the execution agent
+                before each analysis; if set, raises ``WorkflowCancelled``.
 
         Returns:
             Final workflow state
@@ -773,6 +725,8 @@ cost, and providing clear diagnostics on any failures."""
                 response = await loop.run_in_executor(
                     None, agent.process, task_message, state
                 )
+        except WorkflowCancelled:
+            raise  # not a failure: the supervisor marks the step cancelled
         except Exception as exc:
             self._emit_step_event(TraceEventType.AGENT_ERROR, step, error=str(exc))
             raise

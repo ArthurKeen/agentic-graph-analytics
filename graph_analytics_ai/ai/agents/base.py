@@ -14,6 +14,7 @@ from functools import wraps
 
 from ..llm.base import LLMProvider
 from ..llm.traced import trace_llm_calls
+from .cancellation import WorkflowCancelled
 
 
 def handle_agent_errors(func):
@@ -44,6 +45,8 @@ def handle_agent_errors(func):
     ) -> "AgentMessage":
         try:
             return func(self, message, state)
+        except WorkflowCancelled:
+            raise  # an error message would make the orchestrator retry the step
         except Exception as e:
             # Log the error
             self.log(f"Error: {e}", "error")
@@ -78,6 +81,8 @@ def handle_agent_errors_async(func):
     ) -> "AgentMessage":
         try:
             return await func(self, message, state)
+        except WorkflowCancelled:
+            raise  # an error message would make the orchestrator retry the step
         except Exception as e:
             # Log the error
             self.log(f"Error: {e}", "error")

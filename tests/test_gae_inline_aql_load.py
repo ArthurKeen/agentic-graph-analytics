@@ -282,7 +282,7 @@ class _FakeOrchestrator:
     def __init__(self, projection):
         self._projection = projection
 
-    def run_analysis(self, config):
+    def run_analysis(self, config, cancel_requested=None):
         return AnalysisResult(
             config=config,
             status=AnalysisStatus.CLEANING_UP,

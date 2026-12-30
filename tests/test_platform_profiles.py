@@ -11,6 +11,7 @@ python-arango objects and each request's acting user is observable.
 import importlib.util
 import os
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -86,7 +87,7 @@ class _RecordingConnector:
 
     def __call__(self, **kwargs):
         self.calls.append(kwargs)
-        return object()
+        return SimpleNamespace(name=kwargs["database"])
 
 
 def _seed(secret_refs, database="sales"):

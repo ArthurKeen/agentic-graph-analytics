@@ -23,6 +23,8 @@ from graph_analytics_ai.gae_connection import (
 )
 from graph_analytics_ai.platform_auth import SidecarError
 from graph_analytics_ai.product.agentic_run_supervisor import AgenticRunSupervisor
+from graph_analytics_ai.product.models import WorkflowRunStatus
+from graph_analytics_ai.product.profile_connection import on_same_cluster
 
 from .test_platform_profiles import (  # noqa: F401 - fixtures
     PLATFORM_REFS,
@@ -155,6 +157,11 @@ def _template():
     )
 
 
+class _LLMFactory:
+    def for_workspace(self, workspace_id):
+        return _NoLLM()
+
+
 def _executor_of_a_run(secret_refs):
     """The executor a real supervisor and a real runner build for a run."""
     service, repository, run = _seed_run(secret_refs)
@@ -164,10 +171,6 @@ def _executor_of_a_run(secret_refs):
     def factory(**kwargs):
         built.append(AgenticWorkflowRunner(**kwargs))
         raise RuntimeError("built; nothing to run")
-
-    class _LLMFactory:
-        def for_workspace(self, workspace_id):
-            return _NoLLM()
 
     supervisor = AgenticRunSupervisor(
         service=service,
@@ -198,11 +201,54 @@ class TestRun:
         assert executor.orchestrator.db.name == "sales"
         assert executor.db.name == "sales"
 
-    def test_a_password_profile_still_uses_the_deployments_engine_login(
-        self, fake  # noqa: F811
+    def test_a_password_profile_uses_the_deployments_engine_login_on_its_own_database(
+        self, fake, monkeypatch  # noqa: F811
     ):
+        monkeypatch.setenv("ARANGO_ENDPOINT", "https://platform.example:8529")
+        monkeypatch.setenv("ARANGO_DATABASE", "aga_workspace")
         executor = _executor_of_a_run(PASSWORD_REFS)
 
         assert executor.orchestrator.gae is None
-        assert executor.orchestrator.db is None
-        assert executor.db is None
+        # What is loaded, where results are written, and where they are read from.
+        assert executor._template_to_config(_template()).database == "sales"
+        assert executor.orchestrator.db.name == "sales"
+        assert executor.db.name == "sales"
+
+    def test_a_password_profile_for_another_cluster_is_refused(
+        self, fake, monkeypatch  # noqa: F811
+    ):
+        """The engines would read a database of that name on the wrong cluster."""
+        monkeypatch.setenv("ARANGO_ENDPOINT", "https://other.example")
+        service, repository, run = _seed_run(PASSWORD_REFS)
+        service.start_workflow_run(run.run_id)
+        supervisor = AgenticRunSupervisor(
+            service=service,
+            runner_factory=lambda **_: pytest.fail("the run went ahead"),
+            llm_provider_factory=_LLMFactory(),
+            max_workers=1,
+        )
+        try:
+            supervisor.submit(run.run_id)
+            supervisor._handles[run.run_id].future.result(timeout=10)
+        finally:
+            supervisor.shutdown()
+
+        failed = repository.get_workflow_run(run.run_id)
+        assert failed.status is WorkflowRunStatus.FAILED
+        assert "read https://other.example" in failed.errors[-1]
+        assert "https://platform.example" in failed.errors[-1]
+
+
+@pytest.mark.parametrize(
+    "endpoint, same",
+    [
+        ("https://DB.example:8529", True),
+        ("db.example", True),
+        ("https://db.example/", True),
+        ("https://db.example:8530", False),
+        ("https://db2.example:8529", False),
+    ],
+)
+def test_on_same_cluster(endpoint, same):
+    assert on_same_cluster(endpoint, "http://db.example:8529") is same
+    assert on_same_cluster("http://127.0.0.1:8529", "http://localhost:8529")

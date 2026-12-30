@@ -74,6 +74,12 @@ _spec.loader.exec_module(_service_test_module)
 FakeProductRepository = _service_test_module.FakeProductRepository
 
 
+@pytest.fixture(autouse=True)
+def engines_on_the_profiles_cluster(monkeypatch):
+    """Runs on a connection to another cluster than the engines' are refused."""
+    monkeypatch.setenv("ARANGO_ENDPOINT", "http://arango")
+
+
 # ---------------------------------------------------------------------------
 # Test doubles
 # ---------------------------------------------------------------------------

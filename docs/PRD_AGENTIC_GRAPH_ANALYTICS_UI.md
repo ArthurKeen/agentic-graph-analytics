@@ -826,7 +826,7 @@ version without losing prior context, audit trail, or domain.
 
 - **FR-27:** Users can launch traditional, agentic, and parallel agentic workflows.
   *(Implemented: `AgenticRunSupervisor._execute_runner`
-  (`graph_analytics_ai/product/agentic_run_supervisor.py:582`) runs an agentic run's analyses
+  (`graph_analytics_ai/product/agentic_run_supervisor.py:583`) runs an agentic run's analyses
   one at a time and a parallel agentic run's up to `GAE_MAX_CONCURRENT_ANALYSES` at a time.
   `run_async(enable_parallelism=False)` runs one at a time too: the orchestrator passes the
   mode to each agent in its task message, so an agent that fans out inside its own step
@@ -836,9 +836,9 @@ version without losing prior context, audit trail, or domain.
 - **FR-29:** Users can view run progress and GAE job IDs. *(Implemented: job ids
   lived only on `ExecutionResult.job` inside the runner. `ExecutionAgent` now reports
   `gae_job_ids` / `graph_ids` / `result_collections`
-  (`graph_analytics_ai/ai/agents/specialized.py:905`), and the orchestrator forwards a
+  (`graph_analytics_ai/ai/agents/specialized.py:906`), and the orchestrator forwards a
   whitelisted subset of agent response content onto `STEP_END` (the `_STEP_OUTPUT_KEYS`
-  whitelist, `graph_analytics_ai/ai/agents/orchestrator.py:361` and `:412`). The whitelist is
+  whitelist, `graph_analytics_ai/ai/agents/orchestrator.py:311` and `:412`). The whitelist is
   deliberate — responses can carry whole templates and rendered reports, and every forwarded
   value is persisted on the WorkflowStep row. `StepStatusReporter` already surfaced step
   outputs, so the existing step-detail panel renders them with no UI change.)*
@@ -856,7 +856,7 @@ version without losing prior context, audit trail, or domain.
 - **FR-31:** Completed executions are recorded in the Analysis Catalog.
   *(Implemented: `AgenticRunSupervisor` captures the runner's returned
   `AgentState` and calls `ProductService.record_workflow_analysis_executions`
-  (`graph_analytics_ai/product/agentic_run_supervisor.py:725`). The service
+  (`graph_analytics_ai/product/agentic_run_supervisor.py:726`). The service
   mirrors each GAE result into the workspace-scoped product catalog and
   appends its ID to `WorkflowRun.analysis_execution_ids`
   (`graph_analytics_ai/product/service.py:1991` and `:1996`). Recording is
@@ -910,14 +910,14 @@ FR-31b/FR-31c and FR-34.
   (`record_workflow_analysis_executions`), not the agent runner, so no trace event can carry
   it — rather than invent a fake runner phase, the supervisor drives the row directly where
   the work happens (`_update_catalog_step`,
-  `graph_analytics_ai/product/agentic_run_supervisor.py:640`). A catalog failure fails only
+  `graph_analytics_ai/product/agentic_run_supervisor.py:641`). A catalog failure fails only
   that step: the analysis itself succeeded, so the run stays COMPLETED with a warning.)*
 - **FR-34:** The DAG supports parallel branches for parallel agentic workflows.
   *(Implemented: `_run_parallel_workflow` was fully written and never reached —
   the supervisor called the sync `runner.run()` and the service folded
   `parallel_agentic` to `agentic` before dispatch. Both are fixed:
   `AgenticRunSupervisor._execute_runner`
-  (`graph_analytics_ai/product/agentic_run_supervisor.py:582`) routes
+  (`graph_analytics_ai/product/agentic_run_supervisor.py:583`) routes
   PARALLEL_AGENTIC through `run_async` on a per-run event loop (worker threads
   have none), degrading to the sequential path if a runner lacks `run_async`.
   `_build_canonical_agentic_dag(parallel=True)`
@@ -1400,7 +1400,7 @@ older requirement, this section wins.
     over unchanged data re-runs as a no-op and reuses the same collection,
     satisfying the "reusable across runs" half of this requirement.
     *(Coded: `_materialize_projections`,
-    `graph_analytics_ai/gae_orchestrator.py:734`; strategy chain resolved from `load_strategy` at `graph_analytics_ai/gae_orchestrator.py:809`. A materialization failure falls through to the
+    `graph_analytics_ai/gae_orchestrator.py:748`; strategy chain resolved from `load_strategy` at `graph_analytics_ai/gae_orchestrator.py:823`. A materialization failure falls through to the
     next tier rather than failing the run. PARTIAL: it cannot succeed as written. Its
     AQL uses `@value`, which is never bound; its `_proj_` names are reserved for system
     collections; and its edges would still point at the source collections' vertices.)*
@@ -1587,7 +1587,7 @@ older requirement, this section wins.
   applied is named as such rather than passed off as the scope, and where the scope cannot be
   determined it is left unstated (NFR-19). Each report is matched to its use case through the
   template that produced it (`_use_case_for_result`,
-  `graph_analytics_ai/ai/agents/specialized.py:1396`) rather than by position in the results
+  `graph_analytics_ai/ai/agents/specialized.py:1429`) rather than by position in the results
   list: a failed execution used to shift every later report onto the previous analysis's
   reason, which was invisible while the context held only a title and becomes a false
   statement once it carries the reason. Where no sound match exists, nothing is claimed.)*
@@ -1607,7 +1607,7 @@ older requirement, this section wins.
   (`graph_analytics_ai/ai/reporting/generator.py:1270`); the error for unknown names
   (`graph_analytics_ai/ai/reporting/custom_verticals.py:199`); and the chip-design
   switch, for a schema with a vertex collection named `RTL_*` or `FSM_*`
-  (`graph_analytics_ai/ai/agents/specialized.py:1292`, and `:1519` for parallel
+  (`graph_analytics_ai/ai/agents/specialized.py:1325`, and `:1519` for parallel
   runs). The switch also applies when `generic` is passed explicitly. Runs started
   from the product UI do not offer the choice, so they use the default.)*
 
@@ -1649,7 +1649,7 @@ older requirement, this section wins.
   RUNNING forever; and GAE result rows carrying identifiers with no entity names, so reports
   described distributions without naming them and an LLM filled the gap by citing sectors the
   graph does not contain (closed: `AnalysisExecutor._attach_source_attributes`,
-  `graph_analytics_ai/ai/execution/executor.py:504`).)*
+  `graph_analytics_ai/ai/execution/executor.py:513`).)*
 - **NFR-20 (Identifiable build):** A running instance MUST report which build it
   is, from a single source. The version exposed by `/openapi.json` and
   `/healthz` MUST derive from the package `__version__` — never a literal — and
@@ -1746,7 +1746,7 @@ older requirement, this section wins.
   `EngineLease.release` (`graph_analytics_ai/engine_lease.py:92`) let analyses that
   run at once share one engine, which the last to finish deletes.
   `GAEOrchestrator._check_existing_engines`
-  (`graph_analytics_ai/gae_orchestrator.py:435`) names the engines it did not start.)*
+  (`graph_analytics_ai/gae_orchestrator.py:440`) names the engines it did not start.)*
 
 ### Performance
 
@@ -1848,7 +1848,7 @@ older requirement, this section wins.
   block of `healthz` (`graph_analytics_ai/product/fastapi_app.py:158`); verified live on
   prod.demo as v3.0.0-2. (b) done: a connection profile whose password reference is `{"kind":
   "platform_login"}` stores no secret, and every connection to a profile goes through
-  `graph_analytics_ai/product/profile_connection.py:125` (`open_profile_database`), which
+  `graph_analytics_ai/product/profile_connection.py:142` (`open_profile_database`), which
   opens it as the signed-in user named by the sidecar for each request
   (`graph_analytics_ai/product/fastapi_app.py:250`, `_dispatch_as_caller`); a user without
   access gets 403 naming the database, a request without a login 401. On the platform the
@@ -1858,9 +1858,9 @@ older requirement, this section wins.
   done: starting a run records who started it (`STARTED_BY_KEY`,
   `graph_analytics_ai/product/service.py:1202`) and the supervisor opens the run's graph as
   that user (`open_as_platform_user`,
-  `graph_analytics_ai/product/agentic_run_supervisor.py:878`). (d) coded, not
+  `graph_analytics_ai/product/agentic_run_supervisor.py:879`). (d) coded, not
   yet verified on a platform: a platform-login run gets an engine login for its starter
-  (`_build_gae_connection`, `graph_analytics_ai/product/agentic_run_supervisor.py:897`;
+  (`_build_gae_connection`, `graph_analytics_ai/product/agentic_run_supervisor.py:898`;
   `get_platform_gae_connection`, `graph_analytics_ai/gae_connection.py:2208`), and its analyses
   load from, store in and read results from the profile's own database rather than the
   deployment's `ARANGO_DATABASE`. Open question: nothing the platform documents says whether

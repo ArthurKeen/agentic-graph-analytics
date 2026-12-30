@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, Mapping, Optional
+from urllib.parse import urlsplit
 
 from ..platform_auth import (
     SidecarError,
@@ -120,6 +121,22 @@ def open_as_platform_user(
                 f"Could not open database {database!r} as {user!r}: {exc}"
             ) from exc
     return db
+
+
+def on_same_cluster(endpoint: str, other: str) -> bool:
+    """Whether two endpoints name the same server, as far as their text says.
+
+    A port only one of them gives is not a difference: the same deployment is
+    written with and without its default one.
+    """
+
+    def parts(url: str) -> tuple:
+        split = urlsplit(url if "://" in url else f"//{url}")
+        host = (split.hostname or "").lower()
+        return "localhost" if host in ("127.0.0.1", "::1") else host, split.port
+
+    (host, port), (other_host, other_port) = parts(endpoint), parts(other)
+    return host == other_host and (port == other_port or None in (port, other_port))
 
 
 def open_profile_database(

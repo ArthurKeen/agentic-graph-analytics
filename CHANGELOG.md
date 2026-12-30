@@ -79,6 +79,12 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   start while other engines are up, on Arango Managed Platform
 
 ### Fixed
+- A run no longer starts engines that cannot help it. Results rejected as wrong are not
+  computed again on up to three more engines, and cancelling takes effect before the next
+  analysis or retry instead of after all of them. The analysis under way still finishes
+- A run on a connection that uses a password analyzes that connection's database. It read
+  the deployment's own one. A connection to another cluster than the deployment's engines
+  use is refused before an engine starts
 - The deployed service never executed a run: it showed as running forever, because the
   bundle did not turn on the run supervisor. It now does, and it uses the self-managed
   engine API. Packaging also installs `aiohttp`, which parallel runs need with OpenRouter,

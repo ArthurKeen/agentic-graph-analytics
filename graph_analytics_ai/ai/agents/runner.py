@@ -88,9 +88,10 @@ class AgenticWorkflowRunner:
                 or the name in ./.graph-analytics/industry_vertical.json. Raises
                 ValueError if there is none by that name. A generic run still
                 switches to eda_ic_design for a chip-design schema.
-            gae_connection: Engine login for the analyses. With one, they load from
-                and store in ``db_connection``'s database. Without, both the login
-                and the database are the deployment's configured ones.
+            gae_connection: Engine login for the analyses (the deployment's
+                configured one if None). Either way they load from and store in
+                ``db_connection``'s database, so it must be on the cluster the
+                engines belong to.
         """
         self.db = db_connection or get_db_connection()
         self.llm_provider = llm_provider or create_llm_provider()
@@ -162,7 +163,7 @@ class AgenticWorkflowRunner:
                 trace_collector=self.trace_collector,
                 catalog=self.catalog,
                 gae_connection=self.gae_connection,
-                db_connection=self.db if self.gae_connection is not None else None,
+                db_connection=self.db,
             ),
             AgentNames.REPORTING_SPECIALIST: ReportingAgent(
                 llm_provider=self.llm_provider,
@@ -192,7 +193,8 @@ class AgenticWorkflowRunner:
             max_executions: Maximum number of analyses to execute
             cancel_token: Optional cooperative cancel token (e.g.
                 ``threading.Event``). The orchestrator polls between
-                steps; if set, raises ``WorkflowCancelled``.
+                steps, and the execution agent before each analysis and
+                retry; if set, raises ``WorkflowCancelled``.
 
         Returns:
             Final workflow state with all results

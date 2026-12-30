@@ -6,7 +6,7 @@ Provides high-level interface with monitoring and result collection.
 """
 
 from datetime import datetime
-from typing import List, Optional, Dict, Any
+from typing import Callable, List, Optional, Dict, Any
 import logging
 
 from ...gae_orchestrator import GAEOrchestrator, AnalysisConfig
@@ -114,6 +114,7 @@ class AnalysisExecutor:
         epoch_id: Optional[str] = None,
         requirements_id: Optional[str] = None,
         use_case_id: Optional[str] = None,
+        cancel_requested: Optional[Callable[[], bool]] = None,
     ) -> ExecutionResult:
         """
         Execute a single analysis template.
@@ -124,6 +125,7 @@ class AnalysisExecutor:
             epoch_id: Optional epoch ID (overrides default)
             requirements_id: Optional requirements ID (for lineage tracking)
             use_case_id: Optional use case ID (for lineage tracking)
+            cancel_requested: Asked before each retry; True stops retrying
 
         Returns:
             ExecutionResult with job info and results
@@ -149,7 +151,7 @@ class AnalysisExecutor:
         try:
             # Submit job
             job.status = ExecutionStatus.SUBMITTED
-            job_id = self._submit_job(analysis_config)
+            job_id = self._submit_job(analysis_config, cancel_requested)
             job.job_id = job_id
 
             if self.config.store_job_history:
@@ -348,18 +350,25 @@ class AnalysisExecutor:
 
         return config
 
-    def _submit_job(self, config: AnalysisConfig) -> str:
+    def _submit_job(
+        self,
+        config: AnalysisConfig,
+        cancel_requested: Optional[Callable[[], bool]] = None,
+    ) -> str:
         """
         Submit job to GAE.
 
         Args:
             config: Analysis configuration
+            cancel_requested: See :meth:`execute_template`
 
         Returns:
             Job ID
         """
         # Actually run the analysis using GAEOrchestrator
-        result = self.orchestrator.run_analysis(config)
+        result = self.orchestrator.run_analysis(
+            config, cancel_requested=cancel_requested
+        )
 
         # Store the result for later retrieval
         if not hasattr(self, "_analysis_results"):

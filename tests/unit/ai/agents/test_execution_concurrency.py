@@ -29,7 +29,7 @@ class _Tracker:
         self._hold = hold
         self._lock = threading.Lock()
 
-    def execute_template(self, template, wait, epoch, req, uc):
+    def execute_template(self, template, wait, epoch, req, uc, cancel_requested=None):
         # Hold the slot so overlap is observable. Without this the stub returns
         # before the next task starts and `peak` stays 1 whatever the bound is
         # — a test that passes for the wrong reason.
