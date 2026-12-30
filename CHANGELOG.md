@@ -26,6 +26,11 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   suggests analyses for specific types ("PageRank on Person via KNOWS"), describes the other
   graphs in the workspace, and marks where every statement in the draft came from. It asks
   about anything the schema analysis could not settle
+- On a graph that keeps many types in one collection, a run can analyze just the types a
+  use case names ("PageRank on Person via KNOWS"), and the autonomous planner is shown those
+  types. Vertices are narrowed only where the schema analysis knows what a relationship
+  connects. Needs an engine that supports `loaddataaql`; others load whole collections.
+  Not yet run against a live engine
 - Every row in the workspace's asset panel has a "More actions" button, so deleting a
   connection, graph profile or run, and retrying a run, no longer need a right-click
 

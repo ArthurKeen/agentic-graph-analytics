@@ -18,7 +18,7 @@ import threading
 import time
 import json
 from dataclasses import dataclass, field, asdict
-from typing import Optional, Dict, List, Any
+from typing import Optional, Dict, List, Any, Sequence, Set
 from datetime import datetime
 from enum import Enum
 
@@ -54,6 +54,8 @@ ALGORITHM_RESULT_FIELDS = {
 
 def build_aql_load_phases(
     projections: List[Dict[str, Any]],
+    vertex_collections: Sequence[str] = (),
+    edge_collections: Sequence[str] = (),
 ) -> List[Dict[str, Any]]:
     """Build ``loaddataaql`` ``phases`` from typed LPG projection specs.
 
@@ -63,12 +65,19 @@ def build_aql_load_phases(
     type. We emit one filtered AQL query per projection, returning the
     GAE-required ``{"vertices": [...]}`` / ``{"edges": [...]}`` shape.
 
+    A collection in ``vertex_collections`` or ``edge_collections`` that no
+    projection filters is loaded whole. Leaving it out would drop the plain
+    collections of a hybrid schema, or every edge of an LPG one whose edge
+    collections are dedicated.
+
     Vertices load in phase 1 and edges in phase 2 so edge endpoints
     reference already-loaded vertices (the GAE docs recommend this
     ordering). Returns ``[]`` when nothing usable is present.
     """
     vertex_queries: List[Dict[str, Any]] = []
     edge_queries: List[Dict[str, Any]] = []
+    filtered_vertices: Set[str] = set()
+    filtered_edges: Set[str] = set()
 
     for spec in projections or []:
         if not isinstance(spec, dict):
@@ -80,6 +89,7 @@ def build_aql_load_phases(
             continue
         kind = (spec.get("kind") or "node").lower()
         if kind == "edge":
+            filtered_edges.add(source)
             edge_queries.append(
                 {
                     "query": (
@@ -92,6 +102,7 @@ def build_aql_load_phases(
                 }
             )
         else:
+            filtered_vertices.add(source)
             vertex_queries.append(
                 {
                     "query": (
@@ -100,6 +111,24 @@ def build_aql_load_phases(
                         f"RETURN {{ vertices: [doc] }}"
                     ),
                     "bind_vars": {"value": value},
+                }
+            )
+
+    if not vertex_queries and not edge_queries:
+        return []
+    for name in vertex_collections:
+        if name not in filtered_vertices:
+            vertex_queries.append(
+                {"query": f"FOR doc IN `{name}` RETURN {{ vertices: [doc] }}"}
+            )
+    for name in edge_collections:
+        if name not in filtered_edges:
+            edge_queries.append(
+                {
+                    "query": (
+                        f"FOR doc IN `{name}` RETURN {{ edges: [{{ _key: doc._key, "
+                        f"_from: doc._from, _to: doc._to }}] }}"
+                    )
                 }
             )
 
@@ -363,7 +392,7 @@ class GAEOrchestrator:
         # same saving where the agents actually call.
         self.reuse_engine = reuse_engine
         self._engine = EngineLease(self._log)
-        self._shared_graph_ids: Dict[tuple, str] = {}
+        self._shared_graphs: Dict[tuple, tuple] = {}  # (graph id, projection)
 
         # Analysis tracking
         self.current_analysis: Optional[AnalysisResult] = None
@@ -578,7 +607,7 @@ class GAEOrchestrator:
         must not mask the error that caused the caller to shut down.
         """
 
-        self._shared_graph_ids.clear()
+        self._shared_graphs.clear()
         try:
             self._engine.close(self.gae)
             return True
@@ -602,7 +631,7 @@ class GAEOrchestrator:
         )
         result.deploy_time_seconds = (datetime.now() - deploy_start).total_seconds()
         if started:
-            self._shared_graph_ids.clear()  # they were loaded into another engine
+            self._shared_graphs.clear()  # they were loaded into another engine
             self._log(
                 f"✓ Engine deployed: {result.engine_id} ({result.deploy_time_seconds:.1f}s)"
             )
@@ -623,9 +652,20 @@ class GAEOrchestrator:
             result.config.graph_name,
             tuple(result.config.vertex_collections or []),
             tuple(result.config.edge_collections or []),
+            # Without these, "Person only" would be answered from a graph loaded
+            # for "Company only": both read the same collections.
+            tuple(
+                (
+                    p.get("kind"),
+                    p.get("source_collection"),
+                    p.get("discriminator_field"),
+                    p.get("discriminator_value"),
+                )
+                for p in result.config.lpg_projections or []
+            ),
         )
-        if self.reuse_engine and reuse_key in self._shared_graph_ids:
-            result.graph_id = self._shared_graph_ids[reuse_key]
+        if self.reuse_engine and reuse_key in self._shared_graphs:
+            result.graph_id, result.projection = self._shared_graphs[reuse_key]
             self._log(f"✓ Reusing loaded graph: {result.graph_id} (no reload)")
             return
         self._pending_graph_reuse_key = reuse_key
@@ -681,7 +721,10 @@ class GAEOrchestrator:
             f"✓ Graph loaded: {result.graph_id} ({result.load_time_seconds:.1f}s)"
         )
         if self.reuse_engine and getattr(self, "_pending_graph_reuse_key", None):
-            self._shared_graph_ids[self._pending_graph_reuse_key] = result.graph_id
+            self._shared_graphs[self._pending_graph_reuse_key] = (
+                result.graph_id,
+                result.projection,
+            )
             self._pending_graph_reuse_key = None
         if result.vertex_count:
             self._log(f"  Vertices: {result.vertex_count:,}")
@@ -771,7 +814,9 @@ class GAEOrchestrator:
         want_inline = bool(projections) and strategy in ("auto", "inline_aql")
 
         if want_inline and engine_supports_aql:
-            phases = build_aql_load_phases(projections)
+            phases = build_aql_load_phases(
+                projections, config.vertex_collections, config.edge_collections
+            )
             if phases:
                 try:
                     # vertex/edge attributes intentionally omitted: the load

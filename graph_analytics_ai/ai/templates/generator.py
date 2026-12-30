@@ -5,10 +5,11 @@ Converts use cases into executable GAE analysis templates.
 """
 
 import logging
-from typing import List, Optional, Dict, Any, Tuple
+from typing import AbstractSet, List, Optional, Dict, Any, Tuple
 
 from ..generation.use_cases import UseCase, UseCaseType
 from ..schema.models import GraphSchema, SchemaAnalysis
+from ..schema.typed_scope import resolve_typed_scope
 from .models import (
     AnalysisTemplate,
     AlgorithmType,
@@ -367,6 +368,15 @@ class TemplateGenerator:
                 f"{vertex_collections} / {edge_collections}"
             )
 
+        # FR-71: a use case may name types that share a collection with others.
+        typed_scope = resolve_typed_scope(
+            use_case, schema, schema_bundle, vertex_collections
+        )
+        if typed_scope is not None:
+            vertex_collections = typed_scope.vertex_collections
+            edge_collections = typed_scope.edge_collections
+            selection_metadata["typed_scope"] = typed_scope.names
+
         print("[TEMPLATE DEBUG] FINAL collections for template:")
         print(f"  Vertex collections ({len(vertex_collections)}): {vertex_collections}")
         print(f"  Edge collections ({len(edge_collections)}): {edge_collections}")
@@ -374,12 +384,16 @@ class TemplateGenerator:
         # Phase 6d (FR-71): plan LPG-style typed projections when the
         # source schema is LPG / hybrid. Generic collections become
         # per-type projection collections that GAE can consume natively.
-        # For PG sources (or when no bundle is provided) this returns
-        # an empty list and the template behaves identically to before.
+        # Without a typed scope there is nothing to filter on, so the
+        # collections are loaded whole.
         schema_kind, lpg_projections = self._plan_lpg_projections(
             schema_bundle=schema_bundle,
             vertex_collections=vertex_collections,
             edge_collections=edge_collections,
+            entity_types=typed_scope.entity_types if typed_scope else frozenset(),
+            relationship_types=(
+                typed_scope.relationship_types if typed_scope else frozenset()
+            ),
         )
 
         # Create template config
@@ -477,6 +491,8 @@ class TemplateGenerator:
         schema_bundle: Optional[Any],
         vertex_collections: List[str],
         edge_collections: List[str],
+        entity_types: Optional[AbstractSet[str]] = None,
+        relationship_types: Optional[AbstractSet[str]] = None,
     ) -> tuple:
         """Build a typed-projection plan for LPG / hybrid sources.
 
@@ -486,6 +502,9 @@ class TemplateGenerator:
         edges) the executor must materialize a per-type projection
         before launching the algorithm. This method generates the
         idempotent UPSERT-shaped AQL the executor can run verbatim.
+
+        ``entity_types`` and ``relationship_types`` limit the plan to those
+        types; None means every type in the collections.
 
         Returns ``(schema_kind, projections)``:
 
@@ -523,6 +542,8 @@ class TemplateGenerator:
                 continue
             if spec.get("style") != "LABEL":
                 continue
+            if entity_types is not None and logical_type not in entity_types:
+                continue
             source = spec.get("collectionName")
             field_name = spec.get("typeField")
             value = spec.get("typeValue")
@@ -555,6 +576,11 @@ class TemplateGenerator:
             if not isinstance(spec, dict):
                 continue
             if spec.get("style") != "GENERIC_WITH_TYPE":
+                continue
+            if (
+                relationship_types is not None
+                and logical_type not in relationship_types
+            ):
                 continue
             source = spec.get("edgeCollectionName")
             field_name = spec.get("typeField")

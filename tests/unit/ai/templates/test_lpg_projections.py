@@ -149,7 +149,7 @@ def _use_case_for_nodes_edges() -> UseCase:
         priority=Priority.HIGH,
         related_requirements=[],
         graph_algorithms=["pagerank"],
-        data_needs=["nodes", "edges"],
+        data_needs=["Person", "WORKS_FOR"],
     )
 
 

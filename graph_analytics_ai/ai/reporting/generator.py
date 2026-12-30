@@ -237,7 +237,7 @@ class ReportGenerator:
                 if dropped:
                     lines.append(
                         f"- **Requested but not applied:** {', '.join(dropped)} "
-                        "(not found in the graph's schema)"
+                        "(not in the graph's schema, or not loadable on its own)"
                     )
             rationale = selected.get("rationale") or ""
             if rationale:

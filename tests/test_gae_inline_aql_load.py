@@ -324,3 +324,36 @@ def test_executor_surfaces_projection_into_job_metadata():
 
     assert result.success
     assert result.job.metadata.get("projection") == proj
+
+
+# --------------------------------------------------------------------------
+# A loaded graph is reused only for the same types
+# --------------------------------------------------------------------------
+
+
+def test_a_shared_engine_reuses_a_graph_only_for_the_same_types():
+    gae = _FakeGAE(supports=True)
+    orch = _orchestrator_with(gae)
+    orch.reuse_engine = True
+    orch._shared_graphs = {}
+    company = [{**_PROJ[0], "discriminator_value": "Company"}]
+    gae.get_graph = lambda _graph_id: {}
+
+    results = [_result_with_projections(p) for p in (_PROJ, company, [], _PROJ)]
+    for result in results:
+        orch._load_graph(result)
+
+    assert len(gae.aql_calls) == 2
+    assert len(gae.collection_calls) == 1
+    # The one that reused a graph still says what is in it.
+    assert results[3].projection == results[0].projection
+
+
+def test_collections_without_a_projection_are_loaded_whole():
+    phases = build_aql_load_phases(_PROJ, ["entities", "offices"], ["relationships"])
+
+    assert [len(p["queries"]) for p in phases] == [2, 1]
+    assert phases[0]["queries"][1] == {
+        "query": "FOR doc IN `offices` RETURN { vertices: [doc] }"
+    }
+    assert "FILTER" not in phases[1]["queries"][0]["query"]

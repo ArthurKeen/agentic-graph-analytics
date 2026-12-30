@@ -598,6 +598,12 @@ def _build_analyzer_bundle(
     md["source"] = _analyzer_source_from_metadata(md)
     md["analyzer_version"] = _analyzer_version_string()
     md["escalation"] = {"status": status, "triggers": triggers}
+    if repaired is not None:
+        # The repair guesses the endpoints the baseline could not name. Anything
+        # that must not guess needs the baseline's own.
+        md["observed_relationships"] = list(
+            baseline.conceptual_schema.get("relationships") or []
+        )
 
     schema_kind = _classify_schema_kind(result.physical_mapping)
 

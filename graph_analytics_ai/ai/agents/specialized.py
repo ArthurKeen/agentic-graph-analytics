@@ -549,7 +549,10 @@ Your goal: Generate actionable analytics use cases."""
                 from ..generation.autonomous_plan import plan_use_cases
 
                 discovery_cases = plan_use_cases(
-                    state.schema, state.schema_analysis, self.llm_provider
+                    state.schema,
+                    state.schema_analysis,
+                    self.llm_provider,
+                    schema_bundle=state.schema_bundle,
                 )
                 # Put discovery first so execution cap prioritizes it
                 use_cases = discovery_cases + use_cases
@@ -609,10 +612,12 @@ Your goal: Generate actionable analytics use cases."""
                 # the generator above rather than blocking the event loop.
                 discovery_cases = await loop.run_in_executor(
                     None,
-                    plan_use_cases,
-                    state.schema,
-                    state.schema_analysis,
-                    self.llm_provider,
+                    lambda: plan_use_cases(
+                        state.schema,
+                        state.schema_analysis,
+                        self.llm_provider,
+                        schema_bundle=state.schema_bundle,
+                    ),
                 )
                 use_cases = discovery_cases + list(use_cases)
             except Exception as e:
@@ -733,7 +738,7 @@ Your goal: Create optimized, executable analysis templates."""
             raise ValueError("Use cases, schema, and analysis needed")
 
         templates = self.generator.generate_templates(
-            state.use_cases, state.schema, state.schema_analysis
+            state.use_cases, state.schema, state.schema_analysis, state.schema_bundle
         )
 
         state.templates = templates
@@ -791,6 +796,7 @@ Your goal: Create optimized, executable analysis templates."""
             state.use_cases,
             state.schema,
             state.schema_analysis,
+            state.schema_bundle,
         )
 
         state.templates = templates
@@ -1376,6 +1382,7 @@ Remember: Business stakeholders need insights they can act on immediately, not j
             lookup[str(name)] = {
                 **entry,
                 "applied_collections": applied,
+                "typed_scope": metadata.get("typed_scope"),
                 "algorithm_substituted_from": metadata.get(
                     "algorithm_substituted_from"
                 ),
@@ -1407,6 +1414,13 @@ Remember: Business stakeholders need insights they can act on immediately, not j
         template_name = str(getattr(getattr(result, "job", None), "template_name", ""))
         entry = lookup.get(template_name)
         if entry is not None:
+            projection = result.job.metadata.get("projection") or {}
+            if entry.get("typed_scope") and projection.get("strategy") in (
+                "inline_aql",
+                "materialized",
+            ):
+                # Types were loaded, not the collections they share.
+                return {**entry, "applied_collections": entry["typed_scope"]}
             return entry
 
         if len(successful_results) == len(state.use_cases) and index < len(

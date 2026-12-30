@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional
 
 from ..documents.models import Priority
 from ..schema.models import GraphSchema, SchemaAnalysis
+from ..schema.typed_scope import SchemaTypes
 from .discovery_use_cases import generate_discovery_use_cases
 from .use_cases import UseCase, UseCaseType
 
@@ -54,6 +55,10 @@ PRIORITY_BY_NAME = {
     "medium": Priority.MEDIUM,
     "low": Priority.LOW,
 }
+
+# A schema can hold thousands of types. The planner needs a sense of them, not
+# the full list.
+MAX_LISTED_TYPES = 60
 
 PLAN_SCHEMA: Dict[str, Any] = {
     "type": "object",
@@ -95,6 +100,7 @@ PLAN_SCHEMA: Dict[str, Any] = {
 def summarize_graph(
     schema: Optional[GraphSchema],
     schema_analysis: Optional[SchemaAnalysis],
+    schema_bundle: Optional[Any] = None,
 ) -> Dict[str, Any]:
     """Describe what is actually in the graph, not just what it declares.
 
@@ -138,6 +144,23 @@ def summarize_graph(
             "to": getattr(rel, "to_collection", ""),
         }
         for rel in relationships
+    ]
+
+    # Types that share a collection are invisible in the lists above.
+    types = SchemaTypes.of(schema_bundle, schema)
+    summary["entity_types"] = [
+        {"type": name, "collection": spec["collectionName"]}
+        for name, spec in types.entities.items()
+        if types.is_filtered(name)
+    ]
+    summary["typed_relationships"] = [
+        {
+            "type": name,
+            "collection": spec["edgeCollectionName"],
+            "connects": types.known_endpoints(name) or [],
+        }
+        for name, spec in types.relationships.items()
+        if types.is_filtered(name)
     ]
 
     if schema_analysis is not None:
@@ -199,6 +222,23 @@ def build_planning_prompt(summary: Dict[str, Any], max_use_cases: int) -> str:
                     f"- {rel['type']}: {rel.get('from', '?')} to {rel.get('to', '?')}"
                 )
 
+    entity_types = summary.get("entity_types") or []
+    if entity_types:
+        lines += ["", "Entity types that share a vertex collection:"]
+        lines += [
+            f"- {entry['type']} (in {entry['collection']})"
+            for entry in entity_types[:MAX_LISTED_TYPES]
+        ]
+    typed_relationships = summary.get("typed_relationships") or []
+    if typed_relationships:
+        lines += ["", "Relationship types that share an edge collection:"]
+        for entry in typed_relationships[:MAX_LISTED_TYPES]:
+            connects = " and ".join(entry["connects"])
+            lines.append(
+                f"- {entry['type']} (in {entry['collection']}"
+                + (f", connects {connects})" if connects else ")")
+            )
+
     lines.extend(
         [
             "",
@@ -218,6 +258,9 @@ def build_planning_prompt(summary: Dict[str, Any], max_use_cases: int) -> str:
             "Rules:",
             "- Name real entity and relationship types from the lists above. "
             "Do not invent collection names.",
+            "- target_entities limits the analysis to what it names. List every "
+            "entity and relationship type the question needs, or leave it empty "
+            "to analyze the whole graph.",
             "- Skip an algorithm when the graph's shape does not suit it. "
             "Fewer, well-matched analyses beat a full set.",
             "- rationale must say what about THIS graph makes the analysis "
@@ -285,6 +328,7 @@ def plan_use_cases(
     llm_provider: Optional[Any] = None,
     *,
     max_use_cases: int = 6,
+    schema_bundle: Optional[Any] = None,
 ) -> List[UseCase]:
     """Decide which analyses suit this graph.
 
@@ -299,7 +343,7 @@ def plan_use_cases(
             schema, schema_analysis, max_use_cases=max_use_cases
         )
 
-    summary = summarize_graph(schema, schema_analysis)
+    summary = summarize_graph(schema, schema_analysis, schema_bundle)
 
     try:
         plan = llm_provider.generate_structured(

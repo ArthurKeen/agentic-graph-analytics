@@ -208,6 +208,18 @@ def test_a_collection_the_llm_omits_is_put_back_and_reported(llm):
     assert reconciliation["backfilled_collections"] == ["City"]
 
 
+def test_the_baselines_relationships_are_kept_beside_the_repaired_ones(llm):
+    llm(_mapping(Human="Person"))
+    edges = [{"_key": "1", "_from": "Node/1", "_to": "City/1"}]
+
+    bundle = acquire_schema(_db({**FREE_TEXT_LABEL, "lives_in": edges}))
+
+    assert bundle.analyzer_metadata["escalation"]["status"] == "llm_used"
+    observed = bundle.analyzer_metadata["observed_relationships"]
+    assert len(observed) == 1
+    assert {"type", "fromEntity", "toEntity"} <= set(observed[0])
+
+
 def test_document_values_are_not_sent(llm):
     """The rejected field is the one likely to hold people's names."""
     from schema_analyzer.snapshot import snapshot_physical_schema

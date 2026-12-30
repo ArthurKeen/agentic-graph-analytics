@@ -1,7 +1,7 @@
 # Product Requirements Document: Agentic Graph Analytics UI
 
-**Version:** 0.8.10  
-**Date:** 2026-12-29  
+**Version:** 0.8.11  
+**Date:** 2026-12-30  
 **Status:** Draft  
 **Target Release:** Product UI MVP  
 **Related Document:** [Agentic Graph Analytics UI Vision](UI_PRODUCT_VISION.md)
@@ -14,6 +14,10 @@ annotation rather than rewritten — see the `(Since 0.8.1: ...)` note under 0.8
 the status note under 0.7. Rewriting an entry would falsify the record of what the
 version actually changed.*
 
+- **0.8.11 (2026-12-30)** — FR-71 says when a typed projection applies and that it
+  must never leave out a vertex a loaded edge may point to, from an accepted
+  `/prd-sync` patch. Its materialized fallback is marked PARTIAL: it cannot succeed
+  as written. Line references moved by this change are corrected.
 - **0.8.10 (2026-12-29)** — NFR-21's note covers images: they are imported, and
   packaging refuses one that would miss the mount path. NFR-18's note names the
   one logo that is left. No requirement changed.
@@ -755,7 +759,7 @@ version without losing prior context, audit trail, or domain.
   algorithm from a use case and skips a template that names one, each with a warning
   (`graph_analytics_ai/product/service.py:1717` and `:1759`). Template: a substitution is
   stored as `algorithm_substituted_from`, `algorithm_unrunnable_names` and a reason, and
-  logged (`graph_analytics_ai/ai/templates/generator.py:441`); a use case built by hand with
+  logged (`graph_analytics_ai/ai/templates/generator.py:455`); a use case built by hand with
   an unsupported name is caught here. Report: the Overview, which every report has, names the
   planned algorithm next to the one that ran (`_substitution_note`,
   `graph_analytics_ai/ai/reporting/generator.py:285`), and the Discovery Summary renders the
@@ -832,7 +836,7 @@ version without losing prior context, audit trail, or domain.
 - **FR-29:** Users can view run progress and GAE job IDs. *(Implemented: job ids
   lived only on `ExecutionResult.job` inside the runner. `ExecutionAgent` now reports
   `gae_job_ids` / `graph_ids` / `result_collections`
-  (`graph_analytics_ai/ai/agents/specialized.py:899`), and the orchestrator forwards a
+  (`graph_analytics_ai/ai/agents/specialized.py:905`), and the orchestrator forwards a
   whitelisted subset of agent response content onto `STEP_END` (the `_STEP_OUTPUT_KEYS`
   whitelist, `graph_analytics_ai/ai/agents/orchestrator.py:361` and `:412`). The whitelist is
   deliberate — responses can carry whole templates and rendered reports, and every forwarded
@@ -1147,7 +1151,7 @@ older requirement, this section wins.
   in the UI.
 
   *(Implemented: `_difficulty_triggers`
-  (`graph_analytics_ai/ai/schema/acquire.py:707`) evaluates the structural triggers on the
+  (`graph_analytics_ai/ai/schema/acquire.py:713`) evaluates the structural triggers on the
   baseline and `_llm_repair` (`:616`) calls the analyzer again with the configured OpenRouter
   model; the analyzer reconciles. `_without_document_values` (`:656`) first strips field
   values that are not type names, so the LLM receives names, indexes and counts but no
@@ -1395,9 +1399,11 @@ older requirement, this section wins.
     Because the target name is stable and the write is an UPSERT, a later run
     over unchanged data re-runs as a no-op and reuses the same collection,
     satisfying the "reusable across runs" half of this requirement.
-    *(Implemented: `_materialize_projections`,
-    `graph_analytics_ai/gae_orchestrator.py:691`; strategy chain resolved from `load_strategy` at `graph_analytics_ai/gae_orchestrator.py:766`. A materialization failure falls through to the
-    next tier rather than failing the run.)*
+    *(Coded: `_materialize_projections`,
+    `graph_analytics_ai/gae_orchestrator.py:734`; strategy chain resolved from `load_strategy` at `graph_analytics_ai/gae_orchestrator.py:809`. A materialization failure falls through to the
+    next tier rather than failing the run. PARTIAL: it cannot succeed as written. Its
+    AQL uses `@value`, which is never bound; its `_proj_` names are reserved for system
+    collections; and its edges would still point at the source collections' vertices.)*
 
     > **Superseded wording.** This fallback previously specified a
     > "server-side AQL `view` collection". That is not implementable: GAE's
@@ -1411,6 +1417,16 @@ older requirement, this section wins.
   - Fallback strategy (when permitted by deployment + dataset
     size): a lightweight GAE filter via per-projection vertex/edge
     collection `clone`s; the cost surfaces in the run cost estimate.
+
+  A projection applies only when a use case names a type that shares its
+  collection with others; otherwise collections are loaded whole. A projection
+  MUST NOT leave out a vertex that a loaded edge may point to: where the
+  endpoints of a relationship were not observed in the data, vertices are not
+  narrowed. A collection without a type filter is loaded whole.
+  *(Implemented: `resolve_typed_scope`
+  (`graph_analytics_ai/ai/schema/typed_scope.py:105`), called for every template at
+  `graph_analytics_ai/ai/templates/generator.py:372`. Not yet run against a live
+  engine.)*
 
   Typed projections are recorded as `analysis_executions[].metadata.
   projection` and cleaned up via the run finalizer or retained on
@@ -1455,7 +1471,7 @@ older requirement, this section wins.
   (`build_provenance`, `:510`) are built from it, so the two cannot disagree.
   Points the schema analysis could not settle become an extra interview question.
   Counts come from the analyzer's `metadata.statistics`; `_type_statistics`
-  (`graph_analytics_ai/ai/schema/acquire.py:822`) supplies the same block when
+  (`graph_analytics_ai/ai/schema/acquire.py:828`) supplies the same block when
   the analyzer is not installed and after a refresh that only updates counts.
   Profiles discovered before v0.6 still show raw collections. Only the most
   recent manual override on a profile is recorded, so if a user edits both the
@@ -1548,9 +1564,9 @@ older requirement, this section wins.
   the brief is built from the observed schema by `_build_autonomous_brief`
   (`graph_analytics_ai/product/service.py:1039`); use cases are planned from real collection
   counts and relationship types by `plan_use_cases`
-  (`graph_analytics_ai/ai/generation/autonomous_plan.py:281`), and the chosen targets now
+  (`graph_analytics_ai/ai/generation/autonomous_plan.py:325`), and the chosen targets now
   reach execution — `_resolve_requested_collections`
-  (`graph_analytics_ai/ai/templates/generator.py:700`) narrows the template to the collections
+  (`graph_analytics_ai/ai/templates/generator.py:726`) narrows the template to the collections
   the plan named, which `CollectionSelector` previously overrode on every path; the algorithm
   whitelist is enforced in `_coerce_use_case` and verified non-vacuous; with no provider
   configured the mode falls back to `generate_discovery_use_cases`; autonomous artifacts are
@@ -1571,7 +1587,7 @@ older requirement, this section wins.
   applied is named as such rather than passed off as the scope, and where the scope cannot be
   determined it is left unstated (NFR-19). Each report is matched to its use case through the
   template that produced it (`_use_case_for_result`,
-  `graph_analytics_ai/ai/agents/specialized.py:1389`) rather than by position in the results
+  `graph_analytics_ai/ai/agents/specialized.py:1396`) rather than by position in the results
   list: a failed execution used to shift every later report onto the previous analysis's
   reason, which was invisible while the context held only a title and becomes a false
   statement once it carries the reason. Where no sound match exists, nothing is claimed.)*
@@ -1591,7 +1607,7 @@ older requirement, this section wins.
   (`graph_analytics_ai/ai/reporting/generator.py:1270`); the error for unknown names
   (`graph_analytics_ai/ai/reporting/custom_verticals.py:199`); and the chip-design
   switch, for a schema with a vertex collection named `RTL_*` or `FSM_*`
-  (`graph_analytics_ai/ai/agents/specialized.py:1286`, and `:1505` for parallel
+  (`graph_analytics_ai/ai/agents/specialized.py:1292`, and `:1519` for parallel
   runs). The switch also applies when `generic` is passed explicitly. Runs started
   from the product UI do not offer the choice, so they use the default.)*
 
@@ -1730,7 +1746,7 @@ older requirement, this section wins.
   `EngineLease.release` (`graph_analytics_ai/engine_lease.py:92`) let analyses that
   run at once share one engine, which the last to finish deletes.
   `GAEOrchestrator._check_existing_engines`
-  (`graph_analytics_ai/gae_orchestrator.py:406`) names the engines it did not start.)*
+  (`graph_analytics_ai/gae_orchestrator.py:435`) names the engines it did not start.)*
 
 ### Performance
 
