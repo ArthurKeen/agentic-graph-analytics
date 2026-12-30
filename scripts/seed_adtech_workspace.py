@@ -15,7 +15,7 @@ fully populated workspace with:
     workflow_output/adtech_demo/markdown_reports/
 
 Usage:
-    python scripts/seed_adtech_workspace.py
+    ADTECH_REQUIREMENTS_DOC=/path/to/requirements.md python scripts/seed_adtech_workspace.py
 """
 
 from __future__ import annotations
@@ -76,8 +76,11 @@ ADTECH_DATABASE = "addtech-knowledge-graph"
 ADTECH_USER = os.environ["ARANGO_USER"]
 ADTECH_GRAPH = "AdtechGraph"
 
+# The requirements document is not part of this repo. Put it at the default path or
+# point ADTECH_REQUIREMENTS_DOC at your copy.
 REQUIREMENTS_DOC = Path(
-    "/Users/arthurkeen/code/adtech-graph-analytics/docs/AdTech_business_requirements.md"
+    os.environ.get("ADTECH_REQUIREMENTS_DOC")
+    or REPO_ROOT / "docs" / "AdTech_business_requirements.md"
 )
 REPORTS_DIR = REPO_ROOT / "workflow_output" / "adtech_demo" / "markdown_reports"
 WORKFLOW_STATE_PATH = (
@@ -527,6 +530,13 @@ def main() -> None:
     print("=" * 70)
     print("SEEDING ADTECH WORKSPACE INTO PRODUCT API")
     print("=" * 70)
+
+    # Checked before the reset: a missing document must not cost the old workspace.
+    if not REQUIREMENTS_DOC.is_file():
+        raise SystemExit(
+            f"Requirements doc not found: {REQUIREMENTS_DOC}\n"
+            "Set ADTECH_REQUIREMENTS_DOC to its path."
+        )
 
     ensure_clean_workspace_db()
     print(f"Reset {WORKSPACE_DB!r} on {ADTECH_ENDPOINT}")

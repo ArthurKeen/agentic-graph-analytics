@@ -2,7 +2,7 @@
 
 ## What Was Added
 
-Based on customer Dima's credential issues from the investigator-network project, I've added comprehensive enhanced error messages to the library.
+Based on a customer's credential issues from the investigator-network project, I've added comprehensive enhanced error messages to the library.
 
 ## Enhancements Made
 
@@ -158,7 +158,7 @@ print(report)
    - Tests for utility functions
    - 15+ test cases
 
-## Key Improvements from Dima's Experience
+## Key Improvements from Customer Experience
 
 ### Issue 1: Missing Port :8529
 - **Problem:** Most common cause of 401 errors
@@ -195,7 +195,7 @@ All enhancements are covered by tests:
 
 ## Summary
 
- **All enhanced error messages from Dima's experience have been incorporated:**
+ **All enhanced error messages from customer experience have been incorporated:**
 - Missing port detection
 - Password formatting checks
 - Enhanced 401 error messages

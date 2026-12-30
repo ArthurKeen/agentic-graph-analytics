@@ -200,8 +200,6 @@ These are essential and belong at root:
 - README_PUSH.md
 
 #### `docs/archive/deprecated/`
-- ER_GAE_UPDATE.md
-- MESSAGE_FOR_ER_GAE.md
 - ENHANCED_ERROR_MESSAGES_SUMMARY.md
 - TEST_DATA.md
 - TEST_DATA_READY.md

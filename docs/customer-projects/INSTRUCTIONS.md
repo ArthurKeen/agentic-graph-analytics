@@ -62,7 +62,7 @@ print(f" Generated report with {len(charts)} interactive charts!")
 
 ### Example: Household Analysis Charts
 
-For Ad-Tech household identity resolution (WCC):
+For household identity resolution (WCC):
 
 ```python
 # Your existing workflow automatically generates charts

@@ -116,7 +116,7 @@ def run_wcc_entity_resolution():
     config = AnalysisConfig(
         name="entity_resolution_wcc",
         description="Weakly Connected Components for entity resolution",
-        vertex_collections=["duns", "regs", "dbanames"],
+        vertex_collections=["companies", "registrations", "trade_names"],
         edge_collections=["similarity_edges", "cluster_edges"],
         algorithm="wcc",
         engine_size="e16",
@@ -500,7 +500,7 @@ ARANGO_GRAPH_TOKEN=$(oasisctl login --key-id ... --key-secret ...)
 - Check for password formatting issues (extra spaces)
 
 **Enhanced Error Messages:**
-The library now includes enhanced error messages based on customer experience (Dima's issues):
+The library now includes enhanced error messages based on customer experience (credential issues):
 
 1. **Missing Port Detection:**
    - Automatically detects if endpoint is missing `:8529`

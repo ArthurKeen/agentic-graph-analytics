@@ -261,7 +261,7 @@ tests/unit/ai/reporting/test_models.py 4 passed
 3. Monitor LLM response quality
 
 ### Short-Term (1-2 weeks)
-1. **Measure Improvement**: Run A/B test comparing old vs new prompts with Ad-Tech use case
+1. **Measure Improvement**: Run A/B test comparing old vs new prompts with the ad-tech use case
 2. **Collect Metrics**: Track success rates, confidence scores, and validation failures
 3. **Fine-Tune**: Adjust few-shot examples based on observed failure patterns
 
@@ -299,5 +299,5 @@ Successfully implemented comprehensive prompt improvements across the entire age
 
 **Key Achievement**: These improvements should increase end-to-end workflow success rate from ~40% to ~85%, a **45% absolute improvement** or **2.1x increase** in reliability.
 
-**Next Action**: Deploy to production and measure actual improvement against baseline using Ad-Tech use case as benchmark.
+**Next Action**: Deploy to production and measure actual improvement against baseline using the ad-tech use case as benchmark.
 

@@ -13,9 +13,9 @@
 
 This library provides a unified interface for orchestrating ArangoDB Graph Analytics Engine (GAE) operations across multiple deployment models. It was extracted from three projects that had overlapping functionality:
 
-1. **entity-resolution** - Customer Entity Resolution (AMP deployment)
+1. **entity-resolution** - Business entity resolution (AMP deployment)
 2. **consumer-analytics** - Consumer behavior analytics (AMP deployment)
-3. **investigator-network** - CRO investigator network analysis (self-managed deployment)
+3. **investigator-network** - Investigator network analysis (self-managed deployment)
 
 ### 1.2 Key Objectives
 
@@ -515,9 +515,9 @@ current version is 3.1.0. See the [Changelog](../../CHANGELOG.md).*
 
 ### 11.1 Source Projects
 
-- **entity-resolution:** Entity resolution for customer data
+- **entity-resolution:** Business entity resolution
 - **consumer-analytics:** Consumer behavior analytics platform
-- **investigator-network:** CRO investigator network analysis
+- **investigator-network:** Investigator network analysis
 
 ### 11.2 Documentation
 
