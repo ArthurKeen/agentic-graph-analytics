@@ -179,7 +179,8 @@ AGA_SCHEMA_STRATEGY=auto
 Read by `graph_analytics_ai/product/` (the `gaai-product-api` server).
 
 ```bash
-# Start the agentic run supervisor so AGENTIC runs actually execute (default: off)
+# Start the agentic run supervisor so AGENTIC runs actually execute (default: off;
+# scripts/platform/package.sh turns it on in the platform bundle)
 AGA_ENABLE_AGENTIC_SUPERVISOR=1
 
 # Supervisor limits

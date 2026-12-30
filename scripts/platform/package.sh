@@ -117,6 +117,7 @@ PyYAML>=6.0
 fastapi>=0.110.0
 uvicorn[standard]>=0.27.0
 arangodb-schema-analyzer>=0.6.1,<0.7
+aiohttp>=3.9.0
 REQS
 
 rsync -a --exclude '__pycache__' --exclude '*.pyc' \
@@ -136,6 +137,12 @@ cp -R "${REPO_ROOT}/frontend/out" "${STAGE}/static"
   echo "ARANGO_DATABASE=${WORKSPACE_DB}"
   echo "SERVICE_URL_PATH_PREFIX=${PREFIX}"
   echo "AGA_PRODUCT_CORS_ORIGINS=*"
+  # Without the supervisor the API accepts a run, marks it running and never
+  # executes it. The platform is self-managed; the engine code assumes AMP
+  # unless told, and then asks for an API key that does not exist here. Both
+  # are properties of the target, so a developer's .env does not override them.
+  echo "AGA_ENABLE_AGENTIC_SUPERVISOR=1"
+  echo "GAE_DEPLOYMENT_MODE=self_managed"
 } > "${STAGE}/.env"
 
 LLM_KEYS_BAKED=0

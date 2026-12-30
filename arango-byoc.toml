@@ -39,6 +39,16 @@ key    = "ARANGO_DATABASE"
 equals = "aga_workspace"
 reason = "the product API needs its own metadata database, not the analytics graph"
 
+[[env-rules]]
+key    = "AGA_ENABLE_AGENTIC_SUPERVISOR"
+equals = "1"
+reason = "without it the service accepts runs, marks them running and never executes them"
+
+[[env-rules]]
+key    = "GAE_DEPLOYMENT_MODE"
+equals = "self_managed"
+reason = "the default, amp, needs an Arango Managed Platform API key"
+
 # The pod must actually reach its database, not merely answer.
 [[probes]]
 path            = "/healthz"
