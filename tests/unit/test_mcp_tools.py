@@ -349,8 +349,7 @@ class TestRunAnalysis:
         gae.delete_engine.assert_not_called()
 
     def test_leaves_a_shared_self_managed_engine_alone(self):
-        # deploy_engine() there adopts a running service, and the run would
-        # then have deleted it.
+        # Graph engines are listed there among every other service.
         gae = _engine_calls(create_autospec(GenAIGAEConnection, instance=True))
         gae.list_services.return_value = [
             {"serviceId": "arangodb-graphrag-abc", "status": "DEPLOYED"},

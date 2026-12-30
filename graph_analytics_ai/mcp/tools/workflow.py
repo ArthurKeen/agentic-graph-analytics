@@ -85,11 +85,10 @@ def start_workflow(
     Returns immediately with a job_id. Poll get_workflow_status(job_id)
     until the status is 'completed' or 'failed'.
 
-    THIS STARTS BILLABLE ENGINES, and it can delete engines that are already
-    up, even ones somebody else is using. Check list_gae_engines first. On
-    Arango Managed Platform it deletes them all unless the server is run with
-    GAE_AUTO_CLEANUP_EXISTING=false. On self-managed deployments it takes over
-    a running engine and deletes it when done.
+    THIS STARTS BILLABLE ENGINES, and deletes them when it is done. Engines that
+    are already up are left alone, so any left over from an earlier run keep
+    billing: list_gae_engines shows them, and cleanup_engines deletes the ones
+    the user names.
 
     Args:
         graph_name: ArangoDB named graph to run analytics on.

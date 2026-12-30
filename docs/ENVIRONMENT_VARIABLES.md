@@ -78,8 +78,9 @@ These settings control how Graph Analytics Engines are managed and cleaned up.
 # Set to "false" to leave engines running for inspection/debugging
 GAE_AUTO_CLEANUP=true
 
-# Automatically cleanup existing engines before starting new ones (default: true)
-# Set to "false" to fail fast if engines are already running (prevents accidental double billing)
+# Whether to start while engines from elsewhere are already up (default: true)
+# Set to "false" to refuse instead, on Arango Managed Platform (prevents accidental double billing)
+# Despite the name, neither value deletes them
 GAE_AUTO_CLEANUP_EXISTING=true
 
 # How a graph is loaded into the engine: auto (default), inline_aql or collections
@@ -105,10 +106,11 @@ ARANGO_SUPPRESS_INSECURE_WARNINGS=true
 ```
 
 **Important Notes**:
-- **`GAE_AUTO_CLEANUP=true`** (Recommended): Engines are deleted after each workflow, preventing ongoing charges
-- **`GAE_AUTO_CLEANUP_EXISTING=true`** (Recommended): If previous runs failed and left engines running, they'll be cleaned up automatically
+- **`GAE_AUTO_CLEANUP=true`** (Recommended): A run deletes the engine it started as soon as none of its analyses is using it
+- **Engines the run did not start are never deleted**, because they may be in use. The run names them in its log and starts its own
+- **After a crash**: a run that is killed can leave its engine up and billing, and later runs will not remove it. List leftovers and delete them with `python -m graph_analytics_ai.cli.gae_cleanup` (Arango Managed Platform) or `python scripts/cleanup_gae_engines.py` (self-managed). Both can delete engines that are in use, so check the list first
 - **Cost Impact**: Leaving engines running (`GAE_AUTO_CLEANUP=false`) will continue to incur hourly charges
-- **Debugging**: Set both to `false` only when you need to inspect engine state after execution
+- **Debugging**: Set `GAE_AUTO_CLEANUP=false` only when you need to inspect engine state after execution
 
 ## Reporting Agent Configuration
 

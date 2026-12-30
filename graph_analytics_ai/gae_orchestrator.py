@@ -14,6 +14,7 @@ Works with both Arango Managed Platform (AMP) and self-managed deployments.
 
 import inspect
 import os
+import threading
 import time
 import json
 from dataclasses import dataclass, field, asdict
@@ -21,6 +22,7 @@ from typing import Optional, Dict, List, Any
 from datetime import datetime
 from enum import Enum
 
+from .engine_lease import EngineLease, cleanup_command, running_engines
 from .gae_connection import get_gae_connection, GAEConnectionBase
 from .db_connection import get_db_connection
 from .config import get_arango_config
@@ -164,7 +166,7 @@ class AnalysisConfig:
     auto_cleanup_existing: bool = field(
         default_factory=lambda: os.getenv("GAE_AUTO_CLEANUP_EXISTING", "true").lower()
         == "true"
-    )  # Automatically cleanup existing engines before starting
+    )  # False: refuse to start while other engines are up (AMP). Never deletes them.
     retry_on_failure: bool = True
     max_retries: int = 3
     timeout_seconds: int = DEFAULT_JOB_TIMEOUT  # 1 hour max
@@ -337,18 +339,20 @@ class GAEOrchestrator:
             verbose: Print progress messages
             gae_connection: Optional GAE connection (will be created if not provided)
             reuse_engine: Share one engine and one loaded graph across calls.
-                Caller MUST call shutdown() to release the engine.
+                Caller MUST call shutdown() to delete the engine.
             db_connection: Database the results are stored in and checked in
                 (the configured one if not provided)
         """
         self.verbose = verbose
         self.gae: Optional[GAEConnectionBase] = gae_connection
         self.db = db_connection
+        self._connecting = threading.Lock()
 
         # Opt-in engine/graph reuse across run_analysis() calls.
         #
         # Default False: every existing caller keeps deploy-per-analysis and
-        # cleanup-per-analysis exactly as before. With it on, one engine and one
+        # cleanup-per-analysis, sharing an engine only with analyses that run at
+        # the same time (see EngineLease). With it on, one engine and one
         # loaded graph are shared by every analysis that needs the same
         # collections, and the caller must call shutdown().
         #
@@ -358,7 +362,7 @@ class GAEOrchestrator:
         # worked around this by grouping below run_analysis; this puts the
         # same saving where the agents actually call.
         self.reuse_engine = reuse_engine
-        self._shared_engine_id: Optional[str] = None
+        self._engine = EngineLease(self._log)
         self._shared_graph_ids: Dict[tuple, str] = {}
 
         # Analysis tracking
@@ -372,14 +376,19 @@ class GAEOrchestrator:
             print(f"[{timestamp}] {level}: {message}")
 
     def _initialize_connections(self):
-        """Initialize GAE and database connections."""
-        if not self.gae:
-            self._log("Initializing GAE connection...")
-            self.gae = get_gae_connection()
+        """Initialize GAE and database connections.
 
-        if not self.db:
-            self._log("Initializing database connection...")
-            self.db = get_db_connection()
+        Once, even if analyses start together: a second GAE connection would
+        replace the first while an engine is being deployed on it.
+        """
+        with self._connecting:
+            if not self.gae:
+                self._log("Initializing GAE connection...")
+                self.gae = get_gae_connection()
+
+            if not self.db:
+                self._log("Initializing database connection...")
+                self.db = get_db_connection()
 
     def _is_retryable_error(self, error_message: str) -> bool:
         """
@@ -394,72 +403,44 @@ class GAEOrchestrator:
                 return False
         return True
 
-    def _check_existing_engines(self):
+    def _check_existing_engines(self, config: AnalysisConfig):
         """
-        Check for existing running engines and warn/fail or cleanup.
+        Report engines this orchestrator did not start. Never deletes them.
 
-        Only works for AMP deployments.
+        They may be in use, and the platform does not say, so the run starts its
+        own alongside. On AMP, ``auto_cleanup_existing=False`` refuses instead.
         """
         try:
-            # Only GAEManager has list_engines method
-            if hasattr(self.gae, "list_engines"):
-                existing = self.gae.list_engines()
-                if existing:
-                    engine_info = [
-                        f"{e['id']} ({e.get('size_id', 'unknown')})" for e in existing
-                    ]
-
-                    # Check if auto_cleanup_existing is enabled
-                    config = (
-                        self.current_analysis.config if self.current_analysis else None
-                    )
-                    if config and config.auto_cleanup_existing:
-                        self._log(
-                            f"Found {len(existing)} existing engine(s): {', '.join(engine_info)}",
-                            "WARN",
-                        )
-                        self._log("auto_cleanup_existing=True, cleaning up...", "INFO")
-
-                        # Cleanup each existing engine
-                        for engine in existing:
-                            try:
-                                engine_id = engine["id"]
-                                self._log(f"Deleting engine {engine_id}...")
-                                self.gae.delete_engine(engine_id)
-                                self._log(f"✓ Deleted engine {engine_id}")
-                            except Exception as e:
-                                self._log(
-                                    f"Failed to delete engine {engine_id}: {e}", "WARN"
-                                )
-
-                        # Wait a moment for deletions to complete
-                        time.sleep(2)
-                        return
-                    else:
-                        # auto_cleanup_existing is False, raise error with helpful message
-                        raise RuntimeError(
-                            f"Engines already running: {', '.join(engine_info)}.\n\n"
-                            f"Options to fix:\n"
-                            f"  1. Set auto_cleanup_existing=True in AnalysisConfig (recommended)\n"
-                            f"  2. Delete manually with: scripts/cleanup_gae_engines.py\n"
-                            f"  3. Delete in ArangoDB Cloud console\n\n"
-                            f"Leaving engines running causes multiple billing charges!"
-                        )
-        except AttributeError:
-            # Self-managed doesn't have list_engines, skip check
-            pass
+            others = [
+                str(engine["id"])
+                for engine in running_engines(self.gae)
+                if engine["id"] not in self._engine.started
+            ]
         except Exception as e:
-            if "already running" in str(e):
-                raise
             # If we can't check, log warning but continue
             self._log(f"Warning: Could not check for existing engines: {e}", "WARN")
+            return
+        if not others:
+            return
+
+        found = f"Engines already running: {', '.join(others)}."
+        advice = (
+            "They may be in use, so this run will not touch them. If they are left "
+            f"over, they are still billing; to delete them: {cleanup_command(self.gae)}"
+        )
+        if hasattr(self.gae, "list_engines") and not config.auto_cleanup_existing:
+            raise RuntimeError(
+                f"{found} Not started, because auto_cleanup_existing is False "
+                f"(GAE_AUTO_CLEANUP_EXISTING). {advice}"
+            )
+        self._log(f"{found} {advice}", "WARN")
 
     def run_analysis(self, config: AnalysisConfig) -> AnalysisResult:
         """
         Run a complete analysis workflow.
 
         This is the main entry point. It handles the entire workflow:
-        1. Check for existing engines (safety check, AMP only)
+        1. Report engines that are already up, and leave them alone
         2. Deploy engine
         3. Load graph
         4. Run algorithm
@@ -486,7 +467,7 @@ class GAEOrchestrator:
 
         # Initialize connections and do safety checks ONCE (before retry loop)
         self._initialize_connections()
-        self._check_existing_engines()
+        self._check_existing_engines(config)
 
         # Retry loop (not recursion!)
         attempt = 0
@@ -555,34 +536,24 @@ class GAEOrchestrator:
                 if config.retry_on_failure and attempt < config.max_retries:
                     attempt += 1
                     self._log("Error appears transient, will retry...")
-                    # Clean up failed engine before retry
+                    # Leave the failed engine before retry; the retry gets a new one
                     if result.engine_id:
                         try:
-                            self._cleanup_engine(result)
-                            result.engine_id = None  # Reset for retry
+                            self._cleanup_engine(result, retire=True)
                         except Exception as cleanup_err:
                             self._log(
                                 f"Cleanup before retry failed: {cleanup_err}", "WARN"
                             )
+                        result.engine_id = None  # Reset for retry
                     continue  # Retry
                 else:
                     break  # No more retries
 
         # ALWAYS cleanup engine, even on failure
         # This is critical to prevent orphaned engines
-        if result.engine_id and self.reuse_engine:
-            self._log(
-                f"Engine {result.engine_id} retained for reuse; call shutdown() to release",
-            )
-        elif result.engine_id:
+        if result.engine_id:
             try:
-                if config.auto_cleanup:
-                    self._cleanup_engine(result)
-                else:
-                    self._log(
-                        f"Engine {result.engine_id} left running (auto_cleanup=False)",
-                        "WARN",
-                    )
+                self._cleanup_engine(result)
             except Exception as e:
                 self._log(f"CRITICAL: Engine cleanup failed: {e}", "ERROR")
                 self._log(
@@ -607,64 +578,36 @@ class GAEOrchestrator:
         must not mask the error that caused the caller to shut down.
         """
 
-        engine_id = self._shared_engine_id
         self._shared_graph_ids.clear()
-        if not engine_id:
-            return True
         try:
-            self._log(f"Releasing shared engine {engine_id}...")
-            if self.gae is None:
-                self._initialize_connections()
-            self.gae.delete_engine(engine_id)
-            self._shared_engine_id = None
-            self._log("✓ Shared engine released (billing stopped)")
+            self._engine.close(self.gae)
             return True
         except Exception as exc:  # noqa: BLE001 — reported, never raised
-            self._log(f"CRITICAL: could not release engine {engine_id}: {exc}", "ERROR")
             self._log(
-                f"You MUST delete it manually: "
-                f"python scripts/cleanup_gae_engines.py --engine-id={engine_id}",
+                f"CRITICAL: could not release engine {self._engine.engine_id}: {exc}. "
+                f"You MUST delete it manually: {cleanup_command(self.gae)}",
                 "ERROR",
             )
             return False
 
     def _deploy_engine(self, result: AnalysisResult):
-        """Deploy GAE engine, or adopt the shared one in reuse mode."""
+        """Deploy a GAE engine, or join the one this orchestrator has in use."""
         result.status = AnalysisStatus.ENGINE_DEPLOYING
-
-        if self.reuse_engine and self._shared_engine_id:
-            result.engine_id = self._shared_engine_id
-            result.deploy_time_seconds = 0.0
-            self._log(f"✓ Reusing engine: {result.engine_id} (no deploy)")
-            return
-
-        self._log(f"Deploying {result.config.engine_size} engine...")
+        size = result.config.engine_size
+        self._log(f"Getting a {size} engine...")
 
         deploy_start = datetime.now()
-        try:
-            engine_info = self.gae.deploy_engine(
-                size_id=result.config.engine_size, type_id=result.config.engine_type
-            )
-
-            result.engine_id = engine_info["id"]
-            result.deploy_time_seconds = (datetime.now() - deploy_start).total_seconds()
+        result.engine_id, started = self._engine.acquire(
+            self.gae, size, result.config.engine_type, reuse_idle=self.reuse_engine
+        )
+        result.deploy_time_seconds = (datetime.now() - deploy_start).total_seconds()
+        if started:
+            self._shared_graph_ids.clear()  # they were loaded into another engine
             self._log(
                 f"✓ Engine deployed: {result.engine_id} ({result.deploy_time_seconds:.1f}s)"
             )
-            if self.reuse_engine:
-                self._shared_engine_id = result.engine_id
-        except Exception:
-            # If deployment fails, try to capture engine_id for cleanup
-            if (
-                hasattr(self.gae, "current_engine_id")
-                and self.gae.current_engine_id
-                and not result.engine_id
-            ):
-                result.engine_id = self.gae.current_engine_id
-                self._log(
-                    f"Deployment failed but captured engine_id: {result.engine_id}"
-                )
-            raise
+        else:
+            self._log(f"✓ Sharing engine: {result.engine_id} (no deploy)")
 
     def _load_graph(self, result: AnalysisResult):
         """Load graph data into engine, or reuse an identical prior load."""
@@ -1253,8 +1196,11 @@ class GAEOrchestrator:
             )
         return kept
 
-    def _cleanup_engine(self, result: AnalysisResult):
-        """Delete the engine to stop billing.
+    def _cleanup_engine(self, result: AnalysisResult, retire: bool = False):
+        """Stop using the engine; the last analysis on it deletes it.
+
+        It stays up in reuse mode, until shutdown(), and with
+        ``auto_cleanup=False``. ``retire`` deletes it even then, for a retry.
 
         Cleanup runs after the outcome is known, so it must leave the outcome
         as it found it. ``CLEANING_UP`` shows only while the engine is being
@@ -1270,11 +1216,10 @@ class GAEOrchestrator:
         self._log(f"Cleaning up engine {result.engine_id}...")
 
         try:
-            self.gae.delete_engine(result.engine_id)
+            keep = self.reuse_engine or not result.config.auto_cleanup
+            self._engine.release(self.gae, result.engine_id, keep=keep, retire=retire)
         finally:
             result.status = outcome
-
-        self._log("✓ Engine deleted (billing stopped)")
 
     def _wait_for_job(
         self, job_id: str, description: str, poll_interval: int = DEFAULT_POLL_INTERVAL

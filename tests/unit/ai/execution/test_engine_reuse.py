@@ -36,16 +36,15 @@ def orchestrator_factory(monkeypatch):
     def build(reuse_engine: bool):
         orch = GAEOrchestrator(verbose=False, reuse_engine=reuse_engine)
         gae = MagicMock()
+        gae.list_engines.return_value = []
         gae.deploy_engine.side_effect = [{"id": f"engine-{i}"} for i in range(1, 50)]
         gae.load_graph.side_effect = [{"graph_id": f"g{i}"} for i in range(1, 50)]
         orch.gae = gae
         # Neutralise everything after the load; reuse only concerns deploy/load.
         monkeypatch.setattr(orch, "_initialize_connections", lambda: None)
-        monkeypatch.setattr(orch, "_check_existing_engines", lambda: None)
         monkeypatch.setattr(orch, "_run_algorithm", lambda result: None)
         monkeypatch.setattr(orch, "_store_results", lambda result: None)
         monkeypatch.setattr(orch, "_validate_results", lambda result: None)
-        monkeypatch.setattr(orch, "_cleanup_engine", lambda result: None)
         return orch, gae
 
     return build
@@ -73,6 +72,7 @@ def test_default_mode_is_unchanged(orchestrator_factory):
 
     assert gae.deploy_engine.call_count == 3
     assert gae.load_graph.call_count == 3
+    assert gae.delete_engine.call_count == 3
 
 
 def test_a_different_collection_set_is_loaded_separately(orchestrator_factory):

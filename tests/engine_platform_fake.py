@@ -1,0 +1,135 @@
+"""A stand-in for the platform that runs graph engines, at the HTTP level.
+
+The real connection classes talk to it, for Arango Managed Platform and for
+self-managed deployments. It knows which engines are up and which engine holds
+each job and graph, so a request sent to a deleted engine, or to the wrong one, fails as
+it does for real. That is what a mock of the connection cannot show.
+"""
+
+import itertools
+import json
+import threading
+from urllib.parse import urlparse
+
+import requests
+
+
+class EnginePlatform:
+    """Answers ``requests.get/post/delete`` for both deployment types."""
+
+    PREFIX = "arangodb-gral-"
+
+    def __init__(self, polls_per_job=2):
+        self.engines = {}  # id -> {job id: polls left}
+        self.started = []
+        self.deleted = []
+        self.fail_loads = 0  # answer this many graph loads with a 503
+        self.refuse_start = False
+        self.polls_per_job = polls_per_job
+        self._ids = itertools.count(1)
+        self._lock = threading.RLock()
+
+    def install(self, monkeypatch):
+        for method in ("get", "post", "delete"):
+            monkeypatch.setattr(requests, method, self._handler(method.upper()))
+        return self
+
+    def add_engine(self, name):
+        """An engine that somebody else started."""
+        self.engines[self.PREFIX + name] = {}
+        return self.PREFIX + name
+
+    def _handler(self, method):
+        def handle(url, **kwargs):
+            with self._lock:
+                status, body = self._answer(method, urlparse(url).path, kwargs)
+            response = requests.Response()
+            response.status_code = status
+            response.url = url
+            response._content = json.dumps(body).encode()
+            return response
+
+        return handle
+
+    def _answer(self, method, path, kwargs):
+        if path == "/_open/auth":
+            return 200, {"jwt": "token"}
+        if path == "/gen-ai/v1/list_services":
+            services = [
+                {"serviceId": i, "status": "DEPLOYED", "type": "gral"}
+                for i in self.engines
+            ]
+            return 200, {"services": services}
+        if path == "/gen-ai/v1/graphanalytics":
+            return self._start(lambda i: {"serviceInfo": {"serviceId": i}})
+        if path.startswith("/gen-ai/v1/service/"):
+            return self._delete(path.rsplit("/", 1)[1])
+        if path.startswith("/gral/"):
+            _, _, short_id, call = path.split("/", 3)
+            return self._engine_call(
+                self.PREFIX + short_id, method, call, kwargs.get("json") or {}
+            )
+        if "/graphanalytics/v1/engines" in path:
+            engine_id = path.split("/engines", 1)[1].strip("/")
+            if method == "POST":
+                return self._start(self._amp_engine)
+            if method == "DELETE":
+                return self._delete(engine_id)
+            if engine_id:
+                return 200, self._amp_engine(engine_id)
+            return 200, {"items": [self._amp_engine(i) for i in self.engines]}
+        return 404, {"error": f"unexpected request {method} {path}"}
+
+    def _amp_engine(self, engine_id):
+        short_id = engine_id[len(self.PREFIX) :]
+        return {
+            "id": engine_id,
+            "size_id": "e16",
+            "status": {
+                "is_started": True,
+                "succeeded": True,
+                "endpoint": f"https://engines.test/gral/{short_id}",
+            },
+        }
+
+    def _start(self, describe):
+        if self.refuse_start:
+            return 503, {"error": "no capacity"}
+        engine_id = f"{self.PREFIX}new{next(self._ids)}"
+        self.engines[engine_id] = {}
+        self.started.append(engine_id)
+        return 200, describe(engine_id)
+
+    def _delete(self, engine_id):
+        if engine_id not in self.engines:
+            return 404, {"error": "no such engine"}
+        del self.engines[engine_id]
+        self.deleted.append(engine_id)
+        return 200, {}
+
+    def _engine_call(self, engine_id, method, call, payload):
+        jobs = self.engines.get(engine_id)
+        if jobs is None:
+            return 404, {"error": f"no such engine {engine_id}"}
+        if call == "v1/version":
+            return 200, {"version": "1.0"}
+        if call.startswith("v1/graphs/"):
+            return 200, {"vertex_count": 3, "edge_count": 4}
+        if call.startswith("v1/jobs/"):
+            job_id = call.rsplit("/", 1)[1]
+            if job_id not in jobs:
+                return 404, {"error": "no such job"}
+            jobs[job_id] -= 1
+            state = "succeeded" if jobs[job_id] <= 0 else "running"
+            return 200, {"status": state}
+        if method != "POST":
+            return 404, {"error": f"unexpected request {method} {call}"}
+        if call == "v1/loaddata" and self.fail_loads:
+            self.fail_loads -= 1
+            return 503, {"error": "busy"}
+        graph_id = payload.get("graph_id")
+        if graph_id and graph_id[len("graph-") :] not in jobs:
+            return 404, {"error": f"graph {graph_id} is not on this engine"}
+        job_id = f"job-{next(self._ids)}"
+        jobs[job_id] = self.polls_per_job
+        return 200, {"job_id": job_id, "graph_id": f"graph-{job_id}"}

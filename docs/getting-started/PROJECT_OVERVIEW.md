@@ -111,7 +111,7 @@ The orchestrator automates the complete workflow:
 - **Retry Logic:** Automatic retry for transient errors
 - **Non-Retryable Errors:** Configuration errors are not retried
 - **Guaranteed Cleanup:** Engines are always cleaned up, even on failure
-- **Safety Checks:** Warns about existing engines before deployment
+- **Safety Checks:** Warns about engines that are already running, and never deletes one it did not start
 
 ### 3.4 Cost Management (AMP Only)
 

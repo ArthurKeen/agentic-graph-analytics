@@ -12,6 +12,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from graph_analytics_ai.db_connection import get_db_connection
+from graph_analytics_ai.engine_lease import running_engines
 from graph_analytics_ai.gae_connection import get_gae_connection
 from graph_analytics_ai.gae_orchestrator import (
     ALGORITHM_RESULT_FIELDS,
@@ -20,23 +21,6 @@ from graph_analytics_ai.gae_orchestrator import (
     GAEOrchestrator,
 )
 from ..server import mcp
-
-
-def _engines(gae: Any) -> List[Dict[str, Any]]:
-    """The engines that are up, on either deployment type, each with an "id".
-
-    Raises if they cannot be listed: an empty list has to mean there are none.
-    """
-    if hasattr(gae, "list_engines"):  # Arango Managed Platform
-        return list(gae.list_engines() or [])
-    # Self-managed: the platform lists every service, not only graph engines.
-    services = gae.list_services(raise_on_error=True)
-    return [
-        {**s, "id": s["serviceId"]}
-        for s in services
-        if s.get("serviceId")
-        and (s.get("type") == "gral" or s["serviceId"].startswith("arangodb-gral-"))
-    ]
 
 
 # ---------------------------------------------------------------------------
@@ -49,7 +33,7 @@ def list_gae_engines() -> list:
     Returns the platform's own record for each engine. "id" is always present;
     "status" says whether it started, not whether anyone is using it.
     """
-    return _engines(get_gae_connection())
+    return running_engines(get_gae_connection())
 
 
 # ---------------------------------------------------------------------------
@@ -175,7 +159,7 @@ def run_analysis(
     gae = get_gae_connection()
     _check_parameters(gae, name, parameters or {})
 
-    running = [str(e.get("id")) for e in _engines(gae)]
+    running = [str(e.get("id")) for e in running_engines(gae)]
     if running:
         raise RuntimeError(
             f"Not started: engine(s) already running: {', '.join(running)}. "
@@ -260,7 +244,7 @@ def cleanup_engines(
         )
 
     gae = get_gae_connection()
-    up = [str(engine.get("id")) for engine in _engines(gae)]
+    up = [str(engine.get("id")) for engine in running_engines(gae)]
     chosen = list(dict.fromkeys(engine_ids or []))
     unknown = [i for i in chosen if i not in up]
     if unknown:

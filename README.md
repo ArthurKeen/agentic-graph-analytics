@@ -842,7 +842,7 @@ Copy this into your `mcp_servers.json` (see [`mcp_config.example.json`](mcp_conf
 | | `list_graphs` | Lists named graphs in the configured database |
 | | `describe_graph` | Vertex and edge collections of a graph, and which connect to which |
 | | `analyze_schema` | Full schema extraction + LLM analysis |
-| **Workflow** | `start_workflow` | Launch an agentic workflow; returns `job_id` immediately. **Starts billable engines**, and can delete engines already running |
+| **Workflow** | `start_workflow` | Launch an agentic workflow; returns `job_id` immediately. **Starts billable engines**, and deletes them when done; leaves other engines alone |
 | | `get_workflow_status` | Poll status of a running workflow by `job_id` |
 | | `list_workflow_jobs` | List all jobs in the current server session |
 | **Catalog** | `list_epochs` | Recent analysis epochs |

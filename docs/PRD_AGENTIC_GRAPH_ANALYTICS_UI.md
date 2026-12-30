@@ -1,6 +1,6 @@
 # Product Requirements Document: Agentic Graph Analytics UI
 
-**Version:** 0.8.8  
+**Version:** 0.8.9  
 **Date:** 2026-12-29  
 **Status:** Draft  
 **Target Release:** Product UI MVP  
@@ -14,6 +14,9 @@ annotation rather than rewritten — see the `(Since 0.8.1: ...)` note under 0.8
 the status note under 0.7. Rewriting an entry would falsify the record of what the
 version actually changed.*
 
+- **0.8.9 (2026-12-29)** — **NFR-26 (Engine ownership)** added, from an accepted
+  `/prd-sync` patch: a run deletes only the graph engine it started. The
+  implementation note for the LPG projections has two corrected line references.
 - **0.8.8 (2026-12-29)** — NFR-24's note: engine jobs that use the signed-in
   user's login are coded, but not yet verified on a platform, so it stays
   PARTIAL. No requirement changed.
@@ -1390,7 +1393,7 @@ older requirement, this section wins.
     over unchanged data re-runs as a no-op and reuses the same collection,
     satisfying the "reusable across runs" half of this requirement.
     *(Implemented: `_materialize_projections`,
-    `graph_analytics_ai/gae_orchestrator.py:748`; strategy chain resolved from `load_strategy` at `graph_analytics_ai/gae_orchestrator.py:823`. A materialization failure falls through to the
+    `graph_analytics_ai/gae_orchestrator.py:691`; strategy chain resolved from `load_strategy` at `graph_analytics_ai/gae_orchestrator.py:766`. A materialization failure falls through to the
     next tier rather than failing the run.)*
 
     > **Superseded wording.** This fallback previously specified a
@@ -1713,7 +1716,16 @@ older requirement, this section wins.
   ACP reported DEPLOYED and "Install complete" throughout. The known limit is
   stated in the script: nothing watches the watcher, so a long run of no
   notifications is unproven rather than good.)*
-
+- **NFR-26 (Engine ownership):** A run MUST delete only graph engines it started,
+  and MUST NOT delete one while any of its own analyses is still using it. An
+  engine that was already up MUST be left alone, because the platform does not
+  report whether it is in use; the run MUST name it in the log and say how to
+  delete it, since a leftover engine keeps billing.
+  *(Implemented: `EngineLease.acquire` (`graph_analytics_ai/engine_lease.py:57`) and
+  `EngineLease.release` (`graph_analytics_ai/engine_lease.py:92`) let analyses that
+  run at once share one engine, which the last to finish deletes.
+  `GAEOrchestrator._check_existing_engines`
+  (`graph_analytics_ai/gae_orchestrator.py:406`) names the engines it did not start.)*
 
 ### Performance
 

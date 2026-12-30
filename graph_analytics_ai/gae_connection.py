@@ -1048,14 +1048,14 @@ class GenAIGAEConnection(GAEConnectionBase):
         self, size_id: str = "e8", type_id: str = "gral"
     ) -> Dict[str, Any]:
         """
-        Deploy engine (compatibility with AMP interface).
+        Deploy a new engine (AMP interface). Never adopts one that is up: its
+        owner may delete it mid-run, and the caller would then delete theirs.
 
-        For self-managed deployments, we must ensure the service is actually
-        reachable before returning; otherwise immediate Engine API calls can
-        intermittently fail with 404s during rollout.
+        Waits until the service is reachable; otherwise immediate Engine API
+        calls can intermittently fail with 404s during rollout.
         """
         service_id = self.ensure_service(
-            size_id=size_id, reuse_existing=True, wait_for_ready=True
+            size_id=size_id, reuse_existing=False, wait_for_ready=True
         )
         return {"id": service_id, "status": {"is_started": True, "succeeded": True}}
 

@@ -56,6 +56,14 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   bundle (#39); BYOC deploy config `arango-byoc.toml` restored (#35)
 - Contributing guide: a signed Contributor License Agreement is required before a
   pull request can merge (#53)
+- A run deletes only the engine it started. On Arango Managed Platform it used to delete
+  every running engine first, and on self-managed deployments it took over a running
+  engine and then deleted it, even if someone else was using it. It now names those
+  engines in the log, leaves them alone and starts its own. **An engine left behind by a
+  crashed run is therefore no longer removed by the next one**; see
+  `docs/ENVIRONMENT_VARIABLES.md` for how to find and delete it.
+  `GAE_AUTO_CLEANUP_EXISTING=true` no longer deletes anything; `false` still refuses to
+  start while other engines are up, on Arango Managed Platform
 
 ### Fixed
 - Verifying a connection reported the self-managed Graph Analytics Engine as reachable even
@@ -136,6 +144,12 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
 - `GAEOrchestrator.run_batch()` reported every successful analysis as failed. A finished
   analysis was left with the status `CLEANING_UP`; it now ends as `COMPLETED`, which is
   what the documentation says to check for
+- Analyses that run at the same time, two by default in a parallel workflow, deleted each
+  other's engines, and could each open a separate connection and lose track of the
+  engine. Analyses then failed or were retried. They now share one engine, and the last
+  to finish deletes it
+- `GAEOrchestrator(reuse_engine=True)` deleted its own engine before the second analysis
+  on Arango Managed Platform, and retried on an engine it had just deleted
 
 ### Removed
 - The `openai` and `anthropic` options of `create_llm_provider()`. Neither provider was

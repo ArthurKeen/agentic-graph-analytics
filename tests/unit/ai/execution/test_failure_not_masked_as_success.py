@@ -45,17 +45,25 @@ class _StubGAE:
         self.deleted = []
         self.on_delete = on_delete
 
+    def deploy_engine(self, size_id, type_id):
+        return {"id": "arangodb-gral-test1"}
+
     def delete_engine(self, engine_id):
         self.deleted.append(engine_id)
         self.on_delete()
         return {"status": "deleted"}
 
 
+def _orchestrator_using_an_engine(gae) -> GAEOrchestrator:
+    """It deletes only an engine it started, so it has to have started one."""
+    orchestrator = GAEOrchestrator(verbose=False, gae_connection=gae)
+    orchestrator._deploy_engine(_failed_result())
+    return orchestrator
+
+
 def test_cleanup_preserves_terminal_failure():
     """Cleanup must delete the engine WITHOUT clearing the FAILED status."""
-    orchestrator = GAEOrchestrator.__new__(GAEOrchestrator)
-    orchestrator.gae = _StubGAE()
-    orchestrator._log = lambda *a, **k: None
+    orchestrator = _orchestrator_using_an_engine(_StubGAE())
 
     result = _failed_result()
     orchestrator._cleanup_engine(result)
@@ -74,9 +82,9 @@ def test_cleanup_shows_cleaning_up_only_while_it_runs():
     result.error_message = None
 
     during = []
-    orchestrator = GAEOrchestrator.__new__(GAEOrchestrator)
-    orchestrator.gae = _StubGAE(on_delete=lambda: during.append(result.status))
-    orchestrator._log = lambda *a, **k: None
+    orchestrator = _orchestrator_using_an_engine(
+        _StubGAE(on_delete=lambda: during.append(result.status))
+    )
     orchestrator._cleanup_engine(result)
 
     assert during == [AnalysisStatus.CLEANING_UP]
