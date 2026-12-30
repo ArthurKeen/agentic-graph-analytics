@@ -2,13 +2,26 @@
 
 import arangoLogo from "@/assets/arango-logo.png";
 import { useMemo, useState } from "react";
+import type { ReactNode } from "react";
 
 import type { WorkspaceAsset, WorkspaceHealth } from "@/lib/product-api/types";
+import { sentenceCase } from "@/lib/runView";
 import { buildAssetMenuItems } from "./contextMenus/forAsset";
 import { WorkspaceMenuButton } from "./WorkspaceMenuButton";
 import type { ContextMenuItem } from "./contextMenus/types";
 import type { AssetMenuHandlers } from "./contextMenus/forAsset";
 import type { ContextMenuState } from "./contextMenus/types";
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  DatabaseIcon,
+  FileTextIcon,
+  GraphIcon,
+  ListIcon,
+  MoreIcon,
+  SettingsIcon,
+  StatusIcon
+} from "./icons";
 
 /** Sidebar groups, in reading order.
  *
@@ -24,15 +37,14 @@ import type { ContextMenuState } from "./contextMenus/types";
 const GROUPS: Array<{
   key: AssetGroupKey;
   title: string;
-  hint?: string;
   empty: string;
   collapsible?: boolean;
   alwaysShow?: boolean;
 }> = [
   {
     key: "analysing",
-    title: "Analysing",
-    empty: "No active graph yet — discover one from a database below.",
+    title: "Analyzing",
+    empty: "No graph yet.",
     alwaysShow: true
   },
   { key: "results", title: "Results", empty: "No runs or reports yet." },
@@ -67,6 +79,8 @@ function groupOf(asset: WorkspaceAsset, activeGraphProfileId: string | null): As
 
 interface AssetExplorerProps {
   assets: WorkspaceAsset[];
+  /** The asset open on the canvas, marked in the list. */
+  selectedAssetId?: string | null;
   health: WorkspaceHealth | null;
   auditEvents: Array<Record<string, unknown>>;
   onSelectAsset: (asset: WorkspaceAsset) => void;
@@ -112,6 +126,7 @@ interface AssetExplorerProps {
 
 export function AssetExplorer({
   assets,
+  selectedAssetId = null,
   health,
   auditEvents,
   onSelectAsset,
@@ -171,6 +186,39 @@ export function AssetExplorer({
     }
     return buckets;
   }, [assets, activeGraphProfileId]);
+
+  /** The ways to analyse, least effort first. */
+  const analysisModes: ContextMenuItem[] = [
+    {
+      id: "autonomous-analysis",
+      label: "Autonomous",
+      description: "Picks the analyses from the schema",
+      disabled: isStartingAutonomousAnalysis,
+      onSelect: onRequestAutonomousAnalysis
+    },
+    {
+      id: "quick-analysis",
+      label: "Quick",
+      description: "One question, one report",
+      onSelect: onRequestQuickAnalysis
+    },
+    {
+      id: "guided-analysis",
+      label: "Guided",
+      description: "Answer a few questions first",
+      onSelect: onRequestGuidedAnalysis
+    },
+    {
+      id: "detailed-analysis",
+      label: "Detailed",
+      description: "From full business requirements",
+      onSelect: onRequestDetailedAnalysis
+    }
+  ];
+
+  // Naming the graph on every row says nothing when there is only one.
+  const showsTarget =
+    new Set(assets.flatMap((asset) => asset.target ?? [])).size > 1;
 
   const handlers: RowHandlers = {
     onDiscoverGraph: onRequestDiscoverGraph,
@@ -267,89 +315,34 @@ export function AssetExplorer({
       </div>
 
       <section className="workspace-menus" aria-label="Workspace">
-        <WorkspaceMenuButton
-          label="New"
-          items={workspaceActions.filter((item) => item.group === "create")}
-        />
-        <WorkspaceMenuButton
-          label="Workspace"
-          items={workspaceActions.filter((item) => item.group === "workspace")}
-        />
-      </section>
-
-      <section className="setup-actions" aria-label="Setup">
-        <span className="actions-label">Setup</span>
-        <button
-          type="button"
-          className="primary-button"
-          onClick={onRequestConnectDatabase}
-        >
-          Connect to Database
-        </button>
-      </section>
-
-      <section className="analyze-actions" aria-label="Analyze">
-        <span className="actions-label">Analyze</span>
-        <button
-          type="button"
-          className="analyze-mode-button"
-          disabled={!hasGraphProfile || isStartingAutonomousAnalysis}
-          title={
-            hasGraphProfile
-              ? "Reads the schema, picks the analyses, writes the reports"
-              : "Connect to a database and discover a graph first"
-          }
-          onClick={onRequestAutonomousAnalysis}
-        >
-          <strong>
-            {isStartingAutonomousAnalysis ? "Starting" : "Autonomous Analysis"}
-          </strong>
-          <span className="muted">
-            No input. The system decides what to analyze.
-          </span>
-        </button>
-        <button
-          type="button"
-          className="analyze-mode-button"
-          disabled={!hasGraphProfile}
-          title={
-            hasGraphProfile
-              ? "Ask one question in plain English, get one report, no approvals"
-              : "Connect to a database and discover a graph first"
-          }
-          onClick={onRequestQuickAnalysis}
-        >
-          <strong>Quick Analysis</strong>
-          <span className="muted">One prompt → one report. Fast, no setup.</span>
-        </button>
-        <button
-          type="button"
-          className="analyze-mode-button"
-          disabled={!hasGraphProfile}
-          title={
-            hasGraphProfile
-              ? "Answer a few questions; we build the requirements, then analyze"
-              : "Connect to a database and discover a graph first"
-          }
-          onClick={onRequestGuidedAnalysis}
-        >
-          <strong>Guided Analysis</strong>
-          <span className="muted">Copilot interview → focused analysis.</span>
-        </button>
-        <button
-          type="button"
-          className="analyze-mode-button"
-          disabled={!hasGraphProfile}
-          title={
-            hasGraphProfile
-              ? "Full study from complete business requirements (multiple use cases)"
-              : "Connect to a database and discover a graph first"
-          }
-          onClick={onRequestDetailedAnalysis}
-        >
-          <strong>Detailed Analysis</strong>
-          <span className="muted">Full requirements → many use cases & reports.</span>
-        </button>
+        {hasGraphProfile ? (
+          <WorkspaceMenuButton
+            primary
+            label={isStartingAutonomousAnalysis ? "Starting" : "New analysis"}
+            items={analysisModes}
+          />
+        ) : (
+          // Every analysis needs a graph, and a graph needs a database.
+          <button
+            type="button"
+            className="workspace-menu-trigger"
+            data-primary="true"
+            onClick={onRequestConnectDatabase}
+          >
+            <DatabaseIcon />
+            Connect database
+          </button>
+        )}
+        <div className="workspace-menus-secondary">
+          <WorkspaceMenuButton
+            label="Add"
+            items={workspaceActions.filter((item) => item.group === "create")}
+          />
+          <WorkspaceMenuButton
+            label="Workspace"
+            items={workspaceActions.filter((item) => item.group === "workspace")}
+          />
+        </div>
       </section>
 
       {GROUPS.map((group) => {
@@ -372,24 +365,30 @@ export function AssetExplorer({
                   }))
                 }
               >
-                <span aria-hidden="true">{collapsed ? "\u25b8" : "\u25be"}</span>
+                {collapsed ? <ChevronRightIcon /> : <ChevronDownIcon />}
                 <h2>{group.title}</h2>
                 <span className="muted">{rows.length}</span>
               </button>
             ) : (
               <div className="asset-group-head">
                 <h2>{group.title}</h2>
-                {group.hint ? <span className="muted">{group.hint}</span> : null}
               </div>
             )}
             {collapsed ? null : rows.length === 0 ? (
               <p className="muted asset-group-empty">{group.empty}</p>
             ) : (
-              <div className="asset-list">
+              <div
+                className="asset-list"
+                // Setup rows hold the step that unblocks everything else, so
+                // their verbs are never behind a hover.
+                data-verbs={group.key === "setup" ? "shown" : undefined}
+              >
                 {rows.map((asset) => (
                   <AssetRow
                     key={asset.id}
                     asset={asset}
+                    detail={rowDetail(asset, showsTarget)}
+                    isSelected={asset.id === selectedAssetId}
                     actions={primaryActions(asset, handlers)}
                     onSelect={() => onSelectAsset(asset)}
                     onContextMenu={(event) => openContextMenu(asset, event)}
@@ -411,59 +410,39 @@ export function AssetExplorer({
 }
 
 function RecentAuditEvents({ events }: { events: Array<Record<string, unknown>> }) {
+  if (events.length === 0) {
+    return null;
+  }
   return (
-    <section className="health-card" aria-label="Recent audit activity">
-      <div className="health-card-header">
-        <strong>Recent Activity</strong>
-        <span>{events.length} events</span>
-      </div>
-      {events.length === 0 ? (
-        <p className="muted">No audit events loaded for this workspace.</p>
-      ) : (
-        <ul>
-          {events.slice(0, 4).map((event, index) => (
-            <li key={String(event.audit_event_id ?? event.event_id ?? index)}>
-              <span>{String(event.action ?? event.type ?? "event")}</span>{" "}
-              {String(event.entity_id ?? event.target_id ?? event.actor ?? "workspace")}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    <details className="rail-details" aria-label="Recent audit activity">
+      <summary>Recent activity</summary>
+      <ul>
+        {events.slice(0, 6).map((event, index) => (
+          <li
+            key={String(event.audit_event_id ?? event.event_id ?? index)}
+            title={String(event.entity_id ?? event.target_id ?? "")}
+          >
+            {sentenceCase(String(event.action ?? event.type ?? "event"))}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
+/** Setup problems, when there are any. A healthy workspace needs no card. */
 function WorkspaceHealthSummary({ health }: { health: WorkspaceHealth | null }) {
-  if (!health) {
-    return (
-      <section className="health-card" aria-label="Workspace health">
-        <strong>Workspace Health</strong>
-        <p className="muted">Load a workspace to see readiness checks.</p>
-      </section>
-    );
+  if (!health || health.issues.length === 0) {
+    return null;
   }
-
-  const issueCount = health.issues.length;
-  const statusLabel = health.status === "healthy" ? "Healthy" : "Needs attention";
-
   return (
     <section className="health-card" data-status={health.status} aria-label="Workspace health">
-      <div className="health-card-header">
-        <strong>Workspace Health</strong>
-        <span>{statusLabel}</span>
-      </div>
-      <p className="muted">
-        {issueCount === 0 ? "No setup issues detected." : `${issueCount} issue${issueCount === 1 ? "" : "s"} detected.`}
-      </p>
-      {health.issues.length > 0 ? (
-        <ul>
-          {health.issues.slice(0, 3).map((issue) => (
-            <li key={issue.code}>
-              <span data-severity={issue.severity}>{issue.severity}</span> {issue.message}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <strong>Needs attention</strong>
+      <ul>
+        {health.issues.slice(0, 3).map((issue) => (
+          <li key={issue.code}>{issue.message}</li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -498,9 +477,14 @@ function primaryActions(
         { label: "Reopen copilot", onClick: () => handlers.onReopenCopilot(asset) }
       ];
     case "run":
-      return [{ label: "Start", onClick: () => handlers.onStartRun(asset) }];
+      // A run that has started has nothing left to start.
+      return !asset.status || asset.status === "queued"
+        ? [{ label: "Start", onClick: () => handlers.onStartRun(asset) }]
+        : [];
     case "report":
-      return [{ label: "Publish", onClick: () => handlers.onPublishReport(asset) }];
+      return asset.status === "published"
+        ? []
+        : [{ label: "Publish", onClick: () => handlers.onPublishReport(asset) }];
     default:
       return [];
   }
@@ -529,22 +513,41 @@ interface RowHandlers {
  */
 export function AssetRow({
   asset,
+  detail = asset.description ?? asset.kind,
+  isSelected = false,
   actions,
   onSelect,
   onContextMenu,
   onOpenMenu
 }: {
   asset: WorkspaceAsset;
+  detail?: string;
+  isSelected?: boolean;
   actions: RowAction[];
   onSelect: () => void;
   onContextMenu: (event: React.MouseEvent) => void;
   onOpenMenu: (event: React.MouseEvent<HTMLButtonElement>) => void;
 }) {
   return (
-    <div className="asset-row" onContextMenu={onContextMenu}>
-      <button type="button" className="asset-row-main" onClick={onSelect}>
-        <strong>{asset.label}</strong>
-        <span className="muted">{asset.description ?? asset.kind}</span>
+    <div
+      className="asset-row"
+      data-selected={isSelected ? "true" : undefined}
+      onContextMenu={onContextMenu}
+    >
+      <button
+        type="button"
+        className="asset-row-main"
+        aria-current={isSelected ? "true" : undefined}
+        title={[asset.label, asset.description].filter(Boolean).join("\n")}
+        onClick={onSelect}
+      >
+        <AssetIcon asset={asset} />
+        <span className="asset-row-text">
+          <strong>{asset.label}</strong>
+          <span className="muted" suppressHydrationWarning>
+            {detail}
+          </span>
+        </span>
       </button>
       {actions.length > 0 ? (
         <div className="asset-row-actions">
@@ -574,8 +577,49 @@ export function AssetRow({
         title="More actions"
         onClick={onOpenMenu}
       >
-        <span aria-hidden="true">{"\u22ef"}</span>
+        <MoreIcon />
       </button>
     </div>
   );
+}
+
+/** A run's or report's second line. Other assets keep their description. */
+export function rowDetail(asset: WorkspaceAsset, showsTarget: boolean): string {
+  if (!asset.status) {
+    return asset.description ?? asset.kind;
+  }
+  const started = asset.startedAt ? new Date(asset.startedAt) : null;
+  return [
+    sentenceCase(asset.status),
+    started && !Number.isNaN(started.getTime())
+      ? new Intl.DateTimeFormat(undefined, {
+          month: "short",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit"
+        }).format(started)
+      : null,
+    showsTarget ? asset.target : null
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** A run shows how it ended; everything else shows what it is. */
+function AssetIcon({ asset }: { asset: WorkspaceAsset }): ReactNode {
+  switch (asset.kind) {
+    case "run":
+      return <StatusIcon status={asset.status ?? "queued"} />;
+    case "report":
+    case "document":
+      return <FileTextIcon />;
+    case "graph-profile":
+      return <GraphIcon />;
+    case "connection-profile":
+      return <DatabaseIcon />;
+    case "requirements":
+      return <ListIcon />;
+    default:
+      return <SettingsIcon />;
+  }
 }

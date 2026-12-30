@@ -295,13 +295,13 @@ describe("product API client mappers", () => {
         label: "Development",
         // The profile name rarely matches the database it reaches, so the row
         // names the database too.
-        description: "local connection (unknown) · customer_graph"
+        description: "local connection (unknown), customer_graph"
       },
       {
         id: "graph-profile-1",
         kind: "graph-profile",
         label: "CustomerGraph",
-        description: "Graph profile (active) · customer_graph"
+        description: "Graph profile (active), customer_graph"
       },
       {
         id: "requirements:workspace-1",
@@ -319,13 +319,15 @@ describe("product API client mappers", () => {
         id: "run-1",
         kind: "run",
         label: "Run run-1",
-        description: "agentic workflow (running)"
+        description: "Running",
+        status: "running"
       },
       {
         id: "report-1",
         kind: "report",
         label: "Risk Report",
-        description: "Report (draft)"
+        description: "Draft",
+        status: "draft"
       },
       {
         // FR-45..FR-48: always present, even with no executions — this row is
@@ -400,7 +402,7 @@ describe("product API client mappers", () => {
       id: "requirements:workspace-2",
       kind: "requirements",
       label: "Requirements",
-      description: "v2 (approved) · 1 prior version"
+      description: "v2 (approved), 1 prior version"
     });
   });
 

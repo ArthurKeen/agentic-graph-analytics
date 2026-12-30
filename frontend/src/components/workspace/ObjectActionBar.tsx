@@ -33,6 +33,7 @@ export function ObjectActionBar({ items, omitIds = [] }: ObjectActionBarProps) {
           type="button"
           className="object-action"
           data-danger={item.danger ? "true" : undefined}
+          data-primary={item.primary ? "true" : undefined}
           onClick={(event) => {
             event.stopPropagation();
             item.onSelect();

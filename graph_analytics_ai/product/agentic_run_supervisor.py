@@ -278,15 +278,29 @@ class StepStatusReporter:
                 if event.duration_ms is not None:
                     cost = {"duration_ms": event.duration_ms}
                 outputs = None
+                failures: List[str] = []
                 if isinstance(event.data, dict):
                     outputs = {
-                        k: v for k, v in event.data.items() if k not in ("step",)
+                        k: v
+                        for k, v in event.data.items()
+                        if k not in ("step", "failures")
                     }
+                    failures = list(event.data.get("failures") or [])
+                # The step ends normally even when its analyses did not. With
+                # nothing to report on it failed; otherwise it says what is
+                # missing.
+                all_failed = bool(failures) and not (outputs or {}).get("successful")
                 self._service.update_workflow_step(
                     run_id=self._run_id,
                     step_id=step_id,
-                    status=WorkflowStepStatus.COMPLETED,
+                    status=(
+                        WorkflowStepStatus.FAILED
+                        if all_failed
+                        else WorkflowStepStatus.COMPLETED
+                    ),
                     outputs=outputs,
+                    warnings=failures if failures and not all_failed else None,
+                    errors=failures if all_failed else None,
                     cost=cost,
                     _internal=True,
                 )
@@ -668,6 +682,24 @@ class AgenticRunSupervisor:
                 "Failed to update catalog-persistence step for run %s", run_id
             )
 
+    def _save_reports(self, run_id: str, state: Any) -> int:
+        """Copy the run's reports into the workspace. Never raises.
+
+        The analysis has succeeded by now, so a failed write is a warning on
+        the run rather than a failed run.
+        """
+
+        try:
+            return len(self._service.record_workflow_reports(run_id, state))
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("Failed to save the reports of run %s", run_id)
+            run = self._service.repository.get_workflow_run(run_id)
+            run.warnings = list(run.warnings or []) + [
+                f"The reports could not be saved: {exc}"
+            ]
+            self._service.repository.update_workflow_run(run)
+            return 0
+
     def _run_workflow(self, handle: _RunHandle, max_executions: int) -> None:
         """Body executed inside the worker thread."""
 
@@ -726,11 +758,13 @@ class AgenticRunSupervisor:
                 recorded = self._service.record_workflow_analysis_executions(
                     run_id, state
                 )
-                self._update_catalog_step(
-                    run_id,
-                    "completed",
-                    outputs={"analysis_executions_recorded": len(recorded or [])},
-                )
+                outputs = {"analysis_executions_recorded": len(recorded or [])}
+                # Before the step completes, not after: completing the last
+                # step completes the run, and the UI fetches reports then.
+                saved = self._save_reports(run_id, state)
+                if saved:
+                    outputs["reports_saved"] = saved
+                self._update_catalog_step(run_id, "completed", outputs=outputs)
             except Exception as catalog_exc:  # noqa: BLE001
                 logger.exception(
                     "Failed to record Analysis Catalog rows for run %s", run_id
@@ -741,6 +775,21 @@ class AgenticRunSupervisor:
                     f"Analysis Catalog persistence failed: {catalog_exc}"
                 ]
                 self._service.repository.update_workflow_run(current)
+
+            # The runner returns normally even when it has nothing to show.
+            results = list(getattr(state, "execution_results", None) or [])
+            if results and not any(getattr(r, "success", False) for r in results):
+                reasons = dict.fromkeys(
+                    str(getattr(r, "error", None) or "no reason was given")
+                    for r in results
+                )
+                self._finalize_run(
+                    run_id,
+                    RUN_OUTCOME_FAILED,
+                    status=WorkflowRunStatus.FAILED,
+                    error_message=f"No analysis succeeded: {'; '.join(reasons)}",
+                )
+                return
 
             self._finalize_run(
                 run_id, RUN_OUTCOME_COMPLETED, status=WorkflowRunStatus.COMPLETED

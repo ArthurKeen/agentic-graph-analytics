@@ -17,8 +17,10 @@ export const demoAssets: WorkspaceAsset[] = [
   {
     id: "run-demo",
     kind: "run",
-    label: "Requirements to Report Run",
-    description: "Agentic workflow execution"
+    label: "Run demo",
+    description: "Completed, customer_graph",
+    status: "completed",
+    target: "customer_graph"
   },
   {
     id: "graph-profile-demo",
@@ -35,8 +37,10 @@ export const demoAssets: WorkspaceAsset[] = [
   {
     id: "report-demo",
     kind: "report",
-    label: "Dynamic Graph Analytics Report",
-    description: "Structured report bundle"
+    label: "Account influence",
+    description: "Draft, customer_graph",
+    status: "draft",
+    target: "customer_graph"
   },
   // The three consolidated workspace rows. `workspaceAssetsFromOverview`
   // always appends these in live mode; demo mode omitted them, which left the
@@ -80,65 +84,118 @@ export const demoConnectionProfile: ConnectionProfileSummary = {
 export const demoDag: WorkflowDAGView = {
   runId: "run-demo",
   workspaceId: "workspace-demo",
-  status: "running",
+  status: "completed",
   workflowMode: "agentic",
   nodes: [
     {
-      id: "requirements",
-      label: "Requirements",
+      id: "schema_analysis",
+      label: "Schema Analysis",
       status: "completed",
-      agentName: "RequirementsAgent",
+      agentName: "SchemaAnalyst",
       artifactCount: 1,
       warningCount: 0,
       errorCount: 0,
-      startedAt: "2026-01-01T00:00:00Z",
-      completedAt: "2026-01-01T00:00:45Z",
-      durationMs: 45000,
+      startedAt: "2026-07-01T09:00:00Z",
+      completedAt: "2026-07-01T09:00:18Z",
+      durationMs: 18000,
+      retryCount: 0,
+      artifactRefs: [{ type: "graph_profile", id: "graph-profile-demo" }]
+    },
+    {
+      id: "requirements_extraction",
+      label: "Requirements Extraction",
+      status: "completed",
+      agentName: "RequirementsAnalyst",
+      artifactCount: 1,
+      warningCount: 0,
+      errorCount: 0,
+      startedAt: "2026-07-01T09:00:18Z",
+      completedAt: "2026-07-01T09:00:41Z",
+      durationMs: 23000,
       retryCount: 0,
       artifactRefs: [{ type: "requirement_version", id: "requirement-version-demo" }]
     },
     {
-      id: "schema",
-      label: "Schema Discovery",
+      id: "use_case_generation",
+      label: "Use Case Generation",
       status: "completed",
-      agentName: "SchemaAgent",
+      agentName: "UseCaseExpert",
+      artifactCount: 0,
+      warningCount: 0,
+      errorCount: 0,
+      startedAt: "2026-07-01T09:00:41Z",
+      completedAt: "2026-07-01T09:01:12Z",
+      durationMs: 31000,
+      retryCount: 0
+    },
+    {
+      id: "template_generation",
+      label: "Template Generation",
+      status: "completed",
+      agentName: "TemplateEngineer",
       artifactCount: 2,
       warningCount: 0,
       errorCount: 0,
-      startedAt: "2026-01-01T00:00:45Z",
-      completedAt: "2026-01-01T00:01:30Z",
-      durationMs: 45000,
+      startedAt: "2026-07-01T09:01:12Z",
+      completedAt: "2026-07-01T09:01:20Z",
+      durationMs: 8000,
       retryCount: 0,
       artifactRefs: [
-        { type: "graph_profile", id: "graph-profile-demo" },
-        { type: "schema_snapshot", id: "schema-snapshot-demo" }
+        { type: "analysis_template", id: "analysis-template-demo-1" },
+        { type: "analysis_template", id: "analysis-template-demo-2" }
       ]
     },
     {
-      id: "analysis",
-      label: "Agent Analysis",
-      status: "running",
-      agentName: "AnalysisAgent",
-      artifactCount: 0,
-      warningCount: 1,
+      id: "execution",
+      label: "Execution",
+      status: "completed",
+      agentName: "ExecutionSpecialist",
+      artifactCount: 2,
+      warningCount: 0,
       errorCount: 0,
-      startedAt: "2026-01-01T00:01:30Z",
+      startedAt: "2026-07-01T09:01:20Z",
+      completedAt: "2026-07-01T09:03:47Z",
+      durationMs: 147000,
       retryCount: 0,
-      warningMessages: ["Awaiting user confirmation on ambiguous entity mapping"]
+      artifactRefs: [
+        { type: "analysis_execution", id: "analysis-execution-demo-1" },
+        { type: "analysis_execution", id: "analysis-execution-demo-2" }
+      ]
     },
     {
-      id: "report",
-      label: "Dynamic Report",
-      status: "pending",
+      id: "reporting",
+      label: "Reporting",
+      status: "completed",
+      agentName: "ReportingSpecialist",
+      artifactCount: 1,
+      warningCount: 0,
+      errorCount: 0,
+      startedAt: "2026-07-01T09:03:47Z",
+      completedAt: "2026-07-01T09:04:29Z",
+      durationMs: 42000,
+      retryCount: 0,
+      artifactRefs: [{ type: "report", id: "report-demo", label: "Account influence" }]
+    },
+    {
+      id: "catalog_persistence",
+      label: "Catalog Persistence",
+      status: "completed",
       artifactCount: 0,
       warningCount: 0,
-      errorCount: 0
+      errorCount: 0,
+      startedAt: "2026-07-01T09:04:29Z",
+      completedAt: "2026-07-01T09:04:30Z",
+      durationMs: 900,
+      retryCount: 0
     }
   ],
   edges: [
-    { id: "requirements-schema", from: "requirements", to: "schema" },
-    { id: "schema-analysis", from: "schema", to: "analysis" },
-    { id: "analysis-report", from: "analysis", to: "report" }
+    { id: "schema_analysis-requirements_extraction", from: "schema_analysis", to: "requirements_extraction" },
+    { id: "requirements_extraction-use_case_generation", from: "requirements_extraction", to: "use_case_generation" },
+    { id: "use_case_generation-template_generation", from: "use_case_generation", to: "template_generation" },
+    { id: "template_generation-execution", from: "template_generation", to: "execution" },
+    { id: "execution-reporting", from: "execution", to: "reporting" },
+    { id: "reporting-catalog_persistence", from: "reporting", to: "catalog_persistence" }
   ],
   warnings: [],
   errors: []
@@ -216,29 +273,42 @@ export const demoReport: ReportBundle = {
     reportId: "report-demo",
     workspaceId: "workspace-demo",
     runId: "run-demo",
-    title: "Dynamic Graph Analytics Report",
+    title: "Account influence",
     status: "draft",
-    summary: "A workspace-rendered report assembled from structured product metadata.",
+    summary: "Influence and connectivity across 1,250 accounts.",
     version: 1
   },
   sections: [
     {
-      sectionId: "summary",
+      sectionId: "insight-concentration",
       order: 1,
-      type: "summary",
-      title: "Executive Summary",
+      type: "insight",
+      title: "12 accounts hold 41% of the influence",
       content: {
-        text: "This report is rendered from a structured report bundle rather than a static file."
+        text: "PageRank is concentrated in 12 of 1,250 accounts. The highest, accounts/4471, scores 18 times the median.",
+        confidence: 0.94
+      },
+      evidenceRefs: []
+    },
+    {
+      sectionId: "insight-component",
+      order: 2,
+      type: "insight",
+      title: "Three groups share a device but no transaction",
+      content: {
+        text: "The accounts in each group use the same devices without ever sending money to each other.",
+        confidence: 0.81
       },
       evidenceRefs: []
     },
     {
       sectionId: "recommendation",
-      order: 2,
+      order: 3,
       type: "recommendation",
-      title: "Recommended Next Step",
+      title: "Review the 12 most influential accounts",
       content: {
-        text: "Connect a workspaceId to load live report bundles from the product API."
+        text: "Start with accounts/4471 and accounts/0932, which also share a device.",
+        priority: "high"
       },
       evidenceRefs: []
     }

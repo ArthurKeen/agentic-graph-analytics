@@ -884,8 +884,13 @@ def _execution_result_outputs(results) -> dict:
     job_ids = []
     graph_ids = []
     collections = []
+    failures = []
     for result in results or []:
         job = getattr(result, "job", None)
+        if not getattr(result, "success", True):
+            name = getattr(job, "template_name", None) or "Analysis"
+            reason = getattr(result, "error", None) or "no reason was given"
+            failures.append(f"{name} failed: {reason}")
         job_id = getattr(job, "job_id", None)
         if job_id:
             job_ids.append(str(job_id))
@@ -904,6 +909,8 @@ def _execution_result_outputs(results) -> dict:
         outputs["graph_ids"] = sorted(set(graph_ids))
     if collections:
         outputs["result_collections"] = sorted(set(collections))
+    if failures:
+        outputs["failures"] = failures
     return outputs
 
 

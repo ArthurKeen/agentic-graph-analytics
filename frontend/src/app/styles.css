@@ -56,6 +56,14 @@
   --aga-error: #9f0712;
   --aga-success: #008236;
   --aga-warning: #ca3500;
+  --aga-info: #0069a8;
+  /* Fills behind the text colours above: badges and alerts. */
+  --aga-success-soft: #dcfce7;
+  --aga-danger-soft: #ffe2e2;
+  --aga-warning-soft: #ffedd4;
+  --aga-info-soft: #dff2fe;
+  --aga-neutral-soft: #e2e8f0;
+  --aga-focus: rgb(6 131 138 / 50%);
 
   --aga-shadow: 0 2px 8px rgb(0 0 0 / 8%);
 
@@ -80,6 +88,7 @@
   --aga-rail-success: #7bf1a8;
   --aga-rail-warning: #ffb86a;
   --aga-rail-accent-strong: #d4ffb8;
+  --aga-rail-primary-hover: #b0eb8f;
 }
 
 /* Dark mode is opt-in and applies to the canvas. The rail is already dark in
@@ -114,6 +123,13 @@
   --aga-error: #ff6467;
   --aga-success: #05df72;
   --aga-warning: #ff8904;
+  --aga-info: #74d4ff;
+  --aga-success-soft: #032e15;
+  --aga-danger-soft: rgb(255 100 103 / 16%);
+  --aga-warning-soft: rgb(255 137 4 / 12%);
+  --aga-info-soft: rgb(116 212 255 / 14%);
+  --aga-neutral-soft: #314158;
+  --aga-focus: rgb(190 254 153 / 50%);
 
   --aga-shadow: 0 2px 8px rgb(0 0 0 / 45%);
 }
@@ -166,6 +182,23 @@ button {
   font: inherit;
 }
 
+/* One focus ring for every control that does not bring its own. */
+:where(button, a, summary, input, select, textarea):focus-visible {
+  outline: 3px solid var(--aga-focus);
+  outline-offset: 0;
+}
+
+.icon { flex: none; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .workspace-shell {
   display: grid;
   grid-template-columns: minmax(280px, 22vw) minmax(0, 1fr);
@@ -203,6 +236,7 @@ button {
   --aga-hover: var(--aga-rail-hover);
   --aga-accent: var(--aga-rail-selected);
   --aga-accent-strong: var(--aga-rail-accent-strong);
+  --aga-focus: rgb(190 254 153 / 50%);
   --aga-accent-soft: rgb(190 254 153 / 16%);
   --aga-accent-fill: var(--aga-rail-selected);
   --aga-accent-fill-text: var(--aga-rail-selected-text);
@@ -253,239 +287,232 @@ button {
   color: var(--aga-muted);
 }
 
-.setup-actions {
-  display: grid;
-  gap: 8px;
-  margin: 16px 0 4px;
-}
-
-.analyze-actions {
-  display: grid;
-  gap: 8px;
-  margin: 16px 0 8px;
-}
-
-.actions-label {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--aga-muted);
-}
-
-.analyze-mode-button {
-  display: grid;
-  gap: 2px;
-  text-align: left;
-  width: 100%;
-  border: 1px solid var(--aga-border);
-  border-radius: 12px;
-  background: var(--aga-panel);
-  color: var(--aga-text);
-  padding: 10px 12px;
-  cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease;
-}
-
-.analyze-mode-button:hover:not(:disabled) {
-  border-color: var(--aga-accent);
-  /* --aga-panel is the rail's own background here, so hovering with it made
-   * the button vanish. --aga-hover is the dedicated hover wash. */
-  background: var(--aga-hover);
-}
-
-.analyze-mode-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.analyze-mode-button strong {
-  font-size: 14px;
-}
-
-.analyze-mode-button .muted {
-  font-size: 13px;
-}
-
 .asset-section {
   margin-top: 24px;
-}
-
-.health-card {
-  border: 1px solid var(--aga-border);
-  border-radius: 12px;
-  background: var(--aga-panel);
-  margin-top: 18px;
-  padding: 12px;
-}
-
-.health-card[data-status="healthy"] {
-  border-color: var(--aga-success);
-}
-
-.health-card[data-status="needs_attention"] {
-  border-color: var(--aga-warning);
-}
-
-.health-card-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.health-card-header span {
-  color: var(--aga-muted);
-  font-size: 13px;
-}
-
-.health-card p {
-  margin: 8px 0 0;
-}
-
-.health-card ul {
-  display: grid;
-  gap: 6px;
-  margin: 10px 0 0;
-  padding-left: 16px;
-}
-
-.health-card li {
-  color: var(--aga-muted);
-  font-size: 13px;
-}
-
-.health-card li span {
-  color: var(--aga-text);
-  font-size: 13px;
-  text-transform: capitalize;
-}
-
-.health-card li span[data-severity="error"] {
-  color: var(--aga-danger);
-}
-
-.health-card li span[data-severity="warning"] {
-  color: var(--aga-warning);
-}
-
-.asset-list {
-  display: grid;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-/* The row is a container, not a button: its actions live inside it, and a
- * button cannot nest inside a button. The label carries the click and keyboard
- * affordance so selection behaves exactly as before. */
-.asset-row {
-  width: 100%;
-  border: 1px solid var(--aga-border);
-  border-radius: 10px;
-  background: var(--aga-panel);
-  color: var(--aga-text);
-  display: grid;
-  /* Name and "More actions" on the first line, the row's verbs on the second,
-   * so neither takes width from the name in a narrow panel. */
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  overflow: hidden;
-}
-
-.asset-row-main {
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-  border: none;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-  padding: 10px 12px;
-  text-align: left;
-}
-
-.asset-row-main strong { overflow-wrap: anywhere; }
-.asset-row-main .muted { font-size: 13px; overflow-wrap: anywhere; }
-
-.asset-row-actions {
-  /* Always shown: they have their own line, and hiding them left it blank. */
-  grid-column: 1 / -1;
-  grid-row: 2;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 0 12px 10px;
-}
-
-.asset-row-action {
-  border: 1px solid var(--aga-border);
-  border-radius: 6px;
-  background: var(--aga-panel-soft);
-  color: var(--aga-text);
-  font-size: 14px;
-  white-space: nowrap;
-  padding: 4px 8px;
-  cursor: pointer;
-}
-
-.asset-row-action:hover,
-.asset-row-action:focus-visible {
-  border-color: var(--aga-accent);
-  color: var(--aga-accent);
-  outline: none;
-}
-
-.asset-row-more {
-  width: 28px;
-  height: 28px;
-  margin: 6px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: none;
-  color: var(--aga-text);
-  font-size: 16px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.asset-row-more:hover,
-.asset-row-more:focus-visible {
-  border-color: var(--aga-accent);
-  color: var(--aga-accent);
-  outline: none;
 }
 
 .asset-group-head,
 .asset-group-toggle {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   width: 100%;
-  margin-bottom: 8px;
+  min-height: 24px;
+  margin-bottom: 4px;
+  padding: 0 8px;
 }
 
 .asset-group-toggle {
   border: none;
+  border-radius: 8px;
   background: none;
   color: inherit;
-  font: inherit;
   cursor: pointer;
-  padding: 0;
   text-align: left;
 }
 
 .asset-group-head h2,
-.asset-group-toggle h2 { margin: 0; font-size: 14px; font-weight: 500; }
+.asset-group-toggle h2 {
+  margin: 0;
+  color: var(--aga-muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
 
-.asset-group-toggle:hover h2,
-.asset-group-toggle:focus-visible h2 { color: var(--aga-accent); }
-.asset-group-toggle:focus-visible { outline: 2px solid var(--aga-accent); outline-offset: 3px; }
+.asset-group-toggle:hover h2 { color: var(--aga-text); }
 
-.asset-group-empty { font-size: 13px; margin: 0 0 4px; }
+.asset-group-empty {
+  font-size: 13px;
+  margin: 0;
+  padding: 0 8px;
+}
+
+.asset-list {
+  display: grid;
+  gap: 4px;
+}
+
+/* A navigation item: flat until hovered or selected. The row is a container,
+ * not a button, because its actions sit inside it. */
+.asset-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border-radius: 8px;
+  color: var(--aga-text);
+}
 
 .asset-row:hover,
-.asset-row:focus-visible {
-  border-color: var(--aga-accent);
-  outline: none;
+.asset-row:focus-within {
+  background: rgb(255 255 255 / 8%);
+}
+
+.asset-row[data-selected="true"] {
+  background: var(--aga-accent);
+  /* Everything in the row reads these two, so it all flips together. */
+  --aga-text: var(--aga-rail-selected-text);
+  --aga-muted: var(--aga-rail-selected-text);
+  color: var(--aga-text);
+}
+
+.asset-row-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.asset-row-main .icon { margin-top: 2px; }
+
+.asset-row-text {
+  display: grid;
+  min-width: 0;
+}
+
+.asset-row-text strong {
+  font-weight: 500;
+}
+
+.asset-row-text strong,
+.asset-row-text .muted {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.asset-row-text .muted { font-size: 13px; line-height: 18px; }
+
+/* The row's verbs lie over its end on hover and focus, so a long list stays a
+ * list. NFR-23: they are always out where there is no hover, and in Setup. */
+.asset-row-actions {
+  position: absolute;
+  top: 50%;
+  right: 40px;
+  display: flex;
+  gap: 4px;
+  transform: translateY(-50%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.asset-row:hover .asset-row-actions,
+.asset-row:focus-within .asset-row-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Shorten the title to make room, rather than covering it. */
+@media (hover: hover) {
+  .asset-list:not([data-verbs="shown"]) .asset-row:has(.asset-row-action):is(:hover, :focus-within) .asset-row-text {
+    padding-right: 72px;
+  }
+}
+
+.asset-list[data-verbs="shown"] .asset-row-actions {
+  position: static;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  flex-wrap: wrap;
+  padding: 0 8px 8px 32px;
+  transform: none;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .asset-row-actions {
+    position: static;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    flex-wrap: wrap;
+    padding: 0 8px 8px 32px;
+    transform: none;
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.asset-row-action {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--aga-rail-border);
+  border-radius: 8px;
+  /* Opaque: it covers the end of the row's text. */
+  background: var(--aga-rail-to);
+  color: var(--aga-rail-text);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.asset-row-action:hover { background: var(--aga-rail-hover); }
+
+.asset-row-more {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-right: 4px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--aga-muted);
+  cursor: pointer;
+}
+
+.asset-row-more:hover {
+  background: rgb(255 255 255 / 12%);
+  color: var(--aga-text);
+}
+
+.health-card {
+  margin-top: 24px;
+  padding: 12px;
+  border: 1px solid var(--aga-warning);
+  border-radius: 8px;
+}
+
+.health-card strong {
+  color: var(--aga-warning);
+  font-weight: 500;
+}
+
+.health-card ul {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding-left: 16px;
+}
+
+.rail-details {
+  margin-top: 24px;
+  color: var(--aga-muted);
+  font-size: 13px;
+}
+
+.rail-details summary {
+  padding: 4px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.rail-details summary:hover { color: var(--aga-text); }
+
+.rail-details ul {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0 8px 0 24px;
 }
 
 .workspace-canvas {
@@ -509,18 +536,28 @@ button {
   margin-bottom: 24px;
 }
 
+.workspace-header > div:first-child { min-width: 0; }
+
+.workspace-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
 .workspace-header-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .workspace-header h2 {
   margin: 0;
-  font-size: 24px;
+  font-size: 30px;
   font-weight: 700;
-  line-height: 32px;
-  letter-spacing: -0.6px;
+  line-height: 36px;
+  letter-spacing: -0.75px;
   overflow-wrap: anywhere;
 }
 
@@ -532,42 +569,14 @@ button {
 .help-button {
   width: 32px;
   height: 32px;
-  border: 1px solid var(--aga-border);
-  border-radius: 999px;
-  background: var(--aga-panel-soft);
+  border: none;
+  border-radius: 8px;
+  background: none;
   color: var(--aga-text);
   cursor: pointer;
 }
 
-.help-button:hover,
-.help-button:focus-visible {
-  border-color: var(--aga-accent);
-  outline: none;
-}
-
-.pipeline-dag-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-/* FR-31a: cancel-run button row sits above the DAG so it never
-   overlaps the step nodes the user is inspecting. */
-.pipeline-dag-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 32px;
-}
-
-.pipeline-dag {
-  display: flex;
-  gap: 18px;
-  align-items: center;
-  margin-top: 24px;
-  overflow-x: auto;
-  padding: 24px 8px;
-}
+.help-button:hover { background: var(--aga-hover); }
 
 /* FR-31a: read-only canonical-step preview rendered inside the
    Create Workflow Run overlay when "Agentic" is selected. The
@@ -588,113 +597,340 @@ button {
   gap: 4px;
 }
 
-/* FR-31a: agentic-run status panel above the DAG. Shows
-   executor_kind, supervisor outcome, and a cancellation hint when
-   a cancel has been requested but not yet observed. The data-outcome
-   attribute lets QA / Playwright assert state without scraping the
-   visible labels. */
-.agentic-status-panel {
+/* A run: what it found, then how it got there. */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--aga-neutral-soft);
+  color: var(--aga-text);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.status-badge .icon { width: 12px; height: 12px; }
+.status-badge[data-tone="success"] { background: var(--aga-success-soft); color: var(--aga-success); }
+.status-badge[data-tone="danger"] { background: var(--aga-danger-soft); color: var(--aga-danger); }
+.status-badge[data-tone="warning"] { background: var(--aga-warning-soft); color: var(--aga-warning); }
+.status-badge[data-tone="info"] { background: var(--aga-info-soft); color: var(--aga-info); }
+
+.icon[data-status="running"],
+.icon[data-status="cancelling"] { animation: spin 1s linear infinite; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.alert {
+  margin-bottom: 24px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--aga-neutral-soft);
+  overflow-wrap: anywhere;
+}
+
+.alert strong { font-weight: 500; }
+.alert p { margin: 4px 0 0; color: var(--aga-text); }
+.alert[data-tone="danger"] { background: var(--aga-danger-soft); color: var(--aga-danger); }
+.alert[data-tone="warning"] { background: var(--aga-warning-soft); color: var(--aga-warning); }
+
+.run {
+  container-type: inline-size;
+  max-width: 1200px;
+}
+
+.run h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 28px;
+  letter-spacing: -0.45px;
+}
+
+.run-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  margin: 0 0 32px;
+}
+
+.run-facts dt,
+.facts dt { color: var(--aga-muted); font-size: 13px; line-height: 18px; }
+
+.run-facts dd { margin: 0; font-weight: 500; }
+
+.run-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; }
+.run[data-layout="steps"] .run-body { max-width: 720px; }
+
+@container (min-width: 880px) {
+  .run[data-layout="results"] .run-body {
+    grid-template-columns: minmax(0, 1fr) 336px;
+    gap: 40px;
+    align-items: start;
+  }
+}
+
+.run-results { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; }
+.run-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.run-empty { margin: 0; color: var(--aga-muted); }
+
+.run-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.finding-list,
+.report-links,
+.step-list,
+.artifact-list { margin: 0; padding: 0; list-style: none; }
+
+.finding-list,
+.report-links {
   border: 1px solid var(--aga-border);
   border-radius: 8px;
-  padding: 10px 14px;
   background: var(--aga-panel-raised);
-  font-size: 13px;
+  overflow: hidden;
 }
 
-.agentic-status-panel dl {
-  margin: 0;
+.finding-list li + li,
+.report-links li + li { border-top: 1px solid var(--aga-border); }
+
+.finding-list + .button { margin-top: 8px; }
+
+.finding {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 8px 16px;
-}
-
-.agentic-status-panel dt {
-  font-weight: 600;
-  color: var(--aga-text-muted);
-  font-size: 13px;
-  letter-spacing: 0.04em;
-}
-
-.agentic-status-panel dd {
-  margin: 2px 0 0;
-  color: var(--aga-text-dark);
-}
-
-.agentic-status-panel[data-outcome="failed"] {
-  border-color: var(--aga-error, #b91c1c);
-}
-
-.agentic-status-panel[data-outcome="cancelled"] {
-  border-color: var(--aga-warning, #b45309);
-}
-
-.agentic-status-panel__cancel-flag dd {
-  color: var(--aga-warning, #b45309);
-}
-
-.agentic-status-panel__errors {
-  margin-top: 8px;
-  font-size: 13px;
-}
-
-.agentic-status-panel__errors ul {
-  margin: 4px 0 0 16px;
-  padding: 0;
-}
-
-.pipeline-step {
-  min-width: 170px;
-  border: 1px solid var(--aga-border);
-  border-radius: 14px;
-  background: var(--aga-panel-raised);
-  color: var(--aga-text-dark);
-  cursor: pointer;
-  padding: 14px;
-  text-align: center;
-  box-shadow: var(--aga-shadow);
-}
-
-.pipeline-step .muted {
+  gap: 4px;
+  width: 100%;
+  padding: 16px;
+  border: none;
+  background: none;
   color: var(--aga-text);
-  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
 }
 
-.pipeline-step[data-status="completed"] {
-  border-color: var(--aga-success);
-  background: var(--aga-accent-soft);
+.finding:hover,
+.report-link:hover { background: var(--aga-hover); }
+.finding:focus-visible,
+.report-link:focus-visible { outline-offset: -3px; }
+
+.finding-title {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 24px;
+  letter-spacing: -0.4px;
 }
 
-.pipeline-step[data-status="running"] {
-  border-color: var(--aga-accent);
-  background: var(--aga-accent-soft);
-  box-shadow:
-    var(--aga-shadow),
-    0 0 0 3px rgb(0 101 50 / 18%);
+.finding-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
-.pipeline-step[data-status="failed"] {
-  border-color: var(--aga-danger);
+.finding-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  color: var(--aga-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.report-link {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 16px;
+  border: none;
+  background: none;
+  color: var(--aga-text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.report-link .icon { color: var(--aga-muted); }
+.report-link .muted { font-size: 13px; }
+.report-link-title { font-weight: 500; overflow-wrap: anywhere; }
+
+.table-scroll { overflow-x: auto; }
+
+.run-table { width: 100%; border-collapse: collapse; }
+
+.run-table th {
+  height: 40px;
+  padding: 0 8px;
   background: var(--aga-panel-soft);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
 }
 
-.pipeline-step[data-status="pending"] {
-  border-color: var(--aga-border);
+.run-table th:first-child { border-radius: 8px 0 0 8px; }
+.run-table th:last-child { border-radius: 0 8px 8px 0; }
+
+.run-table td {
+  padding: 8px;
+  border-bottom: 1px solid var(--aga-border);
+  vertical-align: top;
+}
+
+.run-table tr:last-child td { border-bottom: none; }
+
+.run-table .number {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.run-table-error { display: block; color: var(--aga-danger); font-size: 13px; }
+
+/* Steps: icon, title, time. The line between icons is the dependency. */
+.step { position: relative; }
+
+.step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 32px;
+  bottom: -8px;
+  left: 15px;
+  width: 2px;
+  background: var(--aga-border);
+}
+
+.step-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: 8px;
+  width: 100%;
+  padding: 8px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--aga-text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.step-row:hover { background: var(--aga-hover); }
+.step-row > .icon { margin-top: 2px; color: var(--aga-muted); }
+.step-row > .icon:last-child { transition: transform 0.15s ease-out; }
+.step-row[aria-expanded="true"] > .icon:last-child { transform: rotate(90deg); }
+.step-row > .icon[data-status="completed"] { color: var(--aga-success); }
+.step-row > .icon[data-status="failed"] { color: var(--aga-danger); }
+.step-row > .icon[data-status="running"] { color: var(--aga-info); }
+.step-row > .icon[data-status="paused"],
+.step-row > .icon[data-status="cancelled"] { color: var(--aga-warning); }
+
+.step-text { display: grid; min-width: 0; }
+.step-title { font-weight: 500; }
+.step[data-status="pending"] .step-title,
+.step[data-status="skipped"] .step-title { color: var(--aga-muted); font-weight: 400; }
+.step[data-status="failed"] .step-title { color: var(--aga-danger); }
+
+.step-note,
+.step-meta { color: var(--aga-muted); font-size: 13px; line-height: 20px; }
+
+.step-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.step-note[data-problem] { color: var(--aga-warning); }
+.step[data-status="failed"] .step-note[data-problem] { color: var(--aga-danger); }
+.step-meta { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.step[data-status="running"] .step-title { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.7; } }
+
+.step-parallel {
+  margin: 4px 0;
+  padding: 8px 0 4px;
+  border: 1px dashed var(--aga-border);
+  border-radius: 8px;
+}
+
+.step-parallel > .muted { padding: 0 8px; font-size: 13px; }
+/* Side by side, so no line from one to the next. */
+.step-parallel .step::before { display: none; }
+
+.step-detail {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+  margin: 4px 0 16px 15px;
+  padding: 4px 0 4px 16px;
+  border-left: 2px solid var(--aga-border);
+}
+
+.step-detail > * { max-width: 100%; }
+
+.facts {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.facts dt { line-height: 20px; }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.facts code { font-family: var(--aga-font-mono); font-size: 13px; }
+
+.facts pre {
+  max-height: 240px;
+  margin: 0;
+  padding: 8px;
+  border-radius: 8px;
   background: var(--aga-panel-soft);
+  font-family: var(--aga-font-mono);
+  font-size: 13px;
+  line-height: 18px;
+  overflow: auto;
 }
 
-/* FR-31a AC#5: distinguish cancelled steps from failed (which is
-   red) and skipped (which is grey). Amber matches the
-   cancellation-warning palette used elsewhere. */
-.pipeline-step[data-status="cancelled"] {
-  border-color: var(--aga-warning, #b45309);
-  background: #fef3c7;
-  color: #78350f;
+.step-messages { overflow-wrap: anywhere; }
+.step-messages strong { font-weight: 500; }
+.step-messages[data-tone="danger"] strong { color: var(--aga-danger); }
+.step-messages[data-tone="warning"] strong { color: var(--aga-warning); }
+.step-messages ul { margin: 4px 0 0; padding-left: 16px; }
+
+.step-values { width: 100%; }
+.step-values strong { display: block; margin-bottom: 4px; font-weight: 500; }
+
+.run-details { border-top: 1px solid var(--aga-border); padding-top: 8px; }
+.run-details summary {
+  padding: 4px 8px;
+  border-radius: 8px;
+  color: var(--aga-muted);
+  cursor: pointer;
+}
+.run-details .facts { padding: 8px; }
+
+.run-skeleton { display: grid; gap: 16px; max-width: 720px; }
+.run-skeleton span {
+  height: 20px;
+  border-radius: 8px;
+  background: var(--aga-panel-soft);
+  animation: pulse 1.6s ease-in-out infinite;
 }
 
-.pipeline-edge {
-  color: var(--aga-accent);
-  font-weight: 800;
+@media (prefers-reduced-motion: reduce) {
+  .icon[data-status],
+  .step-title,
+  .run-skeleton span { animation: none !important; }
 }
+
+.section-facts { margin: 0; color: var(--aga-muted); font-size: 13px; }
 
 .report-canvas {
   display: grid;
@@ -705,13 +941,10 @@ button {
 
 .report-canvas > header {
   display: flex;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  border: 1px solid var(--aga-border);
-  border-radius: 14px;
-  background: var(--aga-panel-soft);
-  padding: 16px;
+  gap: 8px 16px;
 }
 
 .report-canvas h3,
@@ -720,11 +953,7 @@ button {
   margin: 0;
 }
 
-.report-canvas > header span {
-  color: var(--aga-muted);
-  font-size: 13px;
-  text-transform: capitalize;
-}
+.report-canvas h4 { font-size: 16px; font-weight: 500; }
 
 .report-canvas-header-actions {
   display: flex;
@@ -739,27 +968,6 @@ button {
   gap: 8px;
 }
 
-.report-export-button {
-  padding: 6px 12px;
-  border: 1px solid var(--aga-border);
-  border-radius: 8px;
-  background: var(--aga-panel);
-  color: var(--aga-text, inherit);
-  font-size: 13px;
-  cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease;
-}
-
-.report-export-button:hover:not(:disabled) {
-  background: var(--aga-panel-soft);
-  border-color: var(--aga-accent, var(--aga-border));
-}
-
-.report-export-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
 .report-sections {
   display: grid;
   gap: 12px;
@@ -768,14 +976,14 @@ button {
 .report-section,
 .report-chart {
   border: 1px solid var(--aga-border);
-  border-radius: 14px;
-  background: var(--aga-panel-soft);
+  border-radius: 8px;
+  background: var(--aga-panel-raised);
   padding: 16px;
 }
 
 .report-section {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 
 .report-chart-list {
@@ -810,7 +1018,7 @@ button {
 }
 
 .report-text {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.55;
   color: var(--aga-text);
 }
@@ -1252,28 +1460,6 @@ button {
   color: var(--aga-text);
   margin: 10px 0 0;
   padding: 12px;
-}
-
-.legend {
-  margin-top: 24px;
-  max-width: 360px;
-  border: 1px solid var(--aga-border);
-  border-radius: 8px;
-  /* Was a near-opaque black card, which left the legend's inherited body
-   * text unreadable once the canvas went light. */
-  background: var(--aga-panel);
-  box-shadow: var(--aga-shadow);
-  padding: 12px;
-}
-
-.legend h3 {
-  margin: 0 0 8px;
-  font-size: 14px;
-}
-
-.legend ul {
-  margin: 0;
-  padding-left: 18px;
 }
 
 .empty-canvas {
@@ -1877,29 +2063,38 @@ button {
   gap: 6px;
 }
 
-.object-action {
+.object-action,
+.button {
+  height: 32px;
+  padding: 0 10px;
   border: 1px solid var(--aga-border);
-  border-radius: 6px;
-  background: var(--aga-panel-soft);
+  border-radius: 8px;
+  background: var(--aga-bg);
   color: var(--aga-text);
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 500;
   white-space: nowrap;
-  padding: 6px 10px;
   cursor: pointer;
 }
 
 .object-action:hover,
-.object-action:focus-visible {
-  border-color: var(--aga-accent);
-  color: var(--aga-accent);
-  outline: none;
+.button:hover:not(:disabled) { background: var(--aga-hover); }
+
+.button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.object-action[data-primary="true"] {
+  border-color: var(--aga-accent-fill);
+  background: var(--aga-accent-fill);
+  color: var(--aga-accent-fill-text);
 }
 
-.object-action[data-danger="true"]:hover,
-.object-action[data-danger="true"]:focus-visible {
-  border-color: var(--aga-danger, #b3261e);
-  color: var(--aga-danger, #b3261e);
+.object-action[data-primary="true"]:hover {
+  border-color: var(--aga-accent-strong);
+  background: var(--aga-accent-strong);
 }
+
+.object-action[data-danger="true"] { color: var(--aga-danger); }
+.object-action[data-danger="true"]:hover { background: var(--aga-danger-soft); }
 
 /* Workspace-level actions (FR-1, FR-13).
  *
@@ -1908,66 +2103,84 @@ button {
  * tries. The canvas menu still carries them as an accelerator. */
 .workspace-menus {
   position: relative;
-  display: flex;
+  display: grid;
   gap: 8px;
-  padding: 0 0 12px;
+}
+
+.workspace-menus-secondary {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
 }
 
 .workspace-menu-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
   border: 1px solid var(--aga-border);
-  border-radius: 6px;
-  background: var(--aga-panel-soft);
+  border-radius: 8px;
+  background: none;
   color: var(--aga-text);
-  font-size: 14px;
-  padding: 6px 12px;
+  font-weight: 500;
   cursor: pointer;
 }
 
-.workspace-menu-trigger:hover,
-.workspace-menu-trigger:focus-visible {
-  border-color: var(--aga-accent);
-  color: var(--aga-accent);
-  outline: none;
+.workspace-menu-trigger:hover { background: var(--aga-rail-hover); }
+
+.workspace-menu-trigger[data-primary="true"] {
+  height: 36px;
+  border-color: var(--aga-accent-fill);
+  background: var(--aga-accent-fill);
+  color: var(--aga-accent-fill-text);
+}
+
+.workspace-menu-trigger[data-primary="true"]:hover {
+  border-color: var(--aga-rail-primary-hover);
+  background: var(--aga-rail-primary-hover);
 }
 
 .workspace-menu-items {
   position: absolute;
-  /* Anchored to the row of menus, not to its own button: the rail clips what
-   * runs past its edge. */
-  top: calc(100% - 8px);
+  /* Spans the row of menus, not its own button: the rail clips what runs past
+   * its edge. */
   left: 0;
   right: 0;
   z-index: 40;
+  margin-top: 4px;
+  padding: 4px;
   border: 1px solid var(--aga-border);
   border-radius: 8px;
-  /* Opaque. The rail's --aga-panel is a tint, which the buttons underneath
-   * show through. */
+  /* Opaque: the rail's own panel colour is a tint. */
   background: var(--aga-rail-to);
-  box-shadow: 0 24px 80px rgb(0 0 0 / 35%);
-  padding: 6px;
+  box-shadow: 0 4px 6px -1px rgb(0 0 0 / 30%);
 }
 
 .workspace-menu-items button {
   display: block;
   width: 100%;
+  padding: 8px;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: var(--aga-text);
-  font-size: 14px;
   cursor: pointer;
-  padding: 9px 10px;
   text-align: left;
 }
 
-.workspace-menu-items button:hover,
-.workspace-menu-items button:focus-visible {
-  background: var(--aga-panel-soft);
-  outline: none;
-}
+.workspace-menu-items button:hover:not(:disabled) { background: var(--aga-rail-hover); }
+.workspace-menu-items button:disabled { opacity: 0.5; cursor: not-allowed; }
+.workspace-menu-items button[data-danger="true"] { color: var(--aga-danger); }
 
-.workspace-menu-items button[data-danger="true"] {
-  color: var(--aga-danger, #b3261e);
+.menu-description {
+  display: block;
+  color: var(--aga-muted);
+  font-size: 13px;
+  line-height: 18px;
 }
 
 /* A rule between groups, so the canvas menu stops reading as one flat list
@@ -1989,6 +2202,8 @@ button {
     overflow: visible;
   }
 
+  /* Scrolls away with the bar it sits in, instead of covering the page. */
+  .theme-toggle { position: absolute; }
   .data-source-banner { order: 1; padding-left: 16px; }
   .workspace-canvas { order: 2; height: auto; overflow: visible; padding: 16px; }
   .asset-explorer { order: 3; height: auto; overflow: visible; }

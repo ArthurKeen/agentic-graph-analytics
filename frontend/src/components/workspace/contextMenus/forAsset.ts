@@ -43,6 +43,7 @@ export function buildAssetMenuItems(
   switch (asset.kind) {
     case "run":
       return buildRunContextMenu({
+        status: asset.status,
         onViewPipeline: () => handlers.onOpenInCanvas(asset),
         onCopyRunId: copyId,
         onStartRun: () => handlers.onStartRun(asset),

@@ -58,6 +58,33 @@ def resolve_static_dir(static_dir: Optional[str | Path] = None) -> Optional[Path
     return None
 
 
+def _static_files(directory: Path) -> Any:
+    """The exported frontend, with a cache policy a browser can follow.
+
+    Starlette sends only ``etag`` and ``last-modified``. With no
+    ``Cache-Control`` a browser may reuse a page without asking, for longer the
+    older the file is, and refreshing the platform page does not revalidate the
+    frame this app runs in. So a new release kept showing the old UI.
+
+    Next puts a content hash in every ``_next/static`` path, so those never go
+    stale. Everything else, the pages above all, is checked on each load, which
+    costs a 304 when nothing changed.
+    """
+
+    from starlette.staticfiles import StaticFiles
+
+    class CachedStaticFiles(StaticFiles):
+        def file_response(self, full_path: Any, *args: Any, **kwargs: Any) -> Any:
+            response = super().file_response(full_path, *args, **kwargs)
+            hashed = "/_next/static/" in Path(full_path).as_posix()
+            response.headers["Cache-Control"] = (
+                "public, max-age=31536000, immutable" if hashed else "no-cache"
+            )
+            return response
+
+    return CachedStaticFiles(directory=str(directory), html=True)
+
+
 def create_byoc_app(
     static_dir: Optional[str | Path] = None,
     **app_kwargs: Any,
@@ -68,8 +95,6 @@ def create_byoc_app(
     useful, and failing to boot would turn a packaging mistake into a service
     that never starts and reports nothing about why.
     """
-
-    from fastapi.staticfiles import StaticFiles
 
     from .fastapi_app import create_product_fastapi_app
 
@@ -89,7 +114,7 @@ def create_byoc_app(
     logger.info("Serving the exported frontend from %s", resolved)
     # html=True makes `/` serve index.html and, with Next's trailingSlash
     # export, `/workspace/` serve workspace/index.html.
-    app.mount("/", StaticFiles(directory=str(resolved), html=True), name="workspace-ui")
+    app.mount("/", _static_files(resolved), name="workspace-ui")
     return app
 
 

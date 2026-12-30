@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import threading
 import time
+from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 
 import pytest
@@ -1245,6 +1246,65 @@ def test_step_end_outputs_carry_gae_job_ids():
     assert execution_step.outputs["result_collections"] == ["pagerank_results"]
     # "step" is routing metadata, not an output.
     assert "step" not in execution_step.outputs
+
+
+@pytest.mark.parametrize(
+    "successes, status, field",
+    [
+        ([True, False], WorkflowStepStatus.COMPLETED, "warnings"),
+        ([False, False], WorkflowStepStatus.FAILED, "errors"),
+    ],
+)
+def test_execution_step_says_which_analyses_failed(successes, status, field):
+    """A step whose analyses failed used to read as an ordinary success.
+
+    The payload is built by the real agent and orchestrator code, so a reason
+    dropped anywhere on the way fails here.
+    """
+
+    from graph_analytics_ai.ai.agents.base import AgentMessage
+    from graph_analytics_ai.ai.agents.orchestrator import OrchestratorAgent
+    from graph_analytics_ai.ai.agents.specialized import _execution_result_outputs
+
+    results = [
+        SimpleNamespace(
+            success=ok,
+            error=None if ok else "not supported",
+            job=SimpleNamespace(template_name=f"Analysis {index}"),
+        )
+        for index, ok in enumerate(successes)
+    ]
+    response = AgentMessage(
+        from_agent="execution",
+        to_agent="orchestrator",
+        message_type="success",
+        content={
+            "successful": sum(successes),
+            **_execution_result_outputs(results),
+        },
+    )
+    data = OrchestratorAgent._step_outputs_from_response(
+        SimpleNamespace(_STEP_OUTPUT_KEYS=OrchestratorAgent._STEP_OUTPUT_KEYS), response
+    )
+
+    service, repository, run = _seed_workspace_and_run(
+        workflow_mode=WorkflowMode.AGENTIC
+    )
+    collector = TraceCollector("wf")
+    collector.add_listener(StepStatusReporter(run_id=run.run_id, service=service))
+    collector.record_event(
+        TraceEventType.STEP_END, agent_name=WorkflowSteps.EXECUTION, data=data
+    )
+
+    stored = repository.get_workflow_run(run.run_id)
+    step = next(step for step in stored.steps if step.step_id == "execution")
+    assert step.status is status
+    assert getattr(step, field) == [
+        f"Analysis {index} failed: not supported"
+        for index, ok in enumerate(successes)
+        if not ok
+    ]
+    assert "failures" not in step.outputs
 
 
 def test_sweep_orphan_runs_requires_the_repository_method_to_exist():

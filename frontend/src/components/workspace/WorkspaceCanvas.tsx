@@ -3,7 +3,6 @@
 import { AnalysisCatalogCanvas } from "./AnalysisCatalogCanvas";
 import { RetentionAdminCanvas } from "./RetentionAdminCanvas";
 import { UseCaseTemplateCanvas } from "./UseCaseTemplateCanvas";
-import { CanvasLensLegend } from "./CanvasLensLegend";
 import { ConnectionProfileCanvas } from "./ConnectionProfileCanvas";
 import { DynamicReportCanvas } from "./DynamicReportCanvas";
 import { EmptyCanvasState } from "./EmptyCanvasState";
@@ -12,9 +11,11 @@ import { RequirementsCopilotPanel } from "./RequirementsCopilotPanel";
 import { RequirementVersionCanvas } from "./RequirementVersionCanvas";
 import { SourceDocumentCanvas } from "./SourceDocumentCanvas";
 import { AssetInfoPanel } from "./AssetInfoPanel";
-import { FloatingDetailPanel } from "./FloatingDetailPanel";
 import { WorkspaceHelpOverlay } from "./WorkspaceHelpOverlay";
 import { ObjectActionBar } from "./ObjectActionBar";
+import { RunCanvas, RunSkeleton, useRunExecutions } from "./RunCanvas";
+import { StatusBadge } from "./StatusBadge";
+import { visibleActions } from "./contextMenus/forAsset";
 import type { ContextMenuItem } from "./contextMenus/types";
 import { buildCanvasContextMenu } from "./contextMenus/canvas";
 import { buildPipelineStepContextMenu } from "./contextMenus/pipelineStep";
@@ -79,6 +80,11 @@ interface WorkspaceCanvasProps {
    * automatically advances the view without forcing the user to re-pick. */
   selectedRequirementVersionId: string | null;
   reportBundle: ReportBundle | null;
+  /** The selected run's reports. */
+  runReports: ReportBundle[];
+  /** Why the selected run could not be fetched. */
+  runLoadError: string | null;
+  onOpenReport: (reportId: string) => void;
   dataErrorMessage?: string;
   isVerifyingConnection: boolean;
   isDiscoveringGraph: boolean;
@@ -113,10 +119,8 @@ interface WorkspaceCanvasProps {
    * canvas only renders the cancel button when the run is agentic
    * AND status is ``running``. */
   onCancelWorkflowRun?: () => void;
-  /** FR-31a: live supervisor snapshot for the displayed agentic run.
-   * ``null`` outside agentic mode (or before the first poll lands).
-   * Drives the AgenticRunStatusPanel that shows executor_kind,
-   * supervisor outcome, and a "cancellation requested" hint. */
+  /** FR-31a: live supervisor snapshot for the displayed agentic run. ``null``
+   * outside agentic mode, or before the first poll lands. */
   agenticRunStatus?: WorkflowRunStatusView | null;
   onClearAssetSelection: () => void;
   onClearSelection: () => void;
@@ -221,6 +225,9 @@ export function WorkspaceCanvas({
   requirementVersions,
   selectedRequirementVersionId,
   reportBundle,
+  runReports,
+  runLoadError,
+  onOpenReport,
   dataErrorMessage,
   isVerifyingConnection,
   isDiscoveringGraph,
@@ -287,6 +294,22 @@ export function WorkspaceCanvas({
   onOpenMenu,
   onExportReport
 }: WorkspaceCanvasProps) {
+  const isAgenticRun =
+    dagView?.workflowMode === "agentic" || dagView?.workflowMode === "parallel_agentic";
+  // Cancelling is cooperative: the run stays "running" until its current step
+  // ends (FR-31a), so say what is happening in between.
+  const isCancelling =
+    dagView?.status === "running" && agenticRunStatus?.supervisor.cancelRequested === true;
+  const runStatus = isCancelling ? "cancelling" : dagView?.status ?? null;
+  const titleStatus =
+    selectedAsset?.kind === "report" ? selectedAsset.status ?? null : runStatus;
+  const canCancelRun =
+    isAgenticRun && dagView?.status === "running" && Boolean(onCancelWorkflowRun);
+  const runExecutions = useRunExecutions(
+    dagView?.runId ?? null,
+    dagView?.status,
+    onSearchAnalysisExecutions ? () => onSearchAnalysisExecutions({}) : undefined
+  );
   const lensName =
     selectedAsset?.kind === "report"
       ? "Dynamic Report"
@@ -354,14 +377,32 @@ export function WorkspaceCanvas({
     >
       <header className="workspace-header">
         <div>
-          <h2>{selectedAsset.label}</h2>
-          {lensName !== selectedAsset.label ? (
+          <div className="workspace-title">
+            <h2>{selectedAsset.label}</h2>
+            {titleStatus ? <StatusBadge status={titleStatus} /> : null}
+          </div>
+          {selectedAsset.kind !== "run" &&
+          selectedAsset.kind !== "report" &&
+          lensName !== selectedAsset.label ? (
             <div className="lens-indicator">{lensName}</div>
           ) : null}
         </div>
         <div className="workspace-header-actions">
+          {canCancelRun ? (
+            <button
+              type="button"
+              className="button"
+              disabled={isCancelling}
+              onClick={(event) => {
+                event.stopPropagation();
+                onCancelWorkflowRun?.();
+              }}
+            >
+              Cancel run
+            </button>
+          ) : null}
           <ObjectActionBar
-            items={selectedAssetActions}
+            items={visibleActions(selectedAssetActions)}
             omitIds={HEADER_OMITTED_ACTIONS}
           />
           <button
@@ -461,93 +502,53 @@ export function WorkspaceCanvas({
           onApply={onApplyRetentionPolicy}
         />
       ) : dagView && selectedAsset.kind === "run" ? (
-        <section
-          className="pipeline-dag-section"
-          aria-label="Workflow run"
-          data-workflow-mode={dagView.workflowMode}
-        >
-          {/* FR-31a: live supervisor-side status. Renders for every
-              agentic run (running, completed, cancelled, failed) so
-              the user can see which executor handled the run and what
-              outcome the supervisor recorded — independent from the
-              persisted status, which lags by one poll until the
-              orchestrator finishes its current step. */}
-          {(dagView.workflowMode === "agentic" ||
-            dagView.workflowMode === "parallel_agentic") &&
-          agenticRunStatus ? (
-            <AgenticRunStatusPanel snapshot={agenticRunStatus} />
-          ) : null}
-          {/* FR-31a: surface a run-level cancel button for agentic
-              runs that are still RUNNING. Cancel is cooperative — the
-              run will transition to "cancelled" once the orchestrator
-              observes the token between steps, which the canvas will
-              pick up on its next refresh. */}
-          {(dagView.workflowMode === "agentic" ||
-            dagView.workflowMode === "parallel_agentic") &&
-          dagView.status === "running" &&
-          onCancelWorkflowRun ? (
-            <div className="pipeline-dag-actions">
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={agenticRunStatus?.supervisor.cancelRequested === true}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onCancelWorkflowRun();
-                }}
-              >
-                {agenticRunStatus?.supervisor.cancelRequested
-                  ? "Cancel Requested…"
-                  : "Cancel Run"}
-              </button>
-            </div>
-          ) : null}
-          <div className="pipeline-dag" aria-label="Workflow DAG">
-            {dagView.nodes.map((node, index) => (
-              <div key={node.id} style={{ display: "contents" }}>
-                {index > 0 ? <span className="pipeline-edge">→</span> : null}
-                <button
-                  className="pipeline-step"
-                  data-status={node.status}
-                  type="button"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onSelectStep(node);
-                  }}
-                  onContextMenu={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    onOpenMenu({
-                      x: event.clientX,
-                      y: event.clientY,
-                      items: buildPipelineStepContextMenu({
-                        onViewStepDetails: () => onSelectStep(node),
-                        onCopyError: () =>
-                          void navigator.clipboard?.writeText(
-                            node.errorCount > 0
-                              ? `${node.errorCount} errors`
-                              : "No errors"
-                          ),
-                        onViewRunResults: () => onSelectStep(node),
-                        onRetryRun: () => onRetryWorkflowStep(node),
-                        // Hide per-step retry on agentic runs — there
-                        // is no checkpoint to resume from in Phase 1.
-                        isAgenticRun:
-                          dagView.workflowMode === "agentic" ||
-                          dagView.workflowMode === "parallel_agentic",
-                        stepStatus: node.status
-                      })
-                    });
-                  }}
-                >
-                  <strong>{node.label}</strong>
-                  <br />
-                  <span className="muted">{node.status}</span>
-                </button>
-              </div>
-            ))}
+        <RunCanvas
+          dagView={dagView}
+          runStatus={agenticRunStatus ?? null}
+          target={selectedAsset.target}
+          reports={runReports}
+          executions={runExecutions}
+          openStepId={selectedStep?.id ?? null}
+          recoveryActions={selectedStepRecoveryActions}
+          canOpenArtifact={canOpenArtifact}
+          onOpenArtifact={onOpenArtifact}
+          onOpenReport={onOpenReport}
+          onToggleStep={(step) =>
+            step.id === selectedStep?.id ? onClearSelection() : onSelectStep(step)
+          }
+          onRecoverStep={onRetryWorkflowStep}
+          onStepContextMenu={(step, event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            onOpenMenu({
+              x: event.clientX,
+              y: event.clientY,
+              items: buildPipelineStepContextMenu({
+                onViewStepDetails: () => onSelectStep(step),
+                onCopyError: () =>
+                  void navigator.clipboard?.writeText(
+                    step.errorMessages?.join("\n") || "No errors"
+                  ),
+                onViewRunResults: () => onSelectStep(step),
+                onRetryRun: () => onRetryWorkflowStep(step),
+                // Hide per-step retry on agentic runs: there is no checkpoint
+                // to resume from in Phase 1.
+                isAgenticRun,
+                stepStatus: step.status
+              })
+            });
+          }}
+        />
+      ) : selectedAsset.kind === "run" ? (
+        runLoadError ? (
+          <div className="alert" data-tone="danger" role="alert">
+            <strong>This run could not be loaded</strong>
+            <p>{runLoadError}</p>
+            <p>Trying again.</p>
           </div>
-        </section>
+        ) : (
+          <RunSkeleton />
+        )
       ) : reportBundle && selectedAsset.kind === "report" ? (
         <DynamicReportCanvas
           report={reportBundle}
@@ -557,97 +558,14 @@ export function WorkspaceCanvas({
         <EmptyCanvasState />
       )}
 
-      {selectedAsset.kind === "run" ? (
-        <CanvasLensLegend lensName={lensName} />
-      ) : null}
-
       {isAssetInfoOpen && !selectedStep ? (
         <AssetInfoPanel asset={selectedAsset} onClose={onClearAssetSelection} />
-      ) : null}
-
-      {selectedStep ? (
-        <FloatingDetailPanel title={selectedStep.label} onClose={onClearSelection}>
-          <p>Status: {selectedStep.status}</p>
-          {selectedStep.agentName ? <p>Agent: {selectedStep.agentName}</p> : null}
-          {selectedStep.startedAt || selectedStep.completedAt ? (
-            <p className="muted">
-              {selectedStep.startedAt ? `Started ${selectedStep.startedAt}` : "Not started"}
-              {selectedStep.completedAt ? ` · completed ${selectedStep.completedAt}` : ""}
-              {selectedStep.durationMs != null ? ` · ${selectedStep.durationMs}ms` : ""}
-            </p>
-          ) : null}
-          <p>Retry count: {selectedStep.retryCount ?? 0}</p>
-          {selectedStep.checkpointId ? (
-            <p>Checkpoint: {selectedStep.checkpointId}</p>
-          ) : null}
-          {selectedStep.inputs && Object.keys(selectedStep.inputs).length > 0 ? (
-            <p className="muted">Inputs: {JSON.stringify(selectedStep.inputs)}</p>
-          ) : null}
-          {selectedStep.outputs && Object.keys(selectedStep.outputs).length > 0 ? (
-            <p className="muted">Outputs: {JSON.stringify(selectedStep.outputs)}</p>
-          ) : null}
-          {selectedStep.cost && Object.keys(selectedStep.cost).length > 0 ? (
-            <p className="muted">Cost: {JSON.stringify(selectedStep.cost)}</p>
-          ) : null}
-          <p>Artifacts: {selectedStep.artifactCount}</p>
-          {selectedStep.artifactRefs && selectedStep.artifactRefs.length > 0 ? (
-            <ul className="copilot-question-list">
-              {selectedStep.artifactRefs.map((ref, index) => {
-                const text = ref.label ?? `${ref.type}: ${ref.id}`;
-                // Only render a control when the shell can actually open the
-                // ref; an unroutable type stays plain text rather than a
-                // button that does nothing when clicked.
-                const canOpen = (canOpenArtifact?.(ref) ?? false) && Boolean(onOpenArtifact);
-                return (
-                  <li key={`${ref.type}-${ref.id}-${index}`}>
-                    {canOpen ? (
-                      <button
-                        type="button"
-                        className="artifact-link"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          onOpenArtifact?.(ref);
-                        }}
-                      >
-                        {text}
-                      </button>
-                    ) : (
-                      text
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          ) : null}
-          <p>Warnings: {selectedStep.warningCount}</p>
-          {selectedStep.warningMessages && selectedStep.warningMessages.length > 0 ? (
-            <ul className="copilot-question-list">
-              {selectedStep.warningMessages.map((warning, index) => (
-                <li key={index}>{warning}</li>
-              ))}
-            </ul>
-          ) : null}
-          <p>Errors: {selectedStep.errorCount}</p>
-          {selectedStep.errorMessages && selectedStep.errorMessages.length > 0 ? (
-            <ul className="copilot-question-list">
-              {selectedStep.errorMessages.map((error, index) => (
-                <li key={index}>{error}</li>
-              ))}
-            </ul>
-          ) : null}
-          <p>
-            Recovery actions:{" "}
-            {selectedStepRecoveryActions.length > 0
-              ? selectedStepRecoveryActions.join(", ")
-              : "None"}
-          </p>
-        </FloatingDetailPanel>
       ) : null}
 
       {activeRequirementInterview ? (
         <RequirementsCopilotPanel
           interview={activeRequirementInterview}
-          stackIndex={selectedStep ? 1 : 0}
+          stackIndex={0}
           isSavingAnswer={isSavingCopilotAnswer}
           isGeneratingDraft={isGeneratingRequirementsDraft}
           isApprovingDraft={isApprovingRequirementsDraft}
@@ -676,70 +594,5 @@ export function WorkspaceCanvas({
 
       {showHelp ? <WorkspaceHelpOverlay onClose={onCloseHelp} /> : null}
     </main>
-  );
-}
-
-/**
- * FR-31a status panel for the run canvas.
- *
- * The panel shows the supervisor-side outcome (which can lag the
- * persisted ``status`` by one orchestrator step) and a fixed
- * ``executor_kind`` label so future durable executors (FR-31b+) are
- * visually distinguishable from in-process Phase 1 runs without
- * re-reading the URL or settings. ``cancel_requested`` surfaces the
- * intent-to-cancel state — important because the persisted row will
- * still report ``running`` until the orchestrator next yields.
- */
-function AgenticRunStatusPanel({
-  snapshot
-}: {
-  snapshot: WorkflowRunStatusView;
-}) {
-  const executorLabel =
-    snapshot.executorKind === "inprocess"
-      ? "In-process (Phase 1)"
-      : snapshot.executorKind ?? "unknown";
-  const outcomeLabel = snapshot.lastOutcome
-    ? snapshot.lastOutcome.charAt(0).toUpperCase() + snapshot.lastOutcome.slice(1)
-    : snapshot.supervisor.supervised
-      ? "Pending first event"
-      : "Not supervised";
-  return (
-    <aside
-      className="agentic-status-panel"
-      aria-label="Agentic run status"
-      data-outcome={snapshot.lastOutcome ?? "pending"}
-    >
-      <dl>
-        <div>
-          <dt>Executor</dt>
-          <dd>{executorLabel}</dd>
-        </div>
-        <div>
-          <dt>Supervisor outcome</dt>
-          <dd>{outcomeLabel}</dd>
-        </div>
-        <div>
-          <dt>Status</dt>
-          <dd>{snapshot.status}</dd>
-        </div>
-        {snapshot.supervisor.cancelRequested ? (
-          <div className="agentic-status-panel__cancel-flag">
-            <dt>Cancellation</dt>
-            <dd>Requested — waiting for next checkpoint</dd>
-          </div>
-        ) : null}
-      </dl>
-      {snapshot.errors.length > 0 ? (
-        <details className="agentic-status-panel__errors">
-          <summary>{snapshot.errors.length} error(s) recorded</summary>
-          <ul>
-            {snapshot.errors.map((message, index) => (
-              <li key={`${index}-${message.slice(0, 24)}`}>{message}</li>
-            ))}
-          </ul>
-        </details>
-      ) : null}
-    </aside>
   );
 }

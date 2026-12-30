@@ -14,6 +14,9 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
 `git log`.
 
 ### Added
+- A run's reports are saved with the run and listed under it. Runs started in the
+  workspace used to discard their reports when they finished. Runs that finished before
+  this change have no reports to recover
 - Scheduled health probe for the deployed service, `scripts/healthz-probe.sh` (#37)
 - Schema discovery calls the configured LLM when the database leaves its types unclear, or
   when asked to with `force_llm`. The graph profile shows what was unclear and whether the
@@ -39,6 +42,12 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   `.graph-analytics/industry_vertical.json`
 
 ### Changed
+- The run page opens with what the run found: findings, reports and analyses, with its
+  steps beside them and step details opening in place. It replaces the diagram-first page
+- The workspace sidebar has one "New analysis" menu in place of four cards, and shows each
+  run's status and start time
+- Pages are served with `Cache-Control: no-cache`, so a browser picks up a new deployment
+  without a hard reload. Hashed assets are cached for a year
 - The ad-tech demo scripts read their requirements document from `ADTECH_REQUIREMENTS_DOC`,
   or `docs/AdTech_business_requirements.md` when it is unset. They used a path that existed
   on one machine only. `seed_adtech_workspace.py` now stops when the document is missing;
@@ -79,6 +88,13 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   start while other engines are up, on Arango Managed Platform
 
 ### Fixed
+- Opening any run but the newest showed no steps, and a running run's steps never updated
+- "Retry" on a finished agentic run did nothing. "Run again" now starts it, and clears the
+  earlier steps, times and errors
+- Exporting a report with charts to HTML failed
+- A run's execution step read as completed when some of its analyses had failed. It now
+  names them and says why. When none succeeded, the step and the run are marked failed
+- Reports from the deployed service had no charts, because its bundle lacked `plotly`
 - A run no longer starts engines that cannot help it. Results rejected as wrong are not
   computed again on up to three more engines, and cancelling takes effect before the next
   analysis or retry instead of after all of them. The analysis under way still finishes

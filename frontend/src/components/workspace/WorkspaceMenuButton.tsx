@@ -2,10 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ContextMenuItem } from "./contextMenus/types";
+import { ChevronDownIcon, PlusIcon } from "./icons";
 
 interface WorkspaceMenuButtonProps {
   label: string;
   items: ContextMenuItem[];
+  /** The sidebar's one main action. */
+  primary?: boolean;
 }
 
 /** A labelled dropdown for workspace-level actions.
@@ -15,7 +18,11 @@ interface WorkspaceMenuButtonProps {
  * canvas. These are the same items the canvas menu builds, so the menu
  * stays as the accelerator NFR-23 allows it to be.
  */
-export function WorkspaceMenuButton({ label, items }: WorkspaceMenuButtonProps) {
+export function WorkspaceMenuButton({
+  label,
+  items,
+  primary = false
+}: WorkspaceMenuButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -54,6 +61,7 @@ export function WorkspaceMenuButton({ label, items }: WorkspaceMenuButtonProps) 
       <button
         type="button"
         className="workspace-menu-trigger"
+        data-primary={primary ? "true" : undefined}
         aria-haspopup="menu"
         aria-expanded={isOpen}
         onClick={() => setIsOpen((open) => !open)}
@@ -64,7 +72,9 @@ export function WorkspaceMenuButton({ label, items }: WorkspaceMenuButtonProps) 
           }
         }}
       >
+        {primary ? <PlusIcon /> : null}
         {label}
+        <ChevronDownIcon />
       </button>
       {isOpen ? (
         <div
@@ -91,12 +101,16 @@ export function WorkspaceMenuButton({ label, items }: WorkspaceMenuButtonProps) 
               type="button"
               role="menuitem"
               data-danger={item.danger ? "true" : undefined}
+              disabled={item.disabled}
               onClick={() => {
                 setIsOpen(false);
                 item.onSelect();
               }}
             >
               {item.label}
+              {item.description ? (
+                <span className="menu-description">{item.description}</span>
+              ) : null}
             </button>
           ))}
         </div>

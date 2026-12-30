@@ -92,6 +92,7 @@ from .requirements_copilot import (
     describe_relationship_types,
 )
 from .retention import RetentionMixin
+from .run_reports import RunReportMixin
 from .secrets import EnvironmentSecretResolver, SecretResolver
 from .use_cases import UseCaseMixin
 from .views import (  # noqa: F401  (re-exported for API/test callers)
@@ -128,6 +129,7 @@ class ProductService(
     DiscoveryMixin,
     GraphSetMixin,
     RetentionMixin,
+    RunReportMixin,
     UseCaseMixin,
 ):
     """Use-case oriented product operations for the future UI API."""
@@ -1175,6 +1177,15 @@ class ProductService(
             edges.append(WorkflowDAGEdge(from_step_id=previous, to_step_id=current))
         return steps, edges
 
+    _FINISHED_RUN_STATUSES = frozenset(
+        {
+            WorkflowRunStatus.COMPLETED,
+            WorkflowRunStatus.FAILED,
+            WorkflowRunStatus.CANCELLED,
+            WorkflowRunStatus.INTERRUPTED,
+        }
+    )
+
     def start_workflow_run(
         self, run_id: str, actor: Optional[str] = None
     ) -> WorkflowRun:
@@ -1194,6 +1205,19 @@ class ProductService(
         """
 
         run = self.repository.get_workflow_run(run_id)
+        if run.status in self._FINISHED_RUN_STATUSES and (
+            self.is_supervised_agentic_mode(run.workflow_mode)
+        ):
+            # The supervisor starts again from the first step, so the previous
+            # attempt's step results, errors and times no longer describe it.
+            run.steps = [
+                WorkflowStep(step_id=step.step_id, label=step.label)
+                for step in run.steps
+            ]
+            run.started_at = None
+            run.completed_at = None
+            run.errors = []
+            run.warnings = []
         run.status = WorkflowRunStatus.RUNNING
         run.started_at = run.started_at or current_timestamp()
         platform_user = acting_user()
@@ -2608,7 +2632,7 @@ class ProductService(
                     "<li>"
                     f"<strong>{html.escape(chart.title)}</strong> — "
                     f"<code>{html.escape(str(chart_type))}</code> "
-                    f"(data source: <code>{html.escape(chart.data_source)}</code>)"
+                    f"(data source: <code>{html.escape(str(chart.data_source))}</code>)"
                     "</li>"
                 )
             body_parts.append("</ul>")

@@ -35,7 +35,8 @@ import type {
   WorkspaceSummary
 } from "@/lib/product-api/types";
 import { resolveArtifactAsset } from "@/lib/product-api/client";
-import { runLabel } from "@/lib/runLabel";
+import { runAsset, withStatus } from "@/lib/runLabel";
+import { isActiveRun } from "@/lib/runView";
 
 interface WorkspaceShellProps {
   initialWorkspaceId?: string;
@@ -113,7 +114,8 @@ export function WorkspaceShell({
     requirementVersions,
     approvedRequirementVersion: activeApprovedRequirementVersion,
     promoteExtractedRequirements,
-    refreshOverview
+    refreshOverview,
+    refreshRun
   } = useWorkspaceData({
     initialWorkspaceId,
     initialRunId
@@ -245,14 +247,20 @@ export function WorkspaceShell({
     () =>
       assets.map((asset) =>
         asset.kind === "report" && publishedReportIds.has(asset.id)
-          ? { ...asset, description: "Report (published)" }
+          ? withStatus(asset, "published")
           : asset
       ),
     [assets, publishedReportIds]
   );
 
   useEffect(() => {
-    if (selectedAsset && visibleAssets.some((asset) => asset.id === selectedAsset.id)) {
+    const current = visibleAssets.find((asset) => asset.id === selectedAsset?.id);
+    if (current) {
+      // The selection is a copy. Swap in the listed asset once its status or
+      // graph has moved on, or the header keeps offering last minute's actions.
+      if (current.description !== selectedAsset?.description) {
+        setSelectedAsset(current);
+      }
       return;
     }
 
@@ -277,6 +285,15 @@ export function WorkspaceShell({
   }, [recoveryActionsByRunId, selectedAsset, selectedStep]);
   const reportBundle = useMemo(
     () => (selectedAsset?.kind === "report" ? reportById[selectedAsset.id] ?? null : null),
+    [reportById, selectedAsset]
+  );
+  const runReports = useMemo(
+    () =>
+      selectedAsset?.kind === "run"
+        ? Object.values(reportById).filter(
+            (report) => report.manifest.runId === selectedAsset.id
+          )
+        : [],
     [reportById, selectedAsset]
   );
   const connectionProfile = useMemo(
@@ -387,80 +404,75 @@ export function WorkspaceShell({
     };
   }, [overview]);
 
-  // FR-31a: poll the lightweight status endpoint while the user is
-  // looking at a RUNNING agentic run. We use an explicit setTimeout
-  // chain (not setInterval) so a slow response can't queue overlapping
-  // requests, and we reset/clear the snapshot whenever the user
-  // selects a different asset so stale data from a previous run never
-  // leaks into the current view. Demo mode returns ``null`` from
-  // ``getWorkflowRunStatus`` so this effect is a no-op there.
-  // `getWorkflowRunStatus` is rebuilt on every render of useWorkspaceData, so
-  // depending on its identity made the poll effect tear down and restart on
-  // every render — and since each poll calls setAgenticRunStatus, that render
-  // restarted the effect, which polled immediately, forever. The 3s/10s
-  // setTimeout never applied: this fired ~6 requests a second. Holding the
-  // callback in a ref keeps the effect keyed on values that actually change.
-  const getWorkflowRunStatusRef = useRef(getWorkflowRunStatus);
+  // The hook rebuilds these on every render. Read through a ref, so that the
+  // poll below restarts when the run changes and not each time it sets state.
+  const runApiRef = useRef({ getWorkflowRunStatus, refreshRun, refreshOverview });
   useEffect(() => {
-    getWorkflowRunStatusRef.current = getWorkflowRunStatus;
+    runApiRef.current = { getWorkflowRunStatus, refreshRun, refreshOverview };
   });
 
   const selectedRunId = selectedAsset?.kind === "run" ? selectedAsset.id : null;
-  // `assets` is rebuilt from the live overview the moment the fetch lands, but
-  // `selectedAsset` still holds the demo seed for a tick after that. Polling on
-  // the stale selection sent the placeholder id to a real backend — two 404s on
-  // /api/runs/run-demo/status per cold load. This also covers a run deleted in
-  // another tab, and avoids hardcoding the demo id.
+  // `assets` changes the moment the workspace loads, but `selectedAsset` holds
+  // the demo seed for a tick after that, and polling it asked a real backend
+  // for a run that does not exist. Covers a run deleted in another tab too.
   const selectedRunPresent =
     selectedRunId !== null &&
     assets.some((asset) => asset.kind === "run" && asset.id === selectedRunId);
-  const selectedRunDag = selectedRunId !== null ? dagByRunId[selectedRunId] : undefined;
-  const selectedRunMode = selectedRunDag?.workflowMode;
-  const selectedRunStatus = selectedRunDag?.status;
+  const selectedRunIsActive = isActiveRun(
+    selectedRunId !== null ? dagByRunId[selectedRunId]?.status : undefined
+  );
+  const [runLoadError, setRunLoadError] = useState<string | null>(null);
 
+  // Load the open run, and keep loading it while it is going (FR-31a, FR-39).
+  // A setTimeout chain, so a slow response cannot queue overlapping requests.
   useEffect(() => {
-    const isAgentic =
-      selectedRunMode === "agentic" || selectedRunMode === "parallel_agentic";
-    if (selectedRunId === null || !selectedRunPresent || !isAgentic) {
+    setRunLoadError(null);
+    if (selectedRunId === null || !selectedRunPresent || status !== "ready") {
       setAgenticRunStatus(null);
       return;
     }
-
+    const runId = selectedRunId;
     let cancelled = false;
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
     async function poll() {
-      if (cancelled) {
-        return;
-      }
+      let keepPolling = true;
       try {
-        const snapshot = await getWorkflowRunStatusRef.current(selectedRunId as string);
+        const dag = await runApiRef.current.refreshRun(runId);
+        const isAgentic =
+          dag?.workflowMode === "agentic" || dag?.workflowMode === "parallel_agentic";
+        const snapshot = isAgentic
+          ? await runApiRef.current.getWorkflowRunStatus(runId)
+          : null;
+        keepPolling = isActiveRun(dag?.status);
+        if (selectedRunIsActive && !keepPolling) {
+          // It finished while we watched. Its reports are new to this page.
+          await runApiRef.current.refreshOverview();
+        }
         if (!cancelled) {
           setAgenticRunStatus(snapshot);
+          setRunLoadError(null);
         }
-      } catch {
-        // Swallow transient errors so a 500 doesn't tear down the
-        // poll loop. The next tick will retry; persistent failure is
-        // visible because the snapshot will keep showing the prior
-        // state.
+      } catch (error) {
+        // Keep what is on screen and try again: an API restart is over in
+        // seconds. The message shows only when there is nothing to keep.
+        if (!cancelled) {
+          setRunLoadError(error instanceof Error ? error.message : "Unknown error");
+        }
       }
-      if (cancelled) {
-        return;
+      if (!cancelled && keepPolling) {
+        timeoutId = setTimeout(poll, 3000);
       }
-      const nextDelayMs =
-        selectedRunStatus === "running" || selectedRunStatus === "queued" ? 3000 : 10000;
-      timeoutId = setTimeout(poll, nextDelayMs);
     }
 
     void poll();
-
     return () => {
       cancelled = true;
       if (timeoutId !== null) {
         clearTimeout(timeoutId);
       }
     };
-  }, [selectedRunId, selectedRunPresent, selectedRunMode, selectedRunStatus]);
+  }, [selectedRunId, selectedRunPresent, selectedRunIsActive, status]);
 
   useEffect(() => {
     function closePanels(event: KeyboardEvent) {
@@ -570,10 +582,7 @@ export function WorkspaceShell({
       setStartingRunId(asset.id);
       void startWorkflowRun(asset.id)
         .then((workflowRun) => {
-          setSelectedAsset({
-            ...asset,
-            description: `${workflowRun.workflowMode} workflow (${workflowRun.status})`
-          });
+          setSelectedAsset(withStatus(asset, workflowRun.status));
           setRunActionMessage(`Started run ${workflowRun.runId}.`);
         })
         .catch((error) =>
@@ -584,6 +593,19 @@ export function WorkspaceShell({
         .finally(() => setStartingRunId(null));
     },
     [startWorkflowRun]
+  );
+  // Start and retry are the same request, so both get the FR-65 check: a run
+  // on a tenant-sharded deployment is confirmed before it launches.
+  const spansTenants = activeGraphProfile?.shardingProfile?.isMultitenant ?? false;
+  const requestStartRun = useCallback(
+    (asset: WorkspaceAsset) => {
+      if (spansTenants) {
+        setPendingCrossTenantRun(asset);
+        return;
+      }
+      launchWorkflowRun(asset);
+    },
+    [launchWorkflowRun, spansTenants]
   );
 
   const [activeGraphSelectorErrorMessage, setActiveGraphSelectorErrorMessage] =
@@ -754,14 +776,8 @@ export function WorkspaceShell({
         });
         setPendingStartCopilot(graphProfileAsset);
       },
-      onStartRun: (asset) => {
-        if (activeGraphProfile?.shardingProfile?.isMultitenant) {
-          setPendingCrossTenantRun(asset);
-          return;
-        }
-        launchWorkflowRun(asset);
-      },
-      onRetryRun: select,
+      onStartRun: requestStartRun,
+      onRetryRun: requestStartRun,
       onDeleteRun: (asset) => setPendingDeleteRun(asset),
       onViewReport: select,
       onPublishReport: (asset) => setPendingPublishReport(asset)
@@ -770,8 +786,7 @@ export function WorkspaceShell({
     selectedAsset,
     visibleAssets,
     activeApprovedRequirementVersion,
-    activeGraphProfile,
-    launchWorkflowRun,
+    requestStartRun,
     verifySelectedConnectionProfile
   ]);
 
@@ -794,6 +809,7 @@ export function WorkspaceShell({
       />
       <AssetExplorer
         assets={visibleAssets}
+        selectedAssetId={selectedAsset?.id ?? null}
         workspaceActions={workspaceActions}
         health={health}
         auditEvents={overview?.latestAuditEvents ?? []}
@@ -883,13 +899,7 @@ export function WorkspaceShell({
             setSelectedStep(null);
           }
         }}
-        onStartRun={(asset) => {
-          if (activeGraphProfile?.shardingProfile?.isMultitenant) {
-            setPendingCrossTenantRun(asset);
-            return;
-          }
-          launchWorkflowRun(asset);
-        }}
+        onStartRun={requestStartRun}
         onOpenReport={(reportId) => {
           const report = visibleAssets.find((asset) => asset.id === reportId);
           if (report) {
@@ -923,12 +933,7 @@ export function WorkspaceShell({
           setIsStartingAutonomous(true);
           try {
             const result = await autonomousAnalysis({ graphProfileId });
-            setSelectedAsset({
-              id: result.workflowRun.runId,
-              kind: "run",
-              label: runLabel(result.workflowRun.runId),
-              description: `Autonomous (${result.workflowRun.status})`
-            });
+            setSelectedAsset(runAsset(result.workflowRun.runId, result.workflowRun.status));
             setSelectedStep(null);
             setRunActionMessage(
               `Started autonomous run ${result.workflowRun.runId}. It is planning the analyses now.`
@@ -987,6 +992,15 @@ export function WorkspaceShell({
         requirementVersions={requirementVersions}
         selectedRequirementVersionId={selectedRequirementVersionId}
         reportBundle={reportBundle}
+        runReports={runReports}
+        runLoadError={runLoadError}
+        onOpenReport={(reportId) => {
+          const report = visibleAssets.find((asset) => asset.id === reportId);
+          if (report) {
+            setSelectedAsset(report);
+            setSelectedStep(null);
+          }
+        }}
         dataErrorMessage={errorMessage}
         isVerifyingConnection={
           selectedAsset?.kind === "connection-profile" &&
@@ -1073,10 +1087,7 @@ export function WorkspaceShell({
               setSelectedStep(
                 result.dagView.nodes.find((node) => node.id === step.id) ?? null
               );
-              setSelectedAsset({
-                ...selectedAsset,
-                description: `${result.workflowRun.workflowMode} workflow (${result.workflowRun.status})`
-              });
+              setSelectedAsset(withStatus(selectedAsset, result.workflowRun.status));
               setRunActionMessage(
                 `${isResume ? "Resumed" : "Retried"} step ${step.label}.`
               );
@@ -1101,10 +1112,7 @@ export function WorkspaceShell({
                 setRunActionErrorMessage(null);
                 void cancelWorkflowRun(selectedAsset.id)
                   .then((workflowRun) => {
-                    setSelectedAsset({
-                      ...selectedAsset,
-                      description: `${workflowRun.workflowMode} workflow (${workflowRun.status})`
-                    });
+                    setSelectedAsset(withStatus(selectedAsset, workflowRun.status));
                     setRunActionMessage(
                       "Cancel requested — the run will stop after the current step finishes."
                     );
@@ -1436,12 +1444,7 @@ export function WorkspaceShell({
             setIsCreatingWorkflowRun(true);
             try {
               const result = await createWorkflowRun(input);
-              setSelectedAsset({
-                id: result.workflowRun.runId,
-                kind: "run",
-                label: runLabel(result.workflowRun.runId),
-                description: `${result.workflowRun.workflowMode} workflow (${result.workflowRun.status})`
-              });
+              setSelectedAsset(runAsset(result.workflowRun.runId, result.workflowRun.status));
               setSelectedStep(null);
               setShowCreateWorkflowRun(false);
             } catch (error) {
@@ -1475,12 +1478,7 @@ export function WorkspaceShell({
             setIsRunningQuickAnalysis(true);
             try {
               const result = await quickAnalysis(input);
-              setSelectedAsset({
-                id: result.workflowRun.runId,
-                kind: "run",
-                label: runLabel(result.workflowRun.runId),
-                description: `${result.workflowRun.workflowMode} workflow (${result.workflowRun.status})`
-              });
+              setSelectedAsset(runAsset(result.workflowRun.runId, result.workflowRun.status));
               setSelectedStep(null);
               setShowQuickAnalysis(false);
               setRunActionMessage(
@@ -1813,10 +1811,7 @@ export function WorkspaceShell({
               setPublishedReportIds(
                 (current) => new Set([...current, publishedReport.manifest.reportId])
               );
-              setSelectedAsset({
-                ...pendingPublishReport,
-                description: `Report (${publishedReport.manifest.status})`
-              });
+              setSelectedAsset(withStatus(pendingPublishReport, publishedReport.manifest.status));
               setPendingPublishReport(null);
             } catch (error) {
               setPublishErrorMessage(

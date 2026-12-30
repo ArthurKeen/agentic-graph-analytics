@@ -92,13 +92,13 @@ def test_the_engine_api_is_the_self_managed_one(container_env):
     assert GAEConfig().deployment_mode is DeploymentMode.SELF_MANAGED
 
 
-def test_parallel_runs_can_call_openrouter(bundle):
+def test_parallel_runs_can_call_openrouter_and_reports_have_charts(bundle):
     names = [
         line.split(">")[0].strip()
         for line in (bundle / "requirements.txt").read_text().splitlines()
     ]
 
-    assert "aiohttp" in names
+    assert {"aiohttp", "plotly"} <= set(names)
 
 
 def test_the_deploy_check_refuses_a_bundle_without_the_settings(bundle):

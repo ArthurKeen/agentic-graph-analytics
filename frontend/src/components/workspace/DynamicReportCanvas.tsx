@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import type { ReportBundle, ReportExportFormat } from "@/lib/product-api/types";
+import { sentenceCase } from "@/lib/runView";
 import { MarkdownView } from "./MarkdownView";
 
 interface DynamicReportCanvasProps {
@@ -39,17 +40,13 @@ export function DynamicReportCanvas({ report, onExport }: DynamicReportCanvasPro
   return (
     <section className="report-canvas" aria-label="Dynamic report">
       <header>
-        <div>
-          <p className="muted">Version {report.manifest.version}</p>
-          <h3>{report.manifest.title}</h3>
-        </div>
+        <p className="muted">Version {report.manifest.version}</p>
         <div className="report-canvas-header-actions">
-          <span>{report.manifest.status}</span>
           {onExport ? (
             <div className="report-export-actions" role="group" aria-label="Export report">
               <button
                 type="button"
-                className="report-export-button"
+                className="button"
                 disabled={exportingFormat !== null}
                 onClick={() => void handleExport("html")}
               >
@@ -57,7 +54,7 @@ export function DynamicReportCanvas({ report, onExport }: DynamicReportCanvasPro
               </button>
               <button
                 type="button"
-                className="report-export-button"
+                className="button"
                 disabled={exportingFormat !== null}
                 onClick={() => void handleExport("markdown")}
               >
@@ -83,11 +80,14 @@ export function DynamicReportCanvas({ report, onExport }: DynamicReportCanvasPro
       <div className="report-sections">
         {report.sections.map((section) => (
           <article key={section.sectionId} className="report-section">
-            <p className="muted">{section.type}</p>
             <h4>{section.title}</h4>
+            <SectionFacts section={section} />
             <ReportContent content={section.content} />
             {section.evidenceRefs.length > 0 ? (
-              <p className="muted">{section.evidenceRefs.length} evidence reference(s)</p>
+              <p className="muted">
+                {section.evidenceRefs.length} evidence reference
+                {section.evidenceRefs.length === 1 ? "" : "s"}
+              </p>
             ) : null}
           </article>
         ))}
@@ -100,7 +100,6 @@ export function DynamicReportCanvas({ report, onExport }: DynamicReportCanvasPro
             <article key={chart.chartId} className="report-chart">
               <header className="report-chart-header">
                 <strong>{chart.title}</strong>
-                <span>{chart.chartType}</span>
               </header>
               <ChartBody chart={chart} />
             </article>
@@ -109,6 +108,17 @@ export function DynamicReportCanvas({ report, onExport }: DynamicReportCanvasPro
       ) : null}
     </section>
   );
+}
+
+/** How sure a finding is, or how urgent a recommendation is. */
+function SectionFacts({ section }: { section: ReportBundle["sections"][number] }) {
+  const { confidence, priority, effort } = section.content;
+  const facts = [
+    typeof confidence === "number" ? `${Math.round(confidence * 100)}% confidence` : null,
+    typeof priority === "string" && priority ? `${sentenceCase(priority)} priority` : null,
+    typeof effort === "string" && effort ? `${sentenceCase(effort)} effort` : null
+  ].filter(Boolean);
+  return facts.length > 0 ? <p className="section-facts">{facts.join(", ")}</p> : null;
 }
 
 function ReportContent({ content }: { content: Record<string, unknown> }) {

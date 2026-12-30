@@ -312,6 +312,9 @@ cost, and providing clear diagnostics on any failures."""
         "total",
         "successful",
         "failed",
+        # Why each failed analysis failed; the product layer shows these as the
+        # step's warnings or errors, not as an output.
+        "failures",
         # FR-29: GAE job IDs, so a user can correlate a run step with the
         # engine-side job without reading server logs.
         "gae_job_ids",

@@ -96,7 +96,8 @@ import type {
   WorkspaceOverview,
   WorkspaceSummary
 } from "./types";
-import { runLabel } from "../runLabel";
+import { describeAsset, runAsset } from "../runLabel";
+import { reportTitle } from "@/lib/runView";
 
 const DEFAULT_API_BASE_URL = "http://127.0.0.1:8000";
 
@@ -1435,7 +1436,7 @@ export function workspaceAssetsFromOverview(overview: WorkspaceOverview): Worksp
     // "addtech-prod-demo" points at "addtech-knowledge-graph" — so the row has
     // to say which database it actually reaches.
     description: profile.database
-      ? `${profile.deploymentMode} connection (${profile.lastVerificationStatus}) · ${profile.database}`
+      ? `${profile.deploymentMode} connection (${profile.lastVerificationStatus}), ${profile.database}`
       : `${profile.deploymentMode} connection (${profile.lastVerificationStatus})`
   }));
   const graphProfileAssets = overview.latestGraphProfiles.map((profile) => {
@@ -1447,7 +1448,7 @@ export function workspaceAssetsFromOverview(overview: WorkspaceOverview): Worksp
       // active-graph selector calls it rather than rendering an empty label.
       label: profile.graphName || "all collections",
       description: database
-        ? `Graph profile (${profile.status}) · ${database}`
+        ? `Graph profile (${profile.status}), ${database}`
         : `Graph profile (${profile.status})`
     };
   });
@@ -1514,7 +1515,7 @@ export function workspaceAssetsFromOverview(overview: WorkspaceOverview): Worksp
             describeRequirementSource(activeRequirementVersion)
           ]
             .filter(Boolean)
-            .join(" · ")
+            .join(", ")
         }
       ]
     : [];
@@ -1530,12 +1531,8 @@ export function workspaceAssetsFromOverview(overview: WorkspaceOverview): Worksp
   const runAssets = overview.latestWorkflowRuns.map((run) => {
     const target = runTargetByRunId.get(run.run_id);
     return {
-      id: run.run_id,
-      kind: "run" as const,
-      label: runLabel(run.run_id),
-      description: target
-        ? `${run.workflow_mode} workflow (${run.status}) · ${target}`
-        : `${run.workflow_mode} workflow (${run.status})`
+      ...runAsset(run.run_id, run.status, target || undefined),
+      startedAt: run.started_at
     };
   });
   const reportAssets = overview.latestReports.map((report) => {
@@ -1544,10 +1541,10 @@ export function workspaceAssetsFromOverview(overview: WorkspaceOverview): Worksp
     return {
       id: report.report_id,
       kind: "report" as const,
-      label: report.title,
-      description: target
-        ? `Report (${report.status}) · ${target}`
-        : `Report (${report.status})`
+      label: reportTitle(report.title),
+      description: describeAsset(report.status, target),
+      status: report.status,
+      target
     };
   });
 

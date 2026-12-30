@@ -6,7 +6,7 @@ import {
   createProductAPIClient,
   workspaceAssetsFromOverview
 } from "@/lib/product-api/client";
-import { runLabel } from "@/lib/runLabel";
+import { runAsset, withStatus } from "@/lib/runLabel";
 import {
   demoAssets,
   demoConnectionProfile,
@@ -229,6 +229,9 @@ interface WorkspaceDataResult extends WorkspaceDataState {
    * + RequirementVersionCanvas. Returns a no-op promise when the hook is in
    * demo mode. */
   refreshOverview: () => Promise<void>;
+  /** Fetch one run's steps and recovery actions. Returns null when there is
+   * no backend to ask (demo) or the workspace has not loaded yet. */
+  refreshRun: (runId: string) => Promise<WorkflowDAGView | null>;
   /** FR-15: promote a document's extracted requirements into a DRAFT
    * requirement version, then refresh so the new version is selectable. */
   promoteExtractedRequirements: (documentId: string) => Promise<RequirementVersion>;
@@ -1231,12 +1234,7 @@ export function useWorkspaceData({
     const result = isLive
       ? await apiClient.createWorkflowRun(workspaceId, input)
       : statefulDemoCreateWorkflowRun(workspaceId, input);
-    const asset: WorkspaceAsset = {
-      id: result.workflowRun.runId,
-      kind: "run",
-      label: runLabel(result.workflowRun.runId),
-      description: `${result.workflowRun.workflowMode} workflow (${result.workflowRun.status})`
-    };
+    const asset = runAsset(result.workflowRun.runId, result.workflowRun.status);
 
     setState((current) => ({
       ...current,
@@ -1271,12 +1269,11 @@ export function useWorkspaceData({
             "Reporting"
           ]
         });
-    const asset: WorkspaceAsset = {
-      id: result.workflowRun.runId,
-      kind: "run",
-      label: runLabel(result.workflowRun.runId),
-      description: `${result.workflowRun.workflowMode} workflow (${result.workflowRun.status})`
-    };
+    const asset = runAsset(
+      result.workflowRun.runId,
+      result.workflowRun.status,
+      state.graphProfileById[input.graphProfileId]?.graphName
+    );
 
     setState((current) => ({
       ...current,
@@ -1311,12 +1308,11 @@ export function useWorkspaceData({
             "Reporting"
           ]
         });
-    const asset: WorkspaceAsset = {
-      id: result.workflowRun.runId,
-      kind: "run",
-      label: runLabel(result.workflowRun.runId),
-      description: `Autonomous (${result.workflowRun.status})`
-    };
+    const asset = runAsset(
+      result.workflowRun.runId,
+      result.workflowRun.status,
+      state.graphProfileById[input.graphProfileId]?.graphName
+    );
     setState((current) => ({
       ...current,
       assets: [asset, ...current.assets.filter((item) => item.id !== asset.id)],
@@ -1342,10 +1338,7 @@ export function useWorkspaceData({
       ...current,
       assets: current.assets.map((asset) =>
         asset.id === runId
-          ? {
-              ...asset,
-              description: `${workflowRun.workflowMode} workflow (${workflowRun.status})`
-            }
+          ? withStatus(asset, workflowRun.status)
           : asset
       ),
       dagByRunId: current.dagByRunId[runId]
@@ -1386,7 +1379,7 @@ export function useWorkspaceData({
         ...current,
         assets: current.assets.map((asset) =>
           asset.id === runId
-            ? { ...asset, description: `agentic workflow (cancelled)` }
+            ? withStatus(asset, "cancelled")
             : asset
         ),
         dagByRunId: current.dagByRunId[runId]
@@ -1403,10 +1396,7 @@ export function useWorkspaceData({
       ...current,
       assets: current.assets.map((asset) =>
         asset.id === runId
-          ? {
-              ...asset,
-              description: `${workflowRun.workflowMode} workflow (${workflowRun.status})`
-            }
+          ? withStatus(asset, workflowRun.status)
           : asset
       ),
       dagByRunId: current.dagByRunId[runId]
@@ -1452,10 +1442,7 @@ export function useWorkspaceData({
       ...current,
       assets: current.assets.map((asset) =>
         asset.id === runId
-          ? {
-              ...asset,
-              description: `${result.workflowRun.workflowMode} workflow (${result.workflowRun.status})`
-            }
+          ? withStatus(asset, result.workflowRun.status)
           : asset
       ),
       dagByRunId: {
@@ -1493,15 +1480,54 @@ export function useWorkspaceData({
     try {
       const overview = await apiClient.getWorkspaceOverview(effectiveWorkspaceId);
       const assets = workspaceAssetsFromOverview(overview);
+      // A run that just finished brings reports this page has not opened yet.
+      // Without their bundles the new rows would lead to an empty canvas.
+      const newReports = await Promise.all(
+        assets
+          .filter((asset) => asset.kind === "report" && !state.reportById[asset.id])
+          .map((asset) => apiClient.getReportBundle(asset.id))
+      );
       setState((current) => ({
         ...current,
         overview,
-        assets: assets.length > 0 ? assets : current.assets
+        assets: assets.length > 0 ? assets : current.assets,
+        reportById: {
+          ...current.reportById,
+          ...Object.fromEntries(
+            newReports.map((report) => [report.manifest.reportId, report])
+          )
+        }
       }));
     } catch {
       // Silent: a failed refresh leaves the existing state intact, which is
       // safer than wiping it. The next user-triggered load will retry.
     }
+  };
+
+  // The initial load fetches one run's steps. Every other run is fetched when
+  // it is opened, and again while it is going (FR-39).
+  const refreshRun = async (runId: string): Promise<WorkflowDAGView | null> => {
+    if (!isLive || state.status !== "ready") {
+      return null;
+    }
+    const [dag, recoveryActions] = await Promise.all([
+      apiClient.getWorkflowDAG(runId),
+      apiClient.getWorkflowRecoveryActions(runId)
+    ]);
+    setState((current) => ({
+      ...current,
+      assets: current.assets.map((asset) =>
+        asset.id === runId && asset.status !== dag.status
+          ? withStatus(asset, dag.status)
+          : asset
+      ),
+      dagByRunId: { ...current.dagByRunId, [runId]: dag },
+      recoveryActionsByRunId: {
+        ...current.recoveryActionsByRunId,
+        [runId]: recoveryActions
+      }
+    }));
+    return dag;
   };
 
   return {
@@ -1544,6 +1570,7 @@ export function useWorkspaceData({
     generateRequirementsCopilotDraft,
     approveRequirementsCopilotDraft,
     refreshOverview,
+    refreshRun,
     promoteExtractedRequirements,
     exportWorkspaceBundle,
     importWorkspaceBundle,

@@ -42,6 +42,13 @@ export interface WorkspaceAsset {
   kind: WorkspaceAssetKind;
   label: string;
   description?: string;
+  /** Runs and reports: lifecycle status as the API reports it. Decides which
+   * actions the object offers. */
+  status?: string;
+  /** Runs: when it started, so a list of them can be told apart. */
+  startedAt?: string | null;
+  /** Runs and reports: the graph they are about. */
+  target?: string;
 }
 
 export interface WorkspaceSummary {
@@ -862,6 +869,7 @@ export interface WorkspaceOverview {
      * Returned by the API but previously absent from this type, so the UI
      * could not say which database a run or its reports were about. */
     graph_profile_id?: string | null;
+    started_at?: string | null;
   }>;
   latestReports: Array<{
     report_id: string;
