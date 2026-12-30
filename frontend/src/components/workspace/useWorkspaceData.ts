@@ -6,6 +6,7 @@ import {
   createProductAPIClient,
   workspaceAssetsFromOverview
 } from "@/lib/product-api/client";
+import { runLabel } from "@/lib/runLabel";
 import {
   demoAssets,
   demoConnectionProfile,
@@ -1233,7 +1234,7 @@ export function useWorkspaceData({
     const asset: WorkspaceAsset = {
       id: result.workflowRun.runId,
       kind: "run",
-      label: `Run ${result.workflowRun.runId}`,
+      label: runLabel(result.workflowRun.runId),
       description: `${result.workflowRun.workflowMode} workflow (${result.workflowRun.status})`
     };
 
@@ -1273,7 +1274,7 @@ export function useWorkspaceData({
     const asset: WorkspaceAsset = {
       id: result.workflowRun.runId,
       kind: "run",
-      label: `Run ${result.workflowRun.runId}`,
+      label: runLabel(result.workflowRun.runId),
       description: `${result.workflowRun.workflowMode} workflow (${result.workflowRun.status})`
     };
 
@@ -1313,7 +1314,7 @@ export function useWorkspaceData({
     const asset: WorkspaceAsset = {
       id: result.workflowRun.runId,
       kind: "run",
-      label: `Run ${result.workflowRun.runId}`,
+      label: runLabel(result.workflowRun.runId),
       description: `Autonomous (${result.workflowRun.status})`
     };
     setState((current) => ({

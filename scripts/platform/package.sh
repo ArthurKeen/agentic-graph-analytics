@@ -96,6 +96,14 @@ if grep -qE '(src|href)="/(_next|icon|arango)' "${REPO_ROOT}/frontend/out/worksp
   exit 1
 fi
 
+# Images added by a component appear only in the scripts, not in the HTML above.
+if ROOTED="$(grep -rhoE '(src|href):"/[^"/][^"]*\.(png|svg|jpg|ico|webp)"' \
+      "${REPO_ROOT}/frontend/out/_next" --include='*.js' | grep -vF "\"${PREFIX}/")"; then
+  echo "error: images outside ${PREFIX}, which will 404 once deployed:" >&2
+  echo "${ROOTED}" | sort -u >&2
+  exit 1
+fi
+
 # --- stage --------------------------------------------------------------------
 STAGE="$(mktemp -d)"; trap 'rm -rf "${STAGE}"' EXIT
 install -m 0644 "${REPO_ROOT}/scripts/platform/entrypoint" "${STAGE}/entrypoint"

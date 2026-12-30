@@ -114,7 +114,6 @@ export function RetentionAdminCanvas({
   if (isLoading) {
     return (
       <section className="canvas-surface" aria-label="Retention">
-        <h3>Retention</h3>
         <p className="muted">Loading policy…</p>
       </section>
     );
@@ -126,7 +125,6 @@ export function RetentionAdminCanvas({
 
   return (
     <section className="canvas-surface" aria-label="Retention">
-      <h3>Retention</h3>
       {errorMessage ? <p className="error-text">{errorMessage}</p> : null}
       {message ? <p className="success-text">{message}</p> : null}
 

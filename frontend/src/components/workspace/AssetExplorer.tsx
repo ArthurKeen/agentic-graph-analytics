@@ -1,5 +1,6 @@
 "use client";
 
+import arangoLogo from "@/assets/arango-logo.png";
 import { useMemo, useState } from "react";
 
 import type { WorkspaceAsset, WorkspaceHealth } from "@/lib/product-api/types";
@@ -252,28 +253,17 @@ export function AssetExplorer({
   return (
     <aside className="asset-explorer" aria-label="Workspace assets">
       <div className="workspace-brand">
-        {/* Two variants: the stock logo has a white wordmark, which is
-            invisible on the light canvas. The -light file recolours only the
-            white ink to body-text grey, leaving the avocado and sparkle
-            untouched. CSS shows exactly one per theme. */}
+        {/* Imported, not a "/arango-logo.png" string: Next adds the mount
+            prefix to an imported file's URL but not to a string, so the string
+            404s once deployed (NFR-21). */}
         <img
-          className="workspace-brand-logo workspace-brand-logo--on-light"
-          src="/arango-logo-light.png"
+          className="workspace-brand-logo"
+          src={arangoLogo.src}
           alt="Arango"
           width={343}
           height={76}
         />
-        <img
-          className="workspace-brand-logo workspace-brand-logo--on-dark"
-          src="/arango-logo.png"
-          alt=""
-          aria-hidden="true"
-          width={343}
-          height={76}
-        />
-        <div>
-          <h1>Graph Analytics Workspace</h1>
-        </div>
+        <h1>Graph Analytics Workspace</h1>
       </div>
 
       <section className="workspace-menus" aria-label="Workspace">
@@ -575,8 +565,7 @@ export function AssetRow({
           ))}
         </div>
       ) : null}
-      {/* Outside .asset-row-actions, which is hidden until hover: this is the
-          only visible sign that the row has more to offer (NFR-23). */}
+      {/* Opens the full menu, for the actions that are not on the row (NFR-23). */}
       <button
         type="button"
         className="asset-row-more"

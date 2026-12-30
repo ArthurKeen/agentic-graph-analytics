@@ -96,6 +96,7 @@ import type {
   WorkspaceOverview,
   WorkspaceSummary
 } from "./types";
+import { runLabel } from "../runLabel";
 
 const DEFAULT_API_BASE_URL = "http://127.0.0.1:8000";
 
@@ -1421,7 +1422,9 @@ export function workspaceAssetsFromOverview(overview: WorkspaceOverview): Worksp
     }
     const database = databaseFor(graphProfile.connectionProfileId);
     const graphName = graphProfile.graphName || "all collections";
-    return database ? `${graphName} in ${database}` : graphName;
+    return database && database !== graphName
+      ? `${graphName} in ${database}`
+      : graphName;
   }
 
   const connectionProfileAssets = overview.latestConnectionProfiles.map((profile) => ({
@@ -1529,7 +1532,7 @@ export function workspaceAssetsFromOverview(overview: WorkspaceOverview): Worksp
     return {
       id: run.run_id,
       kind: "run" as const,
-      label: `Run ${run.run_id}`,
+      label: runLabel(run.run_id),
       description: target
         ? `${run.workflow_mode} workflow (${run.status}) · ${target}`
         : `${run.workflow_mode} workflow (${run.status})`

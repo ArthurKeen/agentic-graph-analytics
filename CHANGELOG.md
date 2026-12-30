@@ -34,6 +34,9 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   `.graph-analytics/industry_vertical.json`
 
 ### Changed
+- Workspace layout: the status line is a bar above the canvas and no longer covers the page
+  title, runs are named by the start of their ID, counts show words and grouped digits, each
+  asset's actions are always visible, and the page works on a phone
 - `run_async(enable_parallelism=False)` runs analyses and reports one at a time. It used
   to order the workflow steps but still run analyses side by side within one
 - The MCP tool `cleanup_engines` deletes only the engines named in the new `engine_ids`
@@ -66,6 +69,8 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   start while other engines are up, on Arango Managed Platform
 
 ### Fixed
+- The Arango logo was missing from the deployed workspace, whose sidebar menus were also
+  see-through and cut off. Packaging now refuses a bundle with an image that would not load
 - Verifying a connection reported the self-managed Graph Analytics Engine as reachable even
   when its engines could not be listed
 - Use cases built from a schema suggestion, and imported project bundles, no longer carry

@@ -136,7 +136,6 @@ export function UseCaseTemplateCanvas({
   if (isLoading) {
     return (
       <section className="canvas-surface" aria-label="Use Cases and Templates">
-        <h3>Use Cases &amp; Templates</h3>
         <p className="muted">Loading…</p>
       </section>
     );
@@ -144,7 +143,6 @@ export function UseCaseTemplateCanvas({
 
   return (
     <section className="canvas-surface" aria-label="Use Cases and Templates">
-      <h3>Use Cases &amp; Templates</h3>
       {errorMessage ? <p className="error-text">{errorMessage}</p> : null}
       {message ? <p className="success-text">{message}</p> : null}
 

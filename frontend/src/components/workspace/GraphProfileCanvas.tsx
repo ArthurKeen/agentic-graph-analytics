@@ -21,10 +21,7 @@ export function GraphProfileCanvas({
   return (
     <section className="graph-profile-canvas" aria-label="Graph profile">
       <header>
-        <div>
-          <p className="muted">Version {graphProfile.version}</p>
-          <h3>{graphProfile.graphName}</h3>
-        </div>
+        <h3>Version {graphProfile.version}</h3>
         <div className="graph-profile-header-actions">
           <span>{graphProfile.status}</span>
           {graphProfile.shardingProfile ? (
@@ -61,11 +58,11 @@ export function GraphProfileCanvas({
       <section className="graph-profile-card">
         <h4>Counts</h4>
         {Object.keys(graphProfile.counts).length > 0 ? (
-          <dl className="detail-list">
+          <dl className="detail-list detail-list--columns">
             {Object.entries(graphProfile.counts).map(([key, value]) => (
               <div key={key}>
-                <dt>{key}</dt>
-                <dd>{value}</dd>
+                <dt>{countLabel(key)}</dt>
+                <dd>{value.toLocaleString("en-US")}</dd>
               </div>
             ))}
           </dl>
@@ -92,6 +89,12 @@ export function GraphProfileCanvas({
       </section>
     </section>
   );
+}
+
+/** "total_documents" -> "Total documents" */
+export function countLabel(key: string): string {
+  const words = key.replace(/_/g, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 function CollectionList({
@@ -191,7 +194,7 @@ function ShardingCard({ sharding }: { sharding: ShardingProfile }) {
   return (
     <section className="graph-profile-card">
       <h4>Sharding &amp; Tenancy</h4>
-      <dl className="detail-list">
+      <dl className="detail-list detail-list--columns">
         <div>
           <dt>Deployment</dt>
           <dd>

@@ -168,17 +168,19 @@ button {
 
 .workspace-shell {
   display: grid;
-  grid-template-columns: minmax(280px, 22vw) 1fr;
+  grid-template-columns: minmax(280px, 22vw) minmax(0, 1fr);
+  /* The status bar and the canvas share the second column; the rail runs the
+   * full height beside them. */
+  grid-template-rows: auto minmax(0, 1fr);
   height: 100vh;
   /* dvh keeps the layout correct on mobile when the URL bar collapses. */
   height: 100dvh;
   overflow: hidden;
-  /* Reserve room for the fixed-position .data-source-banner pill so canvas
-   * titles (e.g. long run IDs) can't slide underneath it. */
-  padding-top: 48px;
 }
 
 .asset-explorer {
+  grid-column: 1;
+  grid-row: 1 / -1;
   /* The rail is dark teal in both themes, as in the Arango Platform. It is the
    * strongest signal that this is an Arango product.
    *
@@ -224,26 +226,16 @@ button {
 }
 
 .workspace-brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
 }
 
+/* The white-wordmark logo: the rail is dark in both themes. */
 .workspace-brand-logo {
-  width: min(180px, 100%);
-  height: auto;
-  flex: 0 0 auto;
-}
-
-/* The rail is dark in both themes, so the white-wordmark logo is the only one
- * that applies. The recoloured light variant is never shown; its <img> stays
- * in the markup, hidden, so the theme split is easy to restore. */
-.workspace-brand-logo--on-light {
-  display: none;
-}
-
-.workspace-brand-logo--on-dark {
   display: block;
+  width: auto;
+  height: 28px;
 }
 
 .asset-explorer h1 {
@@ -343,7 +335,6 @@ button {
 .health-card-header span {
   color: var(--aga-muted);
   font-size: 13px;
-  text-transform: uppercase;
 }
 
 .health-card p {
@@ -365,7 +356,7 @@ button {
 .health-card li span {
   color: var(--aga-text);
   font-size: 13px;
-  text-transform: uppercase;
+  text-transform: capitalize;
 }
 
 .health-card li span[data-severity="error"] {
@@ -391,17 +382,15 @@ button {
   border-radius: 10px;
   background: var(--aga-panel);
   color: var(--aga-text);
-  display: flex;
-  /* Two actions leave the label no room in a narrow panel; let them drop
-   * below it instead. */
-  flex-wrap: wrap;
-  align-items: stretch;
-  gap: 4px;
+  display: grid;
+  /* Name and "More actions" on the first line, the row's verbs on the second,
+   * so neither takes width from the name in a narrow panel. */
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
   overflow: hidden;
 }
 
 .asset-row-main {
-  flex: 1 1 130px;
   min-width: 0;
   display: grid;
   gap: 2px;
@@ -418,24 +407,13 @@ button {
 .asset-row-main .muted { font-size: 13px; overflow-wrap: anywhere; }
 
 .asset-row-actions {
+  /* Always shown: they have their own line, and hiding them left it blank. */
+  grid-column: 1 / -1;
+  grid-row: 2;
   display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 4px 0 8px;
-  /* Visible on hover and on keyboard focus, so the actions are reachable
-   * without a mouse — the point of surfacing them at all. */
-  opacity: 0;
-  transition: opacity 0.12s ease;
-}
-
-.asset-row:hover .asset-row-actions,
-.asset-row:focus-within .asset-row-actions {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  /* No hover on touch: always show, or the actions are unreachable. */
-  .asset-row-actions { opacity: 1; }
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 12px 10px;
 }
 
 .asset-row-action {
@@ -456,13 +434,10 @@ button {
   outline: none;
 }
 
-/* Always shown, unlike .asset-row-actions. */
 .asset-row-more {
-  flex: 0 0 auto;
-  align-self: center;
   width: 28px;
   height: 28px;
-  margin: 6px 6px 6px auto;
+  margin: 6px;
   border: 1px solid transparent;
   border-radius: 6px;
   background: none;
@@ -510,25 +485,28 @@ button {
 .asset-row:hover,
 .asset-row:focus-visible {
   border-color: var(--aga-accent);
-  box-shadow: 0 0 0 1px rgb(0 101 50 / 28%);
   outline: none;
 }
 
 .workspace-canvas {
+  grid-column: 2;
+  grid-row: 2;
   position: relative;
   min-width: 0;
   /* Allow this column to shrink within the grid so its inner scroll works. */
   min-height: 0;
   height: 100%;
   overflow-y: auto;
-  padding: 20px;
+  padding: 24px;
 }
 
 .workspace-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px 16px;
+  margin-bottom: 24px;
 }
 
 .workspace-header-actions {
@@ -538,7 +516,12 @@ button {
 }
 
 .workspace-header h2 {
-  margin: 0 0 4px;
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 32px;
+  letter-spacing: -0.6px;
+  overflow-wrap: anywhere;
 }
 
 .lens-indicator {
@@ -629,7 +612,6 @@ button {
   font-weight: 600;
   color: var(--aga-text-muted);
   font-size: 13px;
-  text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 
@@ -717,9 +699,8 @@ button {
 .report-canvas {
   display: grid;
   gap: 18px;
-  margin-top: 28px;
   max-width: 980px;
-  padding-bottom: 180px;
+  padding-bottom: 48px;
 }
 
 .report-canvas > header {
@@ -742,7 +723,7 @@ button {
 .report-canvas > header span {
   color: var(--aga-muted);
   font-size: 13px;
-  text-transform: uppercase;
+  text-transform: capitalize;
 }
 
 .report-canvas-header-actions {
@@ -817,7 +798,7 @@ button {
 .report-chart span {
   color: var(--aga-muted);
   font-size: 13px;
-  text-transform: uppercase;
+  text-transform: capitalize;
 }
 
 .report-chart-frame {
@@ -891,26 +872,24 @@ button {
   color: var(--aga-text);
 }
 
+/* A bar above the canvas, in the layout rather than floating over it, so it
+ * can wrap to any height without covering the title below. */
 .data-source-banner {
-  position: fixed;
-  top: 12px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 50;
+  grid-column: 2;
+  grid-row: 1;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  padding: 8px 14px;
-  border-radius: 999px;
-  font-size: 13px;
-  border: 1px solid var(--aga-border);
-  box-shadow: var(--aga-shadow);
+  gap: 4px 16px;
+  min-height: 52px;
+  /* Right: clear of the fixed .theme-toggle. */
+  padding: 8px 64px 8px 24px;
+  font-size: 14px;
+  border-bottom: 1px solid var(--aga-border);
 }
 
 .data-source-banner strong {
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  font-size: 13px;
+  font-weight: 500;
 }
 
 .data-source-banner span {
@@ -919,23 +898,21 @@ button {
 
 .data-source-banner-graph {
   color: var(--aga-text);
-  font-weight: 600;
-  letter-spacing: normal;
-  text-transform: none;
+  font-weight: 500;
 }
 
 .data-source-banner-graph-select {
   background: var(--aga-panel);
   border: 1px solid var(--aga-border);
-  border-radius: 4px;
+  border-radius: 8px;
   color: var(--aga-text);
   font: inherit;
-  font-weight: 600;
-  letter-spacing: normal;
-  padding: 1px 4px;
-  text-transform: none;
+  font-weight: 500;
+  height: 32px;
+  margin-left: 4px;
+  padding: 0 8px;
   cursor: pointer;
-  max-width: 24rem;
+  max-width: min(24rem, 100%);
 }
 
 .data-source-banner-graph-select:focus {
@@ -977,9 +954,8 @@ button {
 }
 
 .data-source-banner-ready {
-  background: var(--aga-accent-soft);
-  color: var(--aga-accent);
-  border-color: var(--aga-accent);
+  background: var(--aga-bg);
+  color: var(--aga-text);
 }
 
 .data-source-banner-loading {
@@ -1012,9 +988,8 @@ button {
 .connection-profile-canvas {
   display: grid;
   gap: 18px;
-  margin-top: 28px;
   max-width: 980px;
-  padding-bottom: 180px;
+  padding-bottom: 48px;
 }
 
 .connection-profile-canvas > header {
@@ -1037,7 +1012,7 @@ button {
 .connection-profile-canvas > header span {
   color: var(--aga-muted);
   font-size: 13px;
-  text-transform: uppercase;
+  text-transform: capitalize;
 }
 
 .connection-profile-card {
@@ -1055,6 +1030,10 @@ button {
   margin-bottom: 12px;
 }
 
+.connection-profile-card-header h4 {
+  margin-right: auto;
+}
+
 .connection-profile-card ul {
   display: grid;
   gap: 8px;
@@ -1064,15 +1043,16 @@ button {
 
 .graph-profile-canvas {
   display: grid;
-  gap: 18px;
-  margin-top: 28px;
+  /* minmax(0): the edge-definition JSON must scroll in its box, not widen the
+   * page. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
   max-width: 980px;
-  padding-bottom: 180px;
 }
 
 .graph-profile-canvas > header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
   border: 1px solid var(--aga-border);
@@ -1090,7 +1070,7 @@ button {
 .graph-profile-canvas > header span {
   color: var(--aga-muted);
   font-size: 13px;
-  text-transform: uppercase;
+  text-transform: capitalize;
 }
 
 .graph-profile-header-actions {
@@ -1131,9 +1111,8 @@ button {
 .requirement-version-canvas {
   display: grid;
   gap: 18px;
-  margin-top: 28px;
   max-width: 980px;
-  padding-bottom: 180px;
+  padding-bottom: 48px;
 }
 
 .requirement-version-canvas > header {
@@ -1161,7 +1140,7 @@ button {
 
 .requirement-version-header-actions > span[data-status] {
   font-size: 13px;
-  text-transform: uppercase;
+  text-transform: capitalize;
   letter-spacing: 0.05em;
   border: 1px solid var(--aga-border);
   border-radius: 999px;
@@ -1182,7 +1161,6 @@ button {
 
 .requirement-version-history-badge {
   font-size: 13px;
-  text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--aga-muted);
 }
@@ -1215,7 +1193,7 @@ button {
 .requirement-item-priority {
   display: inline-block;
   font-size: 13px;
-  text-transform: uppercase;
+  text-transform: capitalize;
   letter-spacing: 0.05em;
   border: 1px solid var(--aga-border);
   border-radius: 999px;
@@ -1233,9 +1211,8 @@ button {
 .source-document-canvas {
   display: grid;
   gap: 18px;
-  margin-top: 28px;
   max-width: 980px;
-  padding-bottom: 180px;
+  padding-bottom: 48px;
 }
 
 .source-document-canvas > header {
@@ -1258,7 +1235,7 @@ button {
 .source-document-canvas > header span {
   color: var(--aga-muted);
   font-size: 13px;
-  text-transform: uppercase;
+  text-transform: capitalize;
 }
 
 .source-document-card {
@@ -1278,12 +1255,10 @@ button {
 }
 
 .legend {
-  position: absolute;
-  left: 20px;
-  bottom: 20px;
+  margin-top: 24px;
   max-width: 360px;
   border: 1px solid var(--aga-border);
-  border-radius: 12px;
+  border-radius: 8px;
   /* Was a near-opaque black card, which left the legend's inherited body
    * text unreadable once the canvas went light. */
   background: var(--aga-panel);
@@ -1425,7 +1400,6 @@ button {
 
 .copilot-save-badge {
   font-size: 13px;
-  text-transform: uppercase;
   letter-spacing: 0.05em;
   padding: 2px 8px;
   border-radius: 999px;
@@ -1524,10 +1498,22 @@ button {
   gap: 4px;
 }
 
+/* Short values side by side instead of one long column. */
+.detail-list--columns {
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.detail-list--columns dd {
+  font-size: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
 .detail-list dt {
   color: var(--aga-muted);
   font-size: 13px;
-  text-transform: uppercase;
 }
 
 .detail-list dd {
@@ -1810,9 +1796,8 @@ button {
 .canvas-surface {
   display: grid;
   gap: 18px;
-  margin-top: 28px;
   max-width: 980px;
-  padding-bottom: 180px;
+  padding-bottom: 48px;
 }
 
 .canvas-surface h3,
@@ -1836,9 +1821,9 @@ button {
 }
 
 /* Sharding & multitenancy (FR-65) */
-/* `.graph-profile-canvas > header span` uppercases every header span, which
-   would render the tenant key as "TENANT_ID" — a field name the user has to
-   match exactly. Outrank it rather than uppercasing an identifier. */
+/* `.graph-profile-canvas > header span` capitalizes every header span, which
+   would render the tenant key as "Tenant_id", a field name the user has to
+   match exactly. */
 .graph-profile-header-actions .sharding-badge {
   text-transform: none;
 }
@@ -1922,13 +1907,10 @@ button {
  * right-clicking empty canvas, which is the one gesture a new user never
  * tries. The canvas menu still carries them as an accelerator. */
 .workspace-menus {
+  position: relative;
   display: flex;
   gap: 8px;
-  padding: 0 16px 12px;
-}
-
-.workspace-menu {
-  position: relative;
+  padding: 0 0 12px;
 }
 
 .workspace-menu-trigger {
@@ -1950,13 +1932,17 @@ button {
 
 .workspace-menu-items {
   position: absolute;
-  top: calc(100% + 4px);
+  /* Anchored to the row of menus, not to its own button: the rail clips what
+   * runs past its edge. */
+  top: calc(100% - 8px);
   left: 0;
+  right: 0;
   z-index: 40;
-  min-width: 220px;
   border: 1px solid var(--aga-border);
-  border-radius: 12px;
-  background: var(--aga-panel);
+  border-radius: 8px;
+  /* Opaque. The rail's --aga-panel is a tint, which the buttons underneath
+   * show through. */
+  background: var(--aga-rail-to);
   box-shadow: 0 24px 80px rgb(0 0 0 / 35%);
   padding: 6px;
 }
@@ -1990,4 +1976,24 @@ button {
   border-top: 1px solid var(--aga-border);
   margin-top: 6px;
   padding-top: 12px;
+}
+
+/* Phones: one scrolling column, canvas first, rail below it. The desktop grid
+ * gives a 360px screen a 280px rail and no room for anything else. */
+@media (max-width: 760px) {
+  .workspace-shell {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .data-source-banner { order: 1; padding-left: 16px; }
+  .workspace-canvas { order: 2; height: auto; overflow: visible; padding: 16px; }
+  .asset-explorer { order: 3; height: auto; overflow: visible; }
+
+  .graph-profile-grid { grid-template-columns: minmax(0, 1fr); }
+  .graph-profile-canvas > header { flex-wrap: wrap; }
+  .graph-profile-header-actions { flex-wrap: wrap; }
 }

@@ -35,6 +35,7 @@ import type {
   WorkspaceSummary
 } from "@/lib/product-api/types";
 import { resolveArtifactAsset } from "@/lib/product-api/client";
+import { runLabel } from "@/lib/runLabel";
 
 interface WorkspaceShellProps {
   initialWorkspaceId?: string;
@@ -925,7 +926,7 @@ export function WorkspaceShell({
             setSelectedAsset({
               id: result.workflowRun.runId,
               kind: "run",
-              label: `Run ${result.workflowRun.runId}`,
+              label: runLabel(result.workflowRun.runId),
               description: `Autonomous (${result.workflowRun.status})`
             });
             setSelectedStep(null);
@@ -986,7 +987,6 @@ export function WorkspaceShell({
         requirementVersions={requirementVersions}
         selectedRequirementVersionId={selectedRequirementVersionId}
         reportBundle={reportBundle}
-        dataStatus={status}
         dataErrorMessage={errorMessage}
         isVerifyingConnection={
           selectedAsset?.kind === "connection-profile" &&
@@ -1439,7 +1439,7 @@ export function WorkspaceShell({
               setSelectedAsset({
                 id: result.workflowRun.runId,
                 kind: "run",
-                label: `Run ${result.workflowRun.runId}`,
+                label: runLabel(result.workflowRun.runId),
                 description: `${result.workflowRun.workflowMode} workflow (${result.workflowRun.status})`
               });
               setSelectedStep(null);
@@ -1478,7 +1478,7 @@ export function WorkspaceShell({
               setSelectedAsset({
                 id: result.workflowRun.runId,
                 kind: "run",
-                label: `Run ${result.workflowRun.runId}`,
+                label: runLabel(result.workflowRun.runId),
                 description: `${result.workflowRun.workflowMode} workflow (${result.workflowRun.status})`
               });
               setSelectedStep(null);
@@ -1886,16 +1886,15 @@ function DataSourceBanner({
     const showSelector = profiles.length > 1 && Boolean(onSelectActiveGraphProfile);
     return (
       <div className="data-source-banner data-source-banner-ready" role="status">
-        <strong>Live</strong>
+        {workspaceName ? <strong>{workspaceName}</strong> : null}
         <span>
-          Loaded from Product API{workspaceName ? ` — ${workspaceName}` : ""}
           {graphName ? (
             <>
               {/* "Analyzing" read as live context for whatever was on screen,
                    so opening a connection profile for another database looked
                    like it had failed to take effect. This is the workspace's
                    standing selection, which only the dropdown changes. */}
-              {" · Active graph: "}
+              {"Active graph "}
               {showSelector ? (
                 <select
                   className="data-source-banner-graph-select"
@@ -1929,7 +1928,7 @@ function DataSourceBanner({
               ) : (
                 <span className="data-source-banner-graph">{graphName}</span>
               )}
-              {databaseName ? (
+              {databaseName && databaseName !== graphName ? (
                 <>
                   {" in "}
                   <code className="data-source-banner-database">{databaseName}</code>

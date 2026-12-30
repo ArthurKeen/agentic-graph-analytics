@@ -124,7 +124,6 @@ export function AnalysisCatalogCanvas({
   if (isLoading) {
     return (
       <section className="canvas-surface" aria-label="Analysis Catalog">
-        <h3>Analysis Catalog</h3>
         <p className="muted">Loading analyses…</p>
       </section>
     );
@@ -134,7 +133,6 @@ export function AnalysisCatalogCanvas({
 
   return (
     <section className="canvas-surface" aria-label="Analysis Catalog">
-      <h3>Analysis Catalog</h3>
       {errorMessage ? <p className="error-text">{errorMessage}</p> : null}
 
       {!hasAnyExecutions ? (

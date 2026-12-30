@@ -49,6 +49,15 @@ import type {
   VerticalProjectImportResult
 } from "@/lib/product-api/types";
 
+// Not repeated in the header: the first three open what is already open, and
+// the graph profile's own card carries the copilot button.
+const HEADER_OMITTED_ACTIONS = [
+  "open-in-canvas",
+  "view-pipeline",
+  "view-report",
+  "start-requirements-copilot"
+];
+
 interface WorkspaceCanvasProps {
   selectedAsset: WorkspaceAsset | null;
   /** The selected object's actions, built by buildAssetMenuItems so the
@@ -70,7 +79,6 @@ interface WorkspaceCanvasProps {
    * automatically advances the view without forcing the user to re-pick. */
   selectedRequirementVersionId: string | null;
   reportBundle: ReportBundle | null;
-  dataStatus: "demo" | "loading" | "ready" | "error";
   dataErrorMessage?: string;
   isVerifyingConnection: boolean;
   isDiscoveringGraph: boolean;
@@ -213,7 +221,6 @@ export function WorkspaceCanvas({
   requirementVersions,
   selectedRequirementVersionId,
   reportBundle,
-  dataStatus,
   dataErrorMessage,
   isVerifyingConnection,
   isDiscoveringGraph,
@@ -348,12 +355,14 @@ export function WorkspaceCanvas({
       <header className="workspace-header">
         <div>
           <h2>{selectedAsset.label}</h2>
-          <div className="lens-indicator">({lensName} view)</div>
+          {lensName !== selectedAsset.label ? (
+            <div className="lens-indicator">{lensName}</div>
+          ) : null}
         </div>
         <div className="workspace-header-actions">
           <ObjectActionBar
             items={selectedAssetActions}
-            omitIds={["open-in-canvas", "view-pipeline", "view-report"]}
+            omitIds={HEADER_OMITTED_ACTIONS}
           />
           <button
             className="help-button"
@@ -368,10 +377,11 @@ export function WorkspaceCanvas({
           </button>
         </div>
       </header>
-      <p className="muted">
-        Data source: {dataStatus}
-        {dataErrorMessage ? ` (${dataErrorMessage})` : ""}
-      </p>
+      {dataErrorMessage ? (
+        <p className="error-text" role="alert">
+          {dataErrorMessage}
+        </p>
+      ) : null}
 
       {connectionProfile && selectedAsset.kind === "connection-profile" ? (
         <ConnectionProfileCanvas

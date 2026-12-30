@@ -60,7 +60,7 @@ describe("asset row", () => {
     expect(html).toContain('aria-haspopup="menu"');
   });
 
-  it("keeps the button out of the group that is hidden until hover", () => {
+  it("keeps the button apart from the row's own verbs", () => {
     const html = renderToStaticMarkup(
       AssetRow({
         asset: asset("run"),
@@ -70,10 +70,10 @@ describe("asset row", () => {
         onOpenMenu: vi.fn()
       })
     );
-    const hoverGroup = html.match(/<div class="asset-row-actions">.*?<\/div>/)?.[0];
+    const verbs = html.match(/<div class="asset-row-actions">.*?<\/div>/)?.[0];
 
-    expect(hoverGroup).toContain("Start");
-    expect(hoverGroup).not.toContain("More actions");
+    expect(verbs).toContain("Start");
+    expect(verbs).not.toContain("More actions");
   });
 });
 
