@@ -8,7 +8,7 @@
 
 ## Executive Summary
 
-The Ad-Tech team's smoke test identified that Bug #1 (Standard Field Names) was not actually working. While we had fixed the configuration layer, the template → config conversion was overriding it with template names.
+The ad-tech team's smoke test identified that Bug #1 (Standard Field Names) was not actually working. While we had fixed the configuration layer, the template → config conversion was overriding it with template names.
 
 **Root Cause Found**: Line 236 in `executor.py`:
 ```python
@@ -140,7 +140,7 @@ def test_template_to_config_conversion_uses_standard_field(self):
 
 ---
 
-## Impact on Ad-Tech Project
+## Impact on the Ad-Tech Project
 
 ### Before This Fix
 
@@ -152,7 +152,7 @@ def test_template_to_config_conversion_uses_standard_field(self):
 **Database Results**:
 ```json
 {
- "id": "IP/751:172.59.197.59",
+ "id": "IP/751:203.0.113.10",
  "UC-S01: Household Identity Resolution": "AppProduct/..."
 }
 ```
@@ -167,7 +167,7 @@ def test_template_to_config_conversion_uses_standard_field(self):
 **Database Results**:
 ```json
 {
- "vertex_id": "IP/751:172.59.197.59",
+ "vertex_id": "IP/751:203.0.113.10",
  "component": "AppProduct/..."
 }
 ```
@@ -211,7 +211,7 @@ Database: {"component": "Device/123"}
 
 ---
 
-## Verification Steps for Ad-Tech
+## Verification Steps for the Ad-Tech Project
 
 1. **Pull Latest Changes**
  ```bash
@@ -295,7 +295,7 @@ This completes Bug Fix #1:
 - Conversion layer: Fixed in this commit 
 - Full end-to-end flow now working 
 
-Ad-Tech project can now:
+The ad-tech project can now:
 - Query results using standard field names
 - Analyze component distribution
 - Generate meaningful household clustering reports
@@ -307,12 +307,12 @@ All 390 tests passing.
 
 ## Status
 
-**Priority**: **CRITICAL** - Was blocking Ad-Tech deployment 
+**Priority**: **CRITICAL** - Was blocking ad-tech deployment 
 **Status**: **RESOLVED** - Bug #1 now fully fixed end-to-end
 
 **Next Steps**:
 1. Commit and push this fix
-2. Ad-Tech re-runs smoke test
+2. The ad-tech project re-runs smoke test
 3. Verify component field exists
 4. Validate household clustering results
 5. Proceed with deployment
@@ -335,7 +335,7 @@ All 390 tests passing.
 
 ### What We Did Right
 
-1. **Customer found it quickly**: Good smoke test by Ad-Tech team
+1. **Customer found it quickly**: Good smoke test by the ad-tech team
 2. **Root cause identified fast**: Clear error messages and logging
 3. **Fix was simple**: Once found, fix was one line removed
 4. **Test added**: Now covered to prevent regression
@@ -350,5 +350,5 @@ Bug #1 is now **completely fixed** at both layers:
 - End-to-end flow verified with test
 - All 390 tests passing
 
-Ad-Tech can now proceed with deployment! 
+The ad-tech project can now proceed with deployment! 
 

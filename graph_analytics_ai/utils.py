@@ -1,7 +1,7 @@
 """
 Utility functions for credential validation and error checking.
 
-Based on lessons learned from customer issues (Dima's credential problems).
+Based on lessons learned from customer credential issues.
 """
 
 from typing import List, Tuple, Optional

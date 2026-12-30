@@ -34,6 +34,11 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   `.graph-analytics/industry_vertical.json`
 
 ### Changed
+- The ad-tech demo scripts read their requirements document from `ADTECH_REQUIREMENTS_DOC`,
+  or `docs/AdTech_business_requirements.md` when it is unset. They used a path that existed
+  on one machine only. `seed_adtech_workspace.py` now stops when the document is missing;
+  it used to delete the workspace database first and fail afterwards
+- Docs, examples and comments use neutral project names
 - Workspace layout: the status line is a bar above the canvas and no longer covers the page
   title, runs are named by the start of their ID, counts show words and grouped digits, each
   asset's actions are always visible, and the page works on a phone

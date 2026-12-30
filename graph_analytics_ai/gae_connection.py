@@ -898,7 +898,7 @@ class GenAIGAEConnection(GAEConnectionBase):
                 "Database credentials are required. Set ARANGO_ENDPOINT and ARANGO_PASSWORD"
             )
 
-        # Validate endpoint format - warn if missing port (common issue from Dima's experience)
+        # Validate endpoint format - warn if missing port (a common customer issue)
         if self.db_endpoint and self.db_endpoint.startswith("http"):
             # Extract hostname part (after protocol)
             host_part = self.db_endpoint.split("://", 1)[-1].split("/", 1)[0]

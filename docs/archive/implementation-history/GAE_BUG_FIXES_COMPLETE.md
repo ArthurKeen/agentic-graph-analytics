@@ -8,7 +8,7 @@
 
 ## Executive Summary
 
-All three critical bugs identified by the Ad-Tech project have been fixed, tested, and verified:
+All three critical bugs identified by the ad-tech project have been fixed, tested, and verified:
 
 1. **Bug #1 FIXED**: Result field names now use standard algorithm names (component, rank, etc.)
 2. **Bug #2 FIXED**: Collection restriction is enforced (graph_name=None forces collection-based loading)
@@ -214,7 +214,7 @@ if excluded_collections:
 
 ---
 
-## What This Means for Ad-Tech Project
+## What This Means for the Ad-Tech Project
 
 ### Before Fixes:
  Results had field: `"UC-S01: Household and Identity Resolution"` 
@@ -230,7 +230,7 @@ if excluded_collections:
  Collection selection working as designed 
  Ready for household analysis 
 
-### Next Steps for Ad-Tech:
+### Next Steps for the Ad-Tech Project:
 
 1. **Pull latest library changes**:
  ```bash
@@ -290,7 +290,7 @@ If validation fails, you'll see clear error messages:
 
 ## Priority & Status
 
-**Priority**: **CRITICAL** - Was blocking Ad-Tech customer deployment 
+**Priority**: **CRITICAL** - Was blocking ad-tech customer deployment 
 **Status**: **RESOLVED** - All bugs fixed, tested, and ready for deployment
 
 **Implementation Time**: ~2 hours 
@@ -303,7 +303,7 @@ If validation fails, you'll see clear error messages:
 ## Commit Message
 
 ```
-Fix critical GAE execution bugs blocking Ad-Tech deployment
+Fix critical GAE execution bugs blocking ad-tech deployment
 
 Three critical bugs fixed:
 
@@ -328,7 +328,7 @@ Test coverage:
 - All 7 existing GAE orchestrator tests still passing
 - No regressions introduced
 
-This unblocks the Ad-Tech project which can now:
+This unblocks the ad-tech project which can now:
 - Query results with standard field names
 - Get meaningful household clustering (not 1 giant cluster)
 - Trust that excluded collections are actually excluded

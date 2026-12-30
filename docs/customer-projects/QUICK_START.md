@@ -346,7 +346,7 @@ pwd
 
 1. Check library documentation: `agentic-graph-analytics/README.md`
 2. Review examples: `agentic-graph-analytics/examples/`
-3. Check archived cleanup summary: `docs/archive/implementation-history/ADTECH_CLEANUP_SUMMARY.md`
+3. Check archived cleanup summary: `docs/archive/implementation-history/CUSTOMER_REFERENCE_CLEANUP_SUMMARY.md`
 
 ---
 

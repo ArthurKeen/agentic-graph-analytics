@@ -1,6 +1,6 @@
 # Library Update: Interactive HTML Reports Now Available
 
-**To**: Ad-Tech Project Team 
+**To**: Ad-tech project team 
 **From**: Graph Analytics AI Platform 
 **Date**: December 22, 2025 
 **Subject**: New Feature - Interactive Charts in Analysis Reports
@@ -149,7 +149,7 @@ Not yet. `HTMLReportFormatter(theme=...)` accepts `modern`, `classic` or `dark`,
 
 ---
 
-## Benefits for Ad-Tech
+## Benefits for Your Project
 
 1. **Executive Presentations** - Professional visualizations ready for stakeholders
 2. **Data Exploration** - Interactive charts reveal patterns instantly

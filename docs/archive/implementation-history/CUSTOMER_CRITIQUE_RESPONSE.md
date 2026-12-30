@@ -133,7 +133,7 @@ runner = AgenticWorkflowRunner(
 ```
 
 **Why this is correct:**
-1. **User knows their domain** - Ad-Tech knows what's "core" vs "satellite" better than any algorithm
+1. **User knows their domain** - the ad-tech team knows what's "core" vs "satellite" better than any algorithm
 2. **Automatic fallback works** - If user doesn't specify, library makes reasonable guesses
 3. **Flexibility** - Different use cases might define "core" differently
 
@@ -262,7 +262,7 @@ This is **valuable quality assurance** that caught real issues before they becam
 
 3. **Current usage should work perfectly**
  ```python
- # Your Ad-Tech setup (CORRECT)
+ # Your ad-tech setup (CORRECT)
  runner = AgenticWorkflowRunner(
  graph_name="adtech_graph",
  core_collections=[

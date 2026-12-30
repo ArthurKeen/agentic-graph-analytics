@@ -2,7 +2,7 @@
 
 ## Overview
 
-The library includes comprehensive error messages based on real customer experience, particularly from issues encountered by customer Dima with credential authentication.
+The library includes comprehensive error messages based on real customer experience, particularly credential authentication issues.
 
 ## Key Improvements
 
@@ -198,7 +198,7 @@ ARANGO_PASSWORD=mypassword
 
 ## Source of Improvements
 
-These enhancements are based on real customer issues encountered by Dima during the investigator-network project:
+These enhancements are based on real issues a customer hit during the investigator-network project:
 
 1. **Missing Port Issue:** Most common cause of 401 errors
 2. **Password Formatting:** Extra spaces from PDF copy-paste

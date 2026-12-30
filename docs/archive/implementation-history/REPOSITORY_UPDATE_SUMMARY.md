@@ -46,7 +46,7 @@ All changes have been committed and pushed to the remote repository.
 - Added Execution Reporting Guide (600+ lines)
 - Added Environment Setup Guide
 - Added Customer Project Quick Start
-- Archived Ad-Tech-specific documentation
+- Archived customer-specific documentation
 - **29 files changed, 5826 insertions(+)**
 - **Result:** Complete documentation for all new features
 
@@ -148,7 +148,7 @@ All changes have been committed and pushed to the remote repository.
 
 ---
 
-## Next Steps for Ad-Tech Project
+## Next Steps for the Ad-Tech Project
 
 ### 1. Update Your Ad-Tech Project
 
@@ -164,12 +164,12 @@ python -c "from graph_analytics_ai.ai.execution.metrics import ExecutionSummary;
 
 ### 2. Use New Features (Optional)
 
-The new features are **opt-in** and **backward compatible**. Your existing Ad-Tech code will work unchanged.
+The new features are **opt-in** and **backward compatible**. Your existing ad-tech code will work unchanged.
 
 To use new features:
 
 ```python
-# In your Ad-Tech project
+# In your ad-tech project
 from graph_analytics_ai import GAEOrchestrator
 from graph_analytics_ai.ai.execution.metrics import ExecutionSummary, TimingBreakdown
 from graph_analytics_ai.ai.reporting import ExecutionReportFormatter
@@ -192,7 +192,7 @@ Path("adtech_execution_report.md").write_text(report)
 
 ### 3. Try Betweenness Centrality (Optional)
 
-If useful for your Ad-Tech analysis:
+If useful for your ad-tech analysis:
 
 ```python
 # Add betweenness centrality to your analysis
@@ -240,7 +240,7 @@ All documentation is in the repository:
 
 - No breaking changes to existing APIs
 - All new features are opt-in
-- Your existing Ad-Tech code will work unchanged
+- Your existing ad-tech code will work unchanged
 - All 357 existing tests still passing
 
 ---
@@ -272,11 +272,11 @@ If you encounter any issues:
  All changes pushed to remote 
  No uncommitted changes remaining 
  Repository clean and ready 
- Ad-Tech project can now pull updates 
+ The ad-tech project can now pull updates 
 
-**Your Ad-Tech project is ready to use the updated library!** 
+**Your ad-tech project is ready to use the updated library!** 
 
-Simply reinstall the library in your Ad-Tech project:
+Simply reinstall the library in your ad-tech project:
 ```bash
 cd ~/code/adtech-graph-analytics
 pip install -e ~/code/agentic-graph-analytics

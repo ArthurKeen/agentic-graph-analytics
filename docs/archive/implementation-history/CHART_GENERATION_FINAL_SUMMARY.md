@@ -128,7 +128,7 @@ result = runner.run("use_cases.md", output_dir="./output")
 
 ## Business Value
 
-### For Ad-Tech (Household Analysis)
+### For the Ad-Tech Project (Household Analysis)
 - Visual verification of 4,534 household clusters
 - Interactive exploration of household sizes
 - Professional reports for stakeholders
@@ -275,7 +275,7 @@ Potential improvements if needed:
 ### Next Steps
 1. **Try it**: `python examples/chart_report_example.py`
 2. **View**: Open `sample_household_report.html` in browser
-3. **Use in Ad-Tech**: Re-run household analysis to get charts
+3. **Use in the Ad-Tech Project**: Re-run household analysis to get charts
 4. **Share**: Send HTML reports to stakeholders
 
 ---

@@ -343,7 +343,7 @@ Run the analyses and compare WCC results with/without satellite exclusion.
  All changes committed and pushed 
  Tests passing (18/18) 
  Documentation complete 
- Ready for testing in Ad-Tech project 
+ Ready for testing in ad-tech project 
 
-The library is ready for you to continue testing your Ad-Tech project with proper collection selection!
+The library is ready for you to continue testing your ad-tech project with proper collection selection!
 

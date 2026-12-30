@@ -14,7 +14,7 @@ Reads connection settings from the project `.env`:
     GAE_DEPLOYMENT_MODE=self_managed
 
 Run with:
-    python scripts/run_adtech_demo.py
+    ADTECH_REQUIREMENTS_DOC=/path/to/requirements.md python scripts/run_adtech_demo.py
 """
 
 import asyncio
@@ -37,6 +37,13 @@ from graph_analytics_ai.db_connection import get_db_connection
 # ---------------------------------------------------------------------------
 # Discovered via `db.graphs()` on `addtech-knowledge-graph`.
 GRAPH_NAME = "AdtechGraph"
+
+# The requirements document is not part of this repo. Put it at the default path or
+# point ADTECH_REQUIREMENTS_DOC at your copy.
+REQUIREMENTS_DOC = Path(
+    os.environ.get("ADTECH_REQUIREMENTS_DOC")
+    or REPO_ROOT / "docs" / "AdTech_business_requirements.md"
+)
 
 # Primary business entities. WCC / Label Propagation / SCC focus on these.
 CORE_COLLECTIONS = [
@@ -72,11 +79,12 @@ def main() -> None:
 
     configure_reporting_quality()
 
-    requirements_file = Path(
-        "/Users/arthurkeen/code/adtech-graph-analytics/docs/AdTech_business_requirements.md"
-    )
-    if not requirements_file.exists():
-        raise SystemExit(f"Requirements file not found: {requirements_file}")
+    requirements_file = REQUIREMENTS_DOC
+    if not requirements_file.is_file():
+        raise SystemExit(
+            f"Requirements file not found: {requirements_file}\n"
+            "Set ADTECH_REQUIREMENTS_DOC to its path."
+        )
 
     output_dir = REPO_ROOT / "workflow_output" / "adtech_demo"
     output_dir.mkdir(parents=True, exist_ok=True)

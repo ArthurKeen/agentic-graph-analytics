@@ -127,7 +127,7 @@ Comprehensive documentation including:
 - Integration examples
 - Troubleshooting guide
 - API reference
-- Ad-Tech use case example
+- Ad-tech use case example
 
 ---
 
@@ -432,9 +432,9 @@ python examples/chart_report_example.py
 - No errors, graceful fallback
 - Install anytime: `pip install plotly`
 
-### For Ad-Tech Project
+### For the Ad-Tech Project
 
-Charts are now available in the Ad-Tech household analysis workflow:
+Charts are now available in the ad-tech household analysis workflow:
 
 ```bash
 cd ~/code/adtech-graph-analytics
@@ -492,7 +492,7 @@ The interactive chart generation feature is:
 
 **Key Achievement**: The Graph Analytics AI Platform now generates **beautiful, interactive HTML reports** that rival commercial analytics platforms, making complex graph analysis results accessible to non-technical stakeholders.
 
-**Customer Impact**: Ad-Tech can now generate professional household analysis reports with interactive visualizations suitable for executive presentations and client deliverables.
+**Customer Impact**: The ad-tech project can now generate professional household analysis reports with interactive visualizations suitable for executive presentations and client deliverables.
 
 ---
 

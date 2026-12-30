@@ -123,7 +123,7 @@ Successfully implemented **all three priorities** for execution reporting and te
 15. `BETWEENNESS_CENTRALITY_IMPLEMENTATION.md`
 16. `GAE_ALGORITHM_DISCOVERY.md`
 17. `GAE_ALGORITHM_FIX_COMPLETE.md`
-18. `ADTECH_CLEANUP_SUMMARY.md`
+18. `CUSTOMER_REFERENCE_CLEANUP_SUMMARY.md`
 19. `FINAL_IMPLEMENTATION_COMPLETE.md` (this file)
 
 ### Modified (3 files):

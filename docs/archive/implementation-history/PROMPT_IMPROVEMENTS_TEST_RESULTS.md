@@ -224,7 +224,7 @@ The validation logic checked:
 1. **Report Generation Context** ⏸
  - Workflow didn't complete execution phase
  - Can't verify business context in reports yet
- - Need to test with Ad-Tech project for full validation
+ - Need to test with the ad-tech project for full validation
 
 2. **Orchestrator Decision Framework** ⏸
  - No errors occurred to test error recovery
@@ -265,7 +265,7 @@ Based on this test, the improvements are working:
 
 1. **Execution Phase**: Couldn't test report generation improvements
 2. **Error Recovery**: No failures to test orchestrator improvements
-3. **Real Data**: Needs testing with Ad-Tech's complex use case
+3. **Real Data**: Needs testing with the ad-tech project's complex use case
 4. **Scale**: Small dataset (500 users) doesn't stress system
 
 ---
@@ -275,7 +275,7 @@ Based on this test, the improvements are working:
 ### Immediate (This Session)
 1. **Document test results** - This file
 2. ⏭ **Fix serialization bug** - If needed for full testing
-3. ⏭ **Test with Ad-Tech** - Real use case validation
+3. ⏭ **Test with the ad-tech project** - Real use case validation
 
 ### Short-Term (Next Week)
 1. Run full workflow with execution enabled
@@ -305,5 +305,5 @@ The prompt improvements are **working as designed**:
 
 **Ready for Production**: Yes, with continued monitoring
 
-**Recommendation**: Test with Ad-Tech project to validate report generation improvements and measure real-world impact.
+**Recommendation**: Test with the ad-tech project to validate report generation improvements and measure real-world impact.
 

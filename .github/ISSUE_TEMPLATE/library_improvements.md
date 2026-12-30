@@ -178,7 +178,7 @@ assert parse_ssl_verify("false") == False
 
 These improvements were identified and implemented during the migration of the `entity-resolution-gae` project. They address real-world issues encountered during actual usage.
 
-**Reference:** `/Users/arthurkeen/code/entity-resolution-gae/LIBRARY_IMPROVEMENTS_FOR_LIB.md`
+**Reference:** `LIBRARY_IMPROVEMENTS_FOR_LIB.md`
 
 ---
 
