@@ -6,7 +6,7 @@ for each graph algorithm based on the algorithm's characteristics and
 graph structure.
 """
 
-from typing import List, Dict, Optional, Tuple, Any
+from typing import List, Dict, Optional, Set, Tuple, Any
 from dataclasses import dataclass
 from enum import Enum
 
@@ -71,6 +71,9 @@ class CollectionSelector:
         >>> print(f"Using: {selection.vertex_collections}")
         >>> print(f"Reason: {selection.reasoning}")
     """
+
+    METADATA_MAX_SHARE = 0.01
+    """A collection is only too small to matter below this share of all vertices."""
 
     # Algorithm-specific requirements
     ALGORITHM_REQUIREMENTS = {
@@ -180,50 +183,54 @@ class CollectionSelector:
 
     def _auto_classify_collections(self, schema: GraphSchema):
         """
-        Auto-classify collections based on naming and structure.
+        Auto-classify collections based on naming and size.
 
         Uses heuristics:
-        - Collections with few docs (<100) likely metadata
         - Collections with "config", "setting", "meta" in name likely satellites
-        - Collections with most edges likely core
-        - Collections with high document count likely core
+        - Collections with few docs (<100) that are also a tiny share of the
+          graph likely metadata. Few docs alone says nothing: in a small graph
+          every collection has few
+        - Everything else is core
+
+        These are guesses, so they never leave out a collection the rest of the
+        graph needs to be connected at all.
         """
         # Heuristic keywords
         satellite_keywords = ["config", "setting", "metadata", "lookup", "reference"]
 
-        # Get edge counts per collection
-        edge_counts = self._count_edges_per_collection(schema)
+        counts = {
+            name: info.document_count or 0
+            for name, info in schema.vertex_collections.items()
+        }
+        small = min(100, sum(counts.values()) * self.METADATA_MAX_SHARE)
 
-        for coll_name, coll_info in schema.vertex_collections.items():
-            doc_count = coll_info.document_count or 0
-            edges = edge_counts.get(coll_name, 0)
-
+        for coll_name, doc_count in counts.items():
             # Check for satellite keywords
             if any(kw in coll_name.lower() for kw in satellite_keywords):
                 self.collection_roles[coll_name] = CollectionRole.SATELLITE
-            # Very few documents = likely metadata
-            elif doc_count < 100:
+            elif doc_count < small:
                 self.collection_roles[coll_name] = CollectionRole.METADATA
-            # Many edges = likely core
-            elif edges > 1000 or (doc_count > 500 and edges > 100):
-                self.collection_roles[coll_name] = CollectionRole.CORE
-            # Default to core if substantial
-            elif doc_count >= 100:
-                self.collection_roles[coll_name] = CollectionRole.CORE
             else:
-                self.collection_roles[coll_name] = CollectionRole.SATELLITE
+                self.collection_roles[coll_name] = CollectionRole.CORE
 
-    def _count_edges_per_collection(self, schema: GraphSchema) -> Dict[str, int]:
-        """Count edges connected to each vertex collection."""
-        counts = {}
+        core = {n for n in counts if self.collection_roles[n] is CollectionRole.CORE}
+        if self._connected_by_edges(schema, set(counts)) and not (
+            self._connected_by_edges(schema, core)
+        ):
+            for coll_name in counts:
+                self.collection_roles[coll_name] = CollectionRole.CORE
 
-        # Count from/to edges for each collection
-        for edge_name, edge_info in schema.edge_collections.items():
-            # This is simplified - in reality you'd need to parse edge definitions
-            # For now, assume all vertex collections are involved
-            pass
+    @staticmethod
+    def _connected_by_edges(schema: GraphSchema, vertices: Set[str]) -> bool:
+        """Whether an edge collection is known to join documents in ``vertices``.
 
-        return counts
+        Endpoints come from sampled edges, so this can miss a pair. It may only be
+        used to keep a collection, never to leave one out.
+        """
+        return any(
+            edge.from_collections & vertices and edge.to_collections & vertices
+            for edge in schema.edge_collections.values()
+        )
 
     def _select_core_graph(
         self,

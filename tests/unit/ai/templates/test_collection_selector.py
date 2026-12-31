@@ -146,6 +146,99 @@ class TestCollectionSelector:
         # Large collections should be core
         assert selector.collection_roles["large"] == CollectionRole.CORE
 
+    @pytest.mark.parametrize(
+        "vertices, edges, selected",
+        [
+            pytest.param(
+                {
+                    "capability": 136,
+                    "demo": 4,
+                    "resource": 7,
+                    "scene": 32,
+                    "segment": 9,
+                },
+                {"covers": ("scene", "capability"), "includes": ("demo", "scene")},
+                {"capability", "demo", "resource", "scene", "segment"},
+                id="a small graph keeps its small collections",
+            ),
+            pytest.param(
+                {"person": 150, "order": 200, "team": 12},
+                {"placed": ("person", "order"), "member_of": ("person", "team")},
+                {"person", "order", "team"},
+                id="a small collection is kept even if the others connect without it",
+            ),
+            pytest.param(
+                {"device": 50_000, "ip": 9_000, "country": 40},
+                {"seen_on": ("device", "ip"), "located_in": ("ip", "country")},
+                {"device", "ip"},
+                id="a tiny lookup in a large graph is still left out",
+            ),
+            pytest.param(
+                {"event": 50_000, "city": 40},
+                {"held_in": ("event", "city")},
+                {"event", "city"},
+                id="the only collection others connect through is kept",
+            ),
+        ],
+    )
+    def test_auto_selection_keeps_the_graph_connected(self, vertices, edges, selected):
+        """A WCC over the whole of a small graph used to run on the one collection
+        with 100 documents, where every vertex is its own component."""
+        schema = GraphSchema(
+            database_name="test_db",
+            vertex_collections={
+                name: CollectionSchema(
+                    name=name, type=CollectionType.VERTEX, document_count=count
+                )
+                for name, count in vertices.items()
+            },
+            edge_collections={
+                name: CollectionSchema(
+                    name=name,
+                    type=CollectionType.EDGE,
+                    document_count=1_000,
+                    from_collections={source},
+                    to_collections={target},
+                )
+                for name, (source, target) in edges.items()
+            },
+        )
+
+        selection = CollectionSelector().select_collections(
+            algorithm=AlgorithmType.WCC, schema=schema
+        )
+
+        assert set(selection.vertex_collections) == selected
+
+    def test_a_user_s_satellite_is_left_out_even_if_nothing_else_connects(self):
+        """Only guesses are undone; a role the user set is followed."""
+        schema = GraphSchema(
+            database_name="test_db",
+            vertex_collections={
+                name: CollectionSchema(
+                    name=name, type=CollectionType.VERTEX, document_count=500
+                )
+                for name in ("event", "city")
+            },
+            edge_collections={
+                "held_in": CollectionSchema(
+                    name="held_in",
+                    type=CollectionType.EDGE,
+                    document_count=500,
+                    from_collections={"event"},
+                    to_collections={"city"},
+                )
+            },
+        )
+
+        selection = CollectionSelector().select_collections(
+            algorithm=AlgorithmType.WCC,
+            schema=schema,
+            collection_hints={"satellite_collections": ["city"]},
+        )
+
+        assert selection.vertex_collections == ["event"]
+
     def test_select_wcc_excludes_satellites(self, sample_schema):
         """Test WCC selection excludes satellite collections."""
         selector = CollectionSelector()

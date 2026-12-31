@@ -175,8 +175,7 @@ If you don't provide collection hints, `CollectionSelector` will auto-classify b
 generator = TemplateGenerator(graph_name="my_graph")
 # Auto-classification uses:
 # - Collection names (looks for 'config', 'metadata', 'lookup', 'setting', 'reference')
-# - Document counts (< 100 docs = likely metadata)
-# - Edge counts (many edges = likely core)
+# - Document counts (< 100 docs and < 1% of the graph's vertices = likely metadata)
 
 templates = generator.generate_templates(use_cases, schema)
 # Collections will be automatically classified and selected per algorithm
@@ -185,11 +184,11 @@ templates = generator.generate_templates(use_cases, schema)
 **Auto-classification heuristics**:
 1. **Satellite keywords**: Collections with names containing:
  - `config`, `setting`, `metadata`, `lookup`, `reference`
-2. **Metadata collections**: Collections with < 100 documents
-3. **Core collections**: Collections with:
- - Many edges (> 1000) OR
- - Large document count (> 500) AND significant edges (> 100)
-4. **Default**: Collections with ≥ 100 documents are considered core
+2. **Metadata collections**: Collections with < 100 documents that also hold < 1% of the graph's vertices
+3. **Default**: Everything else is core
+
+If leaving those collections out would leave no edges between the remaining ones, nothing is left out.
+Roles you set yourself are always followed as given.
 
 ## CollectionRole Enum
 
