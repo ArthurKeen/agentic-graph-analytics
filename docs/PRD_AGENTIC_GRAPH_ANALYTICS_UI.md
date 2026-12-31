@@ -1,6 +1,6 @@
 # Product Requirements Document: Agentic Graph Analytics UI
 
-**Version:** 0.8.15  
+**Version:** 0.8.16  
 **Date:** 2026-12-31  
 **Status:** Draft  
 **Target Release:** Product UI MVP  
@@ -14,6 +14,10 @@ annotation rather than rewritten — see the `(Since 0.8.1: ...)` note under 0.8
 the status note under 0.7. Rewriting an entry would falsify the record of what the
 version actually changed.*
 
+- **0.8.16 (2026-12-31)** — From an accepted `/prd-sync` patch: FR-18a says that an
+  algorithm the request names is the one that runs, and that a default is reported as a
+  default. Its note says what is still open: a run does not say which analyses its limit
+  left out. Line references moved by that change (PR #96) are corrected.
 - **0.8.15 (2026-12-31)** — **NFR-27 (A place to start, and help in place)** added.
   FR-31 says that failed analyses are recorded too. NFR-21's note covers pages a
   browser stored before 3.1.0-8. Line references moved by this work are corrected.
@@ -761,34 +765,44 @@ version without losing prior context, audit trail, or domain.
   Constraints and non-functional requirements MUST NOT become analyses. The schema analysis's
   own suggestions MUST be used only when the user gave no requirements or none that can be
   analyzed. An autonomous run plans its own analyses first (FR-75). *(Implemented:
-  `UseCaseGenerator.generate` (`graph_analytics_ai/ai/generation/use_cases.py:112`),
-  `_requirements_to_analyze` (`:157`) and `_is_covered` (`:176`). Requirements of lower
+  `UseCaseGenerator.generate` (`graph_analytics_ai/ai/generation/use_cases.py:118`),
+  `_requirements_to_analyze` (`:163`) and `_is_covered` (`:180`). Requirements of lower
   priority are used when nothing else was asked for.)*
 - **FR-18a (Planned algorithms are validated where they are generated):** Any
   use case the system generates, on any path, MUST name only algorithms the Graph Analytics
   Engine implements. Where a generator produces a value that is not one of them, the system
   MUST discard the use case or record the substitution it made; it MUST NOT silently run an
-  algorithm other than the one the use case names. A report MUST state the algorithm that
+  algorithm other than the one the use case names. An algorithm the request names MUST be the
+  one that runs, and one it rules out MUST NOT run because it was named. A request that names
+  several gets an analysis for each. Where the request does not settle the choice, the default
+  MAY run, and the report MUST say that it is a default. A report MUST state the algorithm that
   *executed* rather than the one that was planned, and where the two differ the substitution
   MUST be visible to the reader. A template MUST NOT store a planned algorithm that
   contradicts the one it will run: `metadata["algorithms"]` and the template's own `algorithm`
   either agree or the template records that a substitution was made. FR-75 pins the first half
   of this for the autonomous planner, whose `_coerce_use_case` drops any unsupported algorithm
   before execution; this generalises the rule to the curated and suggestion-derived paths,
-  which predate it. *(Implemented. Generation: `UseCaseGenerator._use_case_from_suggestion`
-  (`graph_analytics_ai/ai/generation/use_cases.py:224`) resolves the analyzer's free-form
+  which predate it. *(Implemented, except as noted. Request: `named_algorithms`
+  (`graph_analytics_ai/ai/generation/algorithm_wording.py:57`) reads the names in the request,
+  `_choose_algorithm` (`graph_analytics_ai/ai/generation/use_cases.py:227`) runs them, and the
+  report's Overview gives the reason when a default ran. A named algorithm the engine lacks
+  follows the substitution rule above. Tested, not yet run against a live engine. Open: every
+  named algorithm is planned, but a run executes only its first few (three by default,
+  `graph_analytics_ai/ai/agents/specialized.py:984` and `:1040`) and does not say which it
+  left out. Generation: `UseCaseGenerator._use_case_from_suggestion`
+  (`graph_analytics_ai/ai/generation/use_cases.py:344`) resolves the analyzer's free-form
   suggestion with `resolve_algorithm_name`. A name the engine does not implement is replaced
   from `USE_CASE_TO_ALGORITHM`, and what was asked for is kept in
   `UseCase.requested_algorithms`. Import: `import_vertical_project` drops an unsupported
   algorithm from a use case and skips a template that names one, each with a warning
   (`graph_analytics_ai/product/service.py:1741` and `:1783`). Template: a substitution is
   stored as `algorithm_substituted_from`, `algorithm_unrunnable_names` and a reason, and
-  logged (`graph_analytics_ai/ai/templates/generator.py:455`); a use case built by hand with
+  logged (`graph_analytics_ai/ai/templates/generator.py:456`); a use case built by hand with
   an unsupported name is caught here. Report: the Overview, which every report has, names the
   planned algorithm next to the one that ran (`_substitution_note`,
-  `graph_analytics_ai/ai/reporting/generator.py:285`), and the Discovery Summary renders the
+  `graph_analytics_ai/ai/reporting/generator.py:286`), and the Discovery Summary renders the
   executed job's algorithm (`_create_discovery_summary_content`,
-  `graph_analytics_ai/ai/reporting/generator.py:192`).)*
+  `graph_analytics_ai/ai/reporting/generator.py:193`).)*
 - **FR-19:** Users can manually create and edit draft use cases. *(Implemented:
   `ProductService.create_use_case` / `update_use_case`
   (`graph_analytics_ai/product/use_cases.py:111`) back the authoring form — the "New Use Case"
@@ -1453,7 +1467,7 @@ older requirement, this section wins.
   narrowed. A collection without a type filter is loaded whole.
   *(Implemented: `resolve_typed_scope`
   (`graph_analytics_ai/ai/schema/typed_scope.py:105`), called for every template at
-  `graph_analytics_ai/ai/templates/generator.py:372`. Not yet run against a live
+  `graph_analytics_ai/ai/templates/generator.py:373`. Not yet run against a live
   engine.)*
 
   Typed projections are recorded as `analysis_executions[].metadata.
@@ -1595,7 +1609,7 @@ older requirement, this section wins.
   counts and relationship types by `plan_use_cases`
   (`graph_analytics_ai/ai/generation/autonomous_plan.py:325`), and the chosen targets now
   reach execution — `_resolve_requested_collections`
-  (`graph_analytics_ai/ai/templates/generator.py:726`) narrows the template to the collections
+  (`graph_analytics_ai/ai/templates/generator.py:731`) narrows the template to the collections
   the plan named, which `CollectionSelector` previously overrode on every path; the algorithm
   whitelist is enforced in `_coerce_use_case` and verified non-vacuous; with no provider
   configured the mode falls back to `generate_discovery_use_cases`; autonomous artifacts are
@@ -1605,10 +1619,10 @@ older requirement, this section wins.
   filtered out of the curated list in `get_workspace_overview`
   (`graph_analytics_ai/product/service.py:398`). "Reports what it chose and why": the
   planner's reason is carried on `UseCase.rationale`
-  (`graph_analytics_ai/ai/generation/use_cases.py:55`) rather than folded into the
+  (`graph_analytics_ai/ai/generation/use_cases.py:57`) rather than folded into the
   description, and the Discovery Summary opens with the analysis selected, the algorithm, the
   collections it was scoped to, and the reason (`_create_discovery_summary_content`,
-  `graph_analytics_ai/ai/reporting/generator.py:192`). What it reports is what **ran**, not
+  `graph_analytics_ai/ai/reporting/generator.py:193`). What it reports is what **ran**, not
   what was planned: the algorithm comes from the executed job, because a use case can carry an
   algorithm string the template generator cannot parse and silently falls back from, and the
   collections come from the template's own config, because targets that do not resolve against
@@ -1616,7 +1630,7 @@ older requirement, this section wins.
   applied is named as such rather than passed off as the scope, and where the scope cannot be
   determined it is left unstated (NFR-19). Each report is matched to its use case through the
   template that produced it (`_use_case_for_result`,
-  `graph_analytics_ai/ai/agents/specialized.py:1436`) rather than by position in the results
+  `graph_analytics_ai/ai/agents/specialized.py:1437`) rather than by position in the results
   list: a failed execution used to shift every later report onto the previous analysis's
   reason, which was invisible while the context held only a title and becomes a false
   statement once it carries the reason. Where no sound match exists, nothing is claimed.)*
@@ -1633,10 +1647,10 @@ older requirement, this section wins.
   *(Implemented, PR #69: the runner's `industry` argument
   (`graph_analytics_ai/ai/agents/runner.py:71`) and `gaai run-agentic --industry`
   (`graph_analytics_ai/ai/cli.py:226`); the "Industry Context" prompt section
-  (`graph_analytics_ai/ai/reporting/generator.py:1270`); the error for unknown names
+  (`graph_analytics_ai/ai/reporting/generator.py:1272`); the error for unknown names
   (`graph_analytics_ai/ai/reporting/custom_verticals.py:199`); and the chip-design
   switch, for a schema with a vertex collection named `RTL_*` or `FSM_*`
-  (`graph_analytics_ai/ai/agents/specialized.py:1332`, and `:1559` for parallel
+  (`graph_analytics_ai/ai/agents/specialized.py:1332`, and `:1560` for parallel
   runs). The switch also applies when `generic` is passed explicitly. Runs started
   from the product UI do not offer the choice, so they use the default.)*
 
