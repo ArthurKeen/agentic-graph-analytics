@@ -7,6 +7,7 @@ Generates actionable intelligence reports with insights and recommendations.
 from datetime import datetime
 from typing import List, Optional, Dict, Any
 
+from ...gae_orchestrator import ALGORITHM_RESULT_FIELDS
 from ..llm.base import LLMProvider
 from ..llm.factory import create_llm_provider
 from ..execution.models import ExecutionResult, AnalysisJob
@@ -911,7 +912,8 @@ class ReportGenerator:
         # Count communities/labels and sizes
         from collections import Counter
 
-        labels = [r.get("label", 0) for r in results]
+        field = ALGORITHM_RESULT_FIELDS["label_propagation"]
+        labels = [r.get(field, r.get("label", 0)) for r in results]
         label_counts = Counter(labels)
 
         num_communities = len(label_counts)
@@ -1078,7 +1080,11 @@ class ReportGenerator:
             return insights
 
         # Extract betweenness scores
-        betweenness_scores = [(r.get("_key"), r.get("betweenness", 0)) for r in results]
+        field = ALGORITHM_RESULT_FIELDS["betweenness"]
+        betweenness_scores = [
+            (r.get("id") or r.get("_key"), r.get(field, r.get("betweenness", 0)))
+            for r in results
+        ]
         betweenness_scores.sort(key=lambda x: x[1], reverse=True)
 
         if betweenness_scores:

@@ -7,6 +7,10 @@ Converts use cases into executable GAE analysis templates.
 import logging
 from typing import AbstractSet, List, Optional, Dict, Any, Tuple
 
+from ...constants import (
+    BETWEENNESS_EXACT_MAX_NODES,
+    DEFAULT_BETWEENNESS_START_NODES,
+)
 from ..generation.use_cases import UseCase, UseCaseType
 from ..schema.models import GraphSchema, SchemaAnalysis
 from ..schema.typed_scope import resolve_typed_scope
@@ -712,10 +716,13 @@ class TemplateGenerator:
             pass
 
         elif algorithm_type == AlgorithmType.BETWEENNESS_CENTRALITY:
-            # No sampling knob exists: run_betweenness takes only
-            # `maximum_supersteps`. Cap the work that way instead.
-            if total_docs > 50000:
-                optimized["maximum_supersteps"] = 50
+            # The work grows with start nodes times graph size, so only a small
+            # graph gets the exact score (k=0, every node).
+            optimized["k"] = (
+                0
+                if total_docs <= BETWEENNESS_EXACT_MAX_NODES
+                else DEFAULT_BETWEENNESS_START_NODES
+            )
 
         return optimized
 
@@ -968,8 +975,13 @@ class TemplateGenerator:
             return max(0.5, (n + m) / 15000)
 
         elif algorithm_type == AlgorithmType.BETWEENNESS_CENTRALITY:
-            # O(n * m) - can be slow
-            return max(5.0, (n * m) / 100000)
+            # O(start nodes * (n + m)); measured at about 5e8 per second
+            sources = (
+                n
+                if n <= BETWEENNESS_EXACT_MAX_NODES
+                else DEFAULT_BETWEENNESS_START_NODES
+            )
+            return max(5.0, sources * (n + m) / 1e8)
 
         else:
             # Default estimate

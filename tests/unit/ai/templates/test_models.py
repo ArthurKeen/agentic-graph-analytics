@@ -255,7 +255,7 @@ class TestDefaultAlgorithmParams:
         """Test Label Propagation default parameters."""
         params = DEFAULT_ALGORITHM_PARAMS[AlgorithmType.LABEL_PROPAGATION]
 
-        assert "start_label_attribute" in params
+        assert params["start_label_attribute"] == "_id"
         assert "synchronous" in params
         assert "random_tiebreak" in params
         assert "maximum_supersteps" in params
@@ -264,8 +264,8 @@ class TestDefaultAlgorithmParams:
         """Test Betweenness Centrality default parameters."""
         params = DEFAULT_ALGORITHM_PARAMS[AlgorithmType.BETWEENNESS_CENTRALITY]
 
-        assert "maximum_supersteps" in params
-        assert params["maximum_supersteps"] == 100
+        assert params["k"] == 1000
+        assert "maximum_supersteps" not in params
 
     def test_wcc_defaults(self):
         """Test WCC default parameters (should be empty)."""

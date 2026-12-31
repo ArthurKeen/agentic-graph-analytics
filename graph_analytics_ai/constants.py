@@ -24,7 +24,18 @@ TOKEN_REFRESH_THRESHOLD_HOURS = 1  # Refresh token 1 hour before expiry
 # Algorithm Defaults
 DEFAULT_DAMPING_FACTOR = 0.85  # PageRank damping factor
 DEFAULT_MAX_SUPERSTEPS = 100  # Maximum iterations for iterative algorithms
-DEFAULT_START_LABEL_ATTRIBUTE = "_key"  # Label Propagation initial attribute
+# Label Propagation starts each node with this attribute as its label, and the
+# attribute must be loaded with the graph. `_id`, not `_key`: a key can repeat in
+# another collection, and nodes that start with the same label share a community.
+DEFAULT_START_LABEL_ATTRIBUTE = "_id"
+# Betweenness start nodes, picked at random (0 = every node, the exact score).
+# 1,000 take about 36 s on 3.1M nodes and 17.5M edges; every node would take over a day.
+DEFAULT_BETWEENNESS_START_NODES = 1000
+# Graphs up to this many nodes get exact betweenness.
+BETWEENNESS_EXACT_MAX_NODES = 10000
+# Each worker needs its own memory for the whole graph. On that graph the engine
+# restarted with 8 workers, and 4 were no faster than 1.
+DEFAULT_BETWEENNESS_PARALLELISM = 1
 
 # Store Results Defaults
 DEFAULT_PARALLELISM = 8  # Degree of parallelism for storing results

@@ -34,7 +34,7 @@ def platform(monkeypatch):
     db = MagicMock()
     db.collection.return_value.count.return_value = 1
     db.collection.return_value.all.side_effect = lambda **_: iter(
-        [{"id": "v/1", "rank": 0.5}]
+        [{"id": "v/1", "rank": 0.5, "centrality": 0.5, "community": "v/1"}]
     )
     monkeypatch.setattr(gae_orchestrator, "get_db_connection", lambda: db)
     monkeypatch.delenv("GAE_AUTO_CLEANUP", raising=False)
@@ -61,10 +61,10 @@ def deployment(request):
         yield
 
 
-def _config(name="ranks", **overrides):
+def _config(name="ranks", algorithm="pagerank", **overrides):
     return AnalysisConfig(
         name=name,
-        algorithm="pagerank",
+        algorithm=algorithm,
         vertex_collections=["v"],
         edge_collections=["e"],
         target_collection="ranks",
@@ -200,6 +200,55 @@ class TestAnalysesRunningAtOnce:
         assert list(platform.engines) == [theirs]
 
 
+@pytest.mark.usefixtures("deployment")
+@pytest.mark.parametrize("heavy", ["betweenness", "label_propagation"])
+class TestAlgorithmsThatNeedTheirOwnEngine:
+    """Next to a second copy of a large graph, either one restarts the engine."""
+
+    def test_it_runs(self, platform, heavy):
+        config = _config(retry_on_failure=False, algorithm=heavy)
+        result = GAEOrchestrator().run_analysis(config)
+        assert result.status is COMPLETED, result.error_message
+        assert platform.deleted == platform.started
+
+    def test_at_once_with_others_each_heavy_one_is_alone(self, platform, heavy):
+        orchestrator = GAEOrchestrator()
+        names = ["pagerank", heavy, "pagerank", heavy]
+        with ThreadPoolExecutor(4) as pool:
+            results = list(
+                pool.map(
+                    lambda name: orchestrator.run_analysis(
+                        _config(name, algorithm=name, retry_on_failure=False)
+                    ),
+                    names,
+                )
+            )
+
+        assert [r.status for r in results] == [COMPLETED] * 4, [
+            r.error_message for r in results
+        ]
+        used = [r.engine_id for r in results]
+        assert used.count(used[1]) == used.count(used[3]) == 1
+        assert platform.engines == {}
+
+    def test_shared_engine_mode_replaces_the_engine_before_and_after(
+        self, platform, heavy
+    ):
+        orchestrator = GAEOrchestrator(reuse_engine=True)
+        used = []
+        for name in ("pagerank", heavy, "pagerank", "pagerank"):
+            result = orchestrator.run_analysis(
+                _config(name, algorithm=name, retry_on_failure=False)
+            )
+            assert result.status is COMPLETED, result.error_message
+            used.append(result.engine_id)
+
+        assert used == [*platform.started, platform.started[2]]
+        assert platform.deleted == platform.started[:2]
+        assert orchestrator.shutdown() is True
+        assert platform.engines == {}
+
+
 @pytest.mark.usefixtures("amp")
 class TestRefusingToStart:
     """``auto_cleanup_existing=False`` on Arango Managed Platform."""
@@ -246,12 +295,12 @@ class TestEngineLease:
         self.messages = []
         return EngineLease(lambda message, level="INFO": self.messages.append(message))
 
-    def _acquire_waits(self, lease, gae, size="e16"):
+    def _acquire_waits(self, lease, gae, size="e16", **kwargs):
         """Start acquire() in a thread and show that it is waiting."""
         got = SimpleNamespace(value=None)
 
         def acquire():
-            got.value = lease.acquire(gae, size, "gral")
+            got.value = lease.acquire(gae, size, "gral", **kwargs)
 
         thread = threading.Thread(target=acquire, daemon=True)
         thread.start()
@@ -281,6 +330,20 @@ class TestEngineLease:
         thread.join(5)
         assert got.value == ("eng-2", True)
         assert gae.deployed == ["e16", "e64"]
+
+    def test_an_exclusive_analysis_waits_and_makes_others_wait(self, lease):
+        gae = _Connection()
+        engine, _ = lease.acquire(gae, "e16", "gral")
+        thread, alone = self._acquire_waits(lease, gae, exclusive=True)
+        lease.release(gae, engine, keep=True)
+        thread.join(5)
+        assert alone.value == ("eng-2", True)
+        assert gae.deleted == [engine]  # used, so not good enough to keep
+
+        thread, next_one = self._acquire_waits(lease, gae, reuse_idle=True)
+        lease.release(gae, "eng-2")
+        thread.join(5)
+        assert next_one.value == ("eng-3", True)
 
     def test_only_its_own_engine_can_be_released(self, lease):
         gae = _Connection()

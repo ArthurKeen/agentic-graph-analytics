@@ -242,7 +242,7 @@ class TestTemplateValidator:
             description="Betweenness centrality analysis",
             algorithm=AlgorithmParameters(
                 algorithm=AlgorithmType.BETWEENNESS_CENTRALITY,
-                parameters={"maximum_supersteps": 100},
+                parameters={"k": 0},
             ),
             config=TemplateConfig(graph_name="test_graph"),
         )
@@ -250,6 +250,10 @@ class TestTemplateValidator:
         result = validator.validate(template)
 
         assert result.is_valid is True
+
+        for bad in (-1, 1.5, "all", True):
+            template.algorithm.parameters = {"k": bad}
+            assert validator.validate(template).is_valid is False, bad
 
     def test_validate_different_algorithms(self):
         """Test validation with different algorithm types."""

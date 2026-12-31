@@ -134,6 +134,8 @@ def run_analysis(
             Defaults to those that connect only the chosen vertex collections.
         parameters: Optional algorithm-specific parameter overrides (dict),
             e.g. {"damping_factor": 0.9, "maximum_supersteps": 50} for pagerank.
+            betweenness samples 1,000 start nodes by default; {"k": 0} uses
+            every node, which is exact but only practical on small graphs.
         result_collection: Collection to store results in. Defaults to
             "<graph_name>_<algorithm>_results".
 

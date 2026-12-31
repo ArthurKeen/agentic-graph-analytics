@@ -1,6 +1,6 @@
 # Product Requirements Document: Agentic Graph Analytics UI
 
-**Version:** 0.8.16  
+**Version:** 0.8.17  
 **Date:** 2026-12-31  
 **Status:** Draft  
 **Target Release:** Product UI MVP  
@@ -14,6 +14,10 @@ annotation rather than rewritten — see the `(Since 0.8.1: ...)` note under 0.8
 the status note under 0.7. Rewriting an entry would falsify the record of what the
 version actually changed.*
 
+- **0.8.17 (2026-12-31)** — From an accepted `/prd-sync` patch: NFR-26 says that
+  betweenness and label propagation run on an engine of their own. FR-18a's note says
+  what has run on a live engine. Line references moved by this change (PR #99) are
+  corrected.
 - **0.8.16 (2026-12-31)** — From an accepted `/prd-sync` patch: FR-18a says that an
   algorithm the request names is the one that runs, and that a default is reported as a
   default. Its note says what is still open: a run does not say which analyses its limit
@@ -786,7 +790,9 @@ version without losing prior context, audit trail, or domain.
   (`graph_analytics_ai/ai/generation/algorithm_wording.py:57`) reads the names in the request,
   `_choose_algorithm` (`graph_analytics_ai/ai/generation/use_cases.py:227`) runs them, and the
   report's Overview gives the reason when a default ran. A named algorithm the engine lacks
-  follows the substitution rule above. Tested, not yet run against a live engine. Open: every
+  follows the substitution rule above. PageRank, betweenness and label propagation have been
+  run on a live engine through the orchestrator, not yet from a request in the workspace. On
+  more than 10,000 nodes betweenness is estimated from 1,000 random start nodes. Open: every
   named algorithm is planned, but a run executes only its first few (three by default,
   `graph_analytics_ai/ai/agents/specialized.py:984` and `:1040`) and does not say which it
   left out. Generation: `UseCaseGenerator._use_case_from_suggestion`
@@ -797,12 +803,12 @@ version without losing prior context, audit trail, or domain.
   algorithm from a use case and skips a template that names one, each with a warning
   (`graph_analytics_ai/product/service.py:1741` and `:1783`). Template: a substitution is
   stored as `algorithm_substituted_from`, `algorithm_unrunnable_names` and a reason, and
-  logged (`graph_analytics_ai/ai/templates/generator.py:456`); a use case built by hand with
+  logged (`graph_analytics_ai/ai/templates/generator.py:460`); a use case built by hand with
   an unsupported name is caught here. Report: the Overview, which every report has, names the
   planned algorithm next to the one that ran (`_substitution_note`,
-  `graph_analytics_ai/ai/reporting/generator.py:286`), and the Discovery Summary renders the
+  `graph_analytics_ai/ai/reporting/generator.py:287`), and the Discovery Summary renders the
   executed job's algorithm (`_create_discovery_summary_content`,
-  `graph_analytics_ai/ai/reporting/generator.py:193`).)*
+  `graph_analytics_ai/ai/reporting/generator.py:194`).)*
 - **FR-19:** Users can manually create and edit draft use cases. *(Implemented:
   `ProductService.create_use_case` / `update_use_case`
   (`graph_analytics_ai/product/use_cases.py:111`) back the authoring form — the "New Use Case"
@@ -1442,7 +1448,7 @@ older requirement, this section wins.
     over unchanged data re-runs as a no-op and reuses the same collection,
     satisfying the "reusable across runs" half of this requirement.
     *(Coded: `_materialize_projections`,
-    `graph_analytics_ai/gae_orchestrator.py:748`; strategy chain resolved from `load_strategy` at `graph_analytics_ai/gae_orchestrator.py:823`. A materialization failure falls through to the
+    `graph_analytics_ai/gae_orchestrator.py:786`; strategy chain resolved from `load_strategy` at `graph_analytics_ai/gae_orchestrator.py:861`. A materialization failure falls through to the
     next tier rather than failing the run. PARTIAL: it cannot succeed as written. Its
     AQL uses `@value`, which is never bound; its `_proj_` names are reserved for system
     collections; and its edges would still point at the source collections' vertices.)*
@@ -1467,7 +1473,7 @@ older requirement, this section wins.
   narrowed. A collection without a type filter is loaded whole.
   *(Implemented: `resolve_typed_scope`
   (`graph_analytics_ai/ai/schema/typed_scope.py:105`), called for every template at
-  `graph_analytics_ai/ai/templates/generator.py:373`. Not yet run against a live
+  `graph_analytics_ai/ai/templates/generator.py:377`. Not yet run against a live
   engine.)*
 
   Typed projections are recorded as `analysis_executions[].metadata.
@@ -1609,7 +1615,7 @@ older requirement, this section wins.
   counts and relationship types by `plan_use_cases`
   (`graph_analytics_ai/ai/generation/autonomous_plan.py:325`), and the chosen targets now
   reach execution — `_resolve_requested_collections`
-  (`graph_analytics_ai/ai/templates/generator.py:731`) narrows the template to the collections
+  (`graph_analytics_ai/ai/templates/generator.py:738`) narrows the template to the collections
   the plan named, which `CollectionSelector` previously overrode on every path; the algorithm
   whitelist is enforced in `_coerce_use_case` and verified non-vacuous; with no provider
   configured the mode falls back to `generate_discovery_use_cases`; autonomous artifacts are
@@ -1622,7 +1628,7 @@ older requirement, this section wins.
   (`graph_analytics_ai/ai/generation/use_cases.py:57`) rather than folded into the
   description, and the Discovery Summary opens with the analysis selected, the algorithm, the
   collections it was scoped to, and the reason (`_create_discovery_summary_content`,
-  `graph_analytics_ai/ai/reporting/generator.py:193`). What it reports is what **ran**, not
+  `graph_analytics_ai/ai/reporting/generator.py:194`). What it reports is what **ran**, not
   what was planned: the algorithm comes from the executed job, because a use case can carry an
   algorithm string the template generator cannot parse and silently falls back from, and the
   collections come from the template's own config, because targets that do not resolve against
@@ -1647,7 +1653,7 @@ older requirement, this section wins.
   *(Implemented, PR #69: the runner's `industry` argument
   (`graph_analytics_ai/ai/agents/runner.py:71`) and `gaai run-agentic --industry`
   (`graph_analytics_ai/ai/cli.py:226`); the "Industry Context" prompt section
-  (`graph_analytics_ai/ai/reporting/generator.py:1272`); the error for unknown names
+  (`graph_analytics_ai/ai/reporting/generator.py:1278`); the error for unknown names
   (`graph_analytics_ai/ai/reporting/custom_verticals.py:199`); and the chip-design
   switch, for a schema with a vertex collection named `RTL_*` or `FSM_*`
   (`graph_analytics_ai/ai/agents/specialized.py:1332`, and `:1560` for parallel
@@ -1789,15 +1795,20 @@ older requirement, this section wins.
   stated in the script: nothing watches the watcher, so a long run of no
   notifications is unproven rather than good.)*
 - **NFR-26 (Engine ownership):** A run MUST delete only graph engines it started,
-  and MUST NOT delete one while any of its own analyses is still using it. An
+  and MUST NOT delete one while any of its own analyses is still using it.
+  Betweenness and label propagation MUST run on an engine that holds nothing else, and
+  the run's other analyses wait for it: next to a second copy of a large graph they
+  exhaust the engine's memory, and it restarts and loses every analysis on it. An
   engine that was already up MUST be left alone, because the platform does not
   report whether it is in use; the run MUST name it in the log and say how to
   delete it, since a leftover engine keeps billing.
-  *(Implemented: `EngineLease.acquire` (`graph_analytics_ai/engine_lease.py:57`) and
-  `EngineLease.release` (`graph_analytics_ai/engine_lease.py:92`) let analyses that
-  run at once share one engine, which the last to finish deletes.
+  *(Implemented: `EngineLease.acquire` (`graph_analytics_ai/engine_lease.py:58`) and
+  `EngineLease.release` (`graph_analytics_ai/engine_lease.py:106`) let analyses that
+  run at once share one engine, which the last to finish deletes. The algorithms in
+  `OWN_ENGINE_ALGORITHMS` (`graph_analytics_ai/gae_orchestrator.py:67`) get one
+  to themselves with `exclusive=True`. Checked on a live engine with 3.1M nodes and 17.5M edges.
   `GAEOrchestrator._check_existing_engines`
-  (`graph_analytics_ai/gae_orchestrator.py:440`) names the engines it did not start.)*
+  (`graph_analytics_ai/gae_orchestrator.py:472`) names the engines it did not start.)*
 
 ### Performance
 
@@ -1922,7 +1933,7 @@ older requirement, this section wins.
   `graph_analytics_ai/product/agentic_run_supervisor.py:930`). (d) coded, verified
   on a platform for `root` only: a platform-login run gets an engine login for its starter
   (`_build_gae_connection`, `graph_analytics_ai/product/agentic_run_supervisor.py:947`;
-  `get_platform_gae_connection`, `graph_analytics_ai/gae_connection.py:2208`), and its analyses
+  `get_platform_gae_connection`, `graph_analytics_ai/gae_connection.py:2263`), and its analyses
   load from, store in and read results from the profile's own database rather than the
   deployment's `ARANGO_DATABASE`. `ARANGO_DEPLOYMENT_ENDPOINT` serves the engine API: a
   platform-login run by `root` started engines and stored results in its own database on

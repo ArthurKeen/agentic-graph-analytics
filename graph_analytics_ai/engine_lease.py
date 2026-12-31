@@ -53,9 +53,15 @@ class EngineLease:
         self._spec: Optional[Tuple[str, str]] = None
         self._keep = False  # leave the engine up once nobody is using it
         self._retired = False  # suspect: nobody else may join it
+        self._exclusive = False  # its analysis needs all of it
 
     def acquire(
-        self, gae: Any, size_id: str, type_id: str, reuse_idle: bool = False
+        self,
+        gae: Any,
+        size_id: str,
+        type_id: str,
+        reuse_idle: bool = False,
+        exclusive: bool = False,
     ) -> Tuple[str, bool]:
         """Join the engine that is up, or start one.
 
@@ -68,6 +74,8 @@ class EngineLease:
             type_id: Engine type
             reuse_idle: Also take an engine that no analysis is using, of any
                 size. Otherwise such an engine is deleted and replaced.
+            exclusive: Wait until nobody is using an engine, start a new one, and
+                let nobody join it. A used one still holds graphs and results
 
         Returns:
             The engine's id, and whether it was started by this call
@@ -75,18 +83,24 @@ class EngineLease:
         spec = (size_id, type_id)
         with self._changed:
             while self._users and (
-                self._retired or (spec != self._spec and not reuse_idle)
+                exclusive
+                or self._exclusive
+                or self._retired
+                or (spec != self._spec and not reuse_idle)
             ):
                 self._changed.wait()
 
-            if self.engine_id and not self._retired and (self._users or reuse_idle):
+            joinable = self.engine_id and not self._retired and not exclusive
+            if joinable and (self._users or reuse_idle):
                 self._users += 1
+                self._exclusive = False
                 return self.engine_id, False
 
             self._discard(gae)
             self.engine_id = self._start(gae, size_id, type_id)
             self._users, self._spec = 1, spec
             self._keep = self._retired = False
+            self._exclusive = exclusive
             return self.engine_id, True
 
     def release(

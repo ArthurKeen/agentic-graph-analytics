@@ -185,16 +185,13 @@ class TemplateValidator:
                     errors.append("start_label_attribute must be a non-empty string")
 
         elif algo_type == AlgorithmType.BETWEENNESS_CENTRALITY:
-            # Check maximum supersteps
-            if "maximum_supersteps" in params:
-                ms = params["maximum_supersteps"]
-                if ms < 1:
+            # Check the number of start nodes (0 means every node)
+            if "k" in params:
+                k = params["k"]
+                if not isinstance(k, int) or isinstance(k, bool) or k < 0:
                     errors.append(
-                        f"Betweenness Centrality maximum_supersteps must be positive, got {ms}"
-                    )
-                elif ms > 500:
-                    warnings.append(
-                        f"Betweenness Centrality maximum_supersteps is very high: {ms}"
+                        f"Betweenness Centrality k must be a whole number of start "
+                        f"nodes, 0 or more, got {k!r}"
                     )
 
         elif algo_type in (AlgorithmType.WCC, AlgorithmType.SCC):

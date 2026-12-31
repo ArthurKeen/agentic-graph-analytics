@@ -8,6 +8,11 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Dict, List, Optional, Any
 
+from ...constants import (
+    DEFAULT_BETWEENNESS_START_NODES,
+    DEFAULT_START_LABEL_ATTRIBUTE,
+)
+
 
 class AlgorithmType(Enum):
     """
@@ -245,12 +250,16 @@ class AnalysisTemplate:
 DEFAULT_ALGORITHM_PARAMS = {
     AlgorithmType.PAGERANK: {"damping_factor": 0.85, "maximum_supersteps": 100},
     AlgorithmType.LABEL_PROPAGATION: {
-        "start_label_attribute": "_key",
+        "start_label_attribute": DEFAULT_START_LABEL_ATTRIBUTE,
         "synchronous": False,
         "random_tiebreak": False,
         "maximum_supersteps": 100,
     },
-    AlgorithmType.BETWEENNESS_CENTRALITY: {"maximum_supersteps": 100},
+    AlgorithmType.BETWEENNESS_CENTRALITY: {
+        "k": DEFAULT_BETWEENNESS_START_NODES,
+        "undirected": False,
+        "normalized": True,
+    },
     AlgorithmType.WCC: {},
     AlgorithmType.SCC: {},
 }

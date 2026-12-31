@@ -98,6 +98,17 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   start while other engines are up, on Arango Managed Platform
 
 ### Fixed
+- Betweenness and label propagation failed on every run on the platform. Betweenness was
+  sent to an address the engine does not have, and label propagation started from `_key`,
+  which was never loaded. It now starts from `_id`, since keys can repeat across
+  collections. Both now run on an engine of their own, because next to a second copy of a
+  large graph they made the engine restart, losing every analysis on it
+- Betweenness is exact up to 10,000 nodes. On larger graphs it is estimated from 1,000
+  random start nodes, so scores vary a little between runs; `k` changes the number and
+  `k=0` uses every node. `run_betweenness` takes `k`, `undirected`, `normalized` and
+  `parallelism` instead of `maximum_supersteps`, which the engine never used
+- When a report falls back to its built-in findings, the ones for communities and bridges
+  read fields the results do not have, and said "1 community" or "0 critical bridges"
 - A run uses the algorithm it was asked for. A request for "WCC", "connected components",
   "label propagation" or "betweenness" ran PageRank and reported success, because the
   planner knew none of those names. It also reads plain wording such as "cut off from the

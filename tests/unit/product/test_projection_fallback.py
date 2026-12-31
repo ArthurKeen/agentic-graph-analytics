@@ -10,7 +10,7 @@ UPSERT against a deterministic collection name, which is also what makes a
 projection reusable across runs.
 """
 
-from graph_analytics_ai.gae_orchestrator import GAEOrchestrator
+from graph_analytics_ai.gae_orchestrator import AnalysisConfig, GAEOrchestrator
 
 
 class _FakeAql:
@@ -66,21 +66,20 @@ def _orchestrator(gae):
     return orchestrator
 
 
-class _Config:
-    database = "demo"
-    vertex_collections = ["Entities"]
-    edge_collections = ["Relationships"]
-    vertex_attributes = None
-    graph_name = None
-    load_strategy = "auto"
-
-    def __init__(self, projections):
-        self.lpg_projections = projections
+def _config(projections):
+    return AnalysisConfig(
+        name="demo",
+        algorithm="pagerank",
+        database="demo",
+        vertex_collections=["Entities"],
+        edge_collections=["Relationships"],
+        lpg_projections=projections,
+    )
 
 
 class _Result:
     def __init__(self, projections):
-        self.config = _Config(projections)
+        self.config = _config(projections)
         self.projection = None
 
 

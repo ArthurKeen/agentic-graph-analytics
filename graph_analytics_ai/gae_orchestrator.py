@@ -26,7 +26,12 @@ from .engine_lease import EngineLease, cleanup_command, running_engines
 from .gae_connection import get_gae_connection, GAEConnectionBase
 from .db_connection import get_db_connection
 from .config import get_arango_config
-from .constants import DEFAULT_JOB_TIMEOUT, DEFAULT_POLL_INTERVAL
+from .constants import (
+    DEFAULT_BETWEENNESS_START_NODES,
+    DEFAULT_JOB_TIMEOUT,
+    DEFAULT_POLL_INTERVAL,
+    DEFAULT_START_LABEL_ATTRIBUTE,
+)
 
 
 class ResultValidationError(ValueError):
@@ -55,6 +60,11 @@ ALGORITHM_RESULT_FIELDS = {
     "label_propagation": "community",
     "betweenness": "centrality",
 }
+
+# These need far more memory than the graph. With 3.1M nodes and 17.5M edges, an
+# engine that also held a second copy of the graph restarted as soon as either
+# began, which loses every analysis on it.
+OWN_ENGINE_ALGORITHMS = frozenset({"betweenness", "label_propagation"})
 
 
 def build_aql_load_phases(
@@ -258,14 +268,36 @@ class AnalysisConfig:
         defaults = {
             "pagerank": {"damping_factor": 0.85, "maximum_supersteps": 100},
             "label_propagation": {
-                "start_label_attribute": "_key",
+                "start_label_attribute": DEFAULT_START_LABEL_ATTRIBUTE,
                 "maximum_supersteps": 100,
             },
             "scc": {},
             "wcc": {},
-            "betweenness": {"maximum_supersteps": 100},
+            "betweenness": {"k": DEFAULT_BETWEENNESS_START_NODES},
         }
         return defaults.get(self.algorithm, {})
+
+    @property
+    def needs_own_engine(self) -> bool:
+        """Whether the algorithm needs an engine that holds nothing else."""
+        return self.algorithm in OWN_ENGINE_ALGORITHMS
+
+    def start_label_attribute(self) -> Optional[str]:
+        """The attribute Label Propagation starts from; None for the others."""
+        if self.algorithm != "label_propagation":
+            return None
+        return (
+            self.algorithm_params.get("start_label_attribute")
+            or DEFAULT_START_LABEL_ATTRIBUTE
+        )
+
+    def attributes_to_load(self) -> List[str]:
+        """Vertex attributes the engine must load for this analysis."""
+        attributes = list(self.vertex_attributes or [])
+        label = self.start_label_attribute()
+        if label and label not in attributes:
+            attributes.append(label)
+        return attributes
 
 
 @dataclass
@@ -641,7 +673,11 @@ class GAEOrchestrator:
 
         deploy_start = datetime.now()
         result.engine_id, started = self._engine.acquire(
-            self.gae, size, result.config.engine_type, reuse_idle=self.reuse_engine
+            self.gae,
+            size,
+            result.config.engine_type,
+            reuse_idle=self.reuse_engine,
+            exclusive=result.config.needs_own_engine,
         )
         result.deploy_time_seconds = (datetime.now() - deploy_start).total_seconds()
         if started:
@@ -678,7 +714,8 @@ class GAEOrchestrator:
                 for p in result.config.lpg_projections or []
             ),
         )
-        if self.reuse_engine and reuse_key in self._shared_graphs:
+        share = self.reuse_engine and not result.config.needs_own_engine
+        if share and reuse_key in self._shared_graphs:
             result.graph_id, result.projection = self._shared_graphs[reuse_key]
             self._log(f"✓ Reusing loaded graph: {result.graph_id} (no reload)")
             return
@@ -700,8 +737,9 @@ class GAEOrchestrator:
             self._log(f"  Named graph: {result.config.graph_name}")
         self._log(f"  Vertices: {result.config.vertex_collections}")
         self._log(f"  Edges: {result.config.edge_collections}")
-        if result.config.vertex_attributes:
-            self._log(f"  Attributes: {result.config.vertex_attributes}")
+        attributes = result.config.attributes_to_load()
+        if attributes:
+            self._log(f"  Attributes: {attributes}")
 
         load_start = datetime.now()
 
@@ -734,7 +772,7 @@ class GAEOrchestrator:
         self._log(
             f"✓ Graph loaded: {result.graph_id} ({result.load_time_seconds:.1f}s)"
         )
-        if self.reuse_engine and getattr(self, "_pending_graph_reuse_key", None):
+        if share and getattr(self, "_pending_graph_reuse_key", None):
             self._shared_graphs[self._pending_graph_reuse_key] = (
                 result.graph_id,
                 result.projection,
@@ -833,14 +871,17 @@ class GAEOrchestrator:
             )
             if phases:
                 try:
-                    # vertex/edge attributes intentionally omitted: the load
-                    # AQL returns whole documents, and the topology is all GAE
-                    # algorithms here need. (config.vertex_attributes uses the
-                    # loaddata string format, which differs from loaddataaql's
-                    # typed-attribute objects.)
+                    # Only the start label is loaded: the other algorithms need
+                    # nothing but the topology. (config.vertex_attributes uses
+                    # the loaddata string format, which differs from
+                    # loaddataaql's typed-attribute objects.)
+                    label = config.start_label_attribute()
                     graph_info = self.gae.load_graph_aql(
                         database=config.database,
                         phases=phases,
+                        vertex_attributes=(
+                            [{"name": label, "data_type": "String"}] if label else None
+                        ),
                     )
                     result.projection = {
                         "strategy": "inline_aql",
@@ -889,7 +930,7 @@ class GAEOrchestrator:
                         database=config.database,
                         vertex_collections=materialized["vertex_collections"],
                         edge_collections=materialized["edge_collections"],
-                        vertex_attributes=config.vertex_attributes,
+                        vertex_attributes=config.attributes_to_load() or None,
                     )
                     result.projection = {
                         "strategy": "materialized",
@@ -916,7 +957,7 @@ class GAEOrchestrator:
             database=config.database,
             vertex_collections=config.vertex_collections,
             edge_collections=config.edge_collections,
-            vertex_attributes=config.vertex_attributes,
+            vertex_attributes=config.attributes_to_load() or None,
             graph_name=config.graph_name,
         )
         if projections:
@@ -1276,6 +1317,8 @@ class GAEOrchestrator:
 
         try:
             keep = self.reuse_engine or not result.config.auto_cleanup
+            if self.reuse_engine and result.config.needs_own_engine:
+                retire = True  # too full for the analyses that share one
             self._engine.release(self.gae, result.engine_id, keep=keep, retire=retire)
         finally:
             result.status = outcome

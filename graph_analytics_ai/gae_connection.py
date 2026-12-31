@@ -29,6 +29,8 @@ from .constants import (
     DEFAULT_MAX_SUPERSTEPS,
     DEFAULT_DAMPING_FACTOR,
     DEFAULT_START_LABEL_ATTRIBUTE,
+    DEFAULT_BETWEENNESS_START_NODES,
+    DEFAULT_BETWEENNESS_PARALLELISM,
     DEFAULT_PARALLELISM,
     DEFAULT_BATCH_SIZE,
     DEFAULT_TIMEOUT,
@@ -169,9 +171,22 @@ class GAEConnectionBase(ABC):
 
     @abstractmethod
     def run_betweenness(
-        self, graph_id: str, maximum_supersteps: int = DEFAULT_MAX_SUPERSTEPS
+        self,
+        graph_id: str,
+        k: int = DEFAULT_BETWEENNESS_START_NODES,
+        undirected: bool = False,
+        normalized: bool = True,
+        parallelism: int = DEFAULT_BETWEENNESS_PARALLELISM,
     ) -> Dict[str, Any]:
-        """Run Betweenness Centrality."""
+        """Run Betweenness Centrality.
+
+        Args:
+            graph_id: Graph to run on
+            k: Number of random start nodes; 0 uses every node (exact)
+            undirected: Follow edges in both directions
+            normalized: Scale scores to 0..1
+            parallelism: Worker threads; each needs memory for the whole graph
+        """
         pass
 
     @abstractmethod
@@ -745,13 +760,34 @@ class GAEManager(GAEConnectionBase):
         return result
 
     def run_betweenness(
-        self, graph_id: str, maximum_supersteps: int = DEFAULT_MAX_SUPERSTEPS
+        self,
+        graph_id: str,
+        k: int = DEFAULT_BETWEENNESS_START_NODES,
+        undirected: bool = False,
+        normalized: bool = True,
+        parallelism: int = DEFAULT_BETWEENNESS_PARALLELISM,
     ) -> Dict[str, Any]:
-        """Run Betweenness Centrality on a graph."""
-        payload = {"graph_id": graph_id, "maximum_supersteps": maximum_supersteps}
+        """Run Betweenness Centrality on a graph.
+
+        Args:
+            graph_id: Graph to run on
+            k: Number of random start nodes; 0 uses every node (exact)
+            undirected: Follow edges in both directions
+            normalized: Scale scores to 0..1
+            parallelism: Worker threads; each needs memory for the whole graph
+        """
+        payload = {
+            "graph_id": graph_id,
+            "k": k,
+            "undirected": undirected,
+            "normalized": normalized,
+            "parallelism": parallelism,
+        }
 
         print(f"Running Betweenness Centrality on graph {graph_id}...")
-        result = self._engine_api_call("v1/betweenness", method="POST", data=payload)
+        result = self._engine_api_call(
+            "v1/betweennesscentrality", method="POST", data=payload
+        )
         print(f"✓ Betweenness Centrality job started: {result.get('job_id')}")
         return result
 
@@ -1599,16 +1635,35 @@ class GenAIGAEConnection(GAEConnectionBase):
         return self._normalize_job_response(job)
 
     def run_betweenness(
-        self, graph_id: str, maximum_supersteps: int = DEFAULT_MAX_SUPERSTEPS
+        self,
+        graph_id: str,
+        k: int = DEFAULT_BETWEENNESS_START_NODES,
+        undirected: bool = False,
+        normalized: bool = True,
+        parallelism: int = DEFAULT_BETWEENNESS_PARALLELISM,
     ) -> Dict[str, Any]:
-        """Run Betweenness Centrality algorithm."""
+        """Run Betweenness Centrality.
+
+        Args:
+            graph_id: Graph to run on
+            k: Number of random start nodes; 0 uses every node (exact)
+            undirected: Follow edges in both directions
+            normalized: Scale scores to 0..1
+            parallelism: Worker threads; each needs memory for the whole graph
+        """
         print(f"Running Betweenness Centrality on graph {graph_id}...")
 
-        payload = {"graph_id": graph_id, "maximum_supersteps": maximum_supersteps}
+        payload = {
+            "graph_id": graph_id,
+            "k": k,
+            "undirected": undirected,
+            "normalized": normalized,
+            "parallelism": parallelism,
+        }
 
         job = self._make_request(
             method="POST",
-            endpoint=f"{API_VERSION_PREFIX}betweenness",
+            endpoint=f"{API_VERSION_PREFIX}betweennesscentrality",
             payload=payload,
             success_message="Betweenness Centrality job submitted: {job_id}",
             error_message="Failed to run Betweenness Centrality",

@@ -329,6 +329,29 @@ class TestHeuristicInsights:
             for i in insights
         )
 
+    def test_betweenness_insights_read_the_stored_field(self):
+        """Stored rows hold `centrality` and `id`; reading `betweenness` gave 0s."""
+        results = [
+            {"_key": "n%2Fbridge", "id": "n/bridge", "centrality": 0.5},
+            *({"_key": f"n%2F{i}", "id": f"n/{i}", "centrality": 0} for i in range(9)),
+        ]
+
+        finding = self.generator._betweenness_insights(results)[0]
+
+        assert finding.supporting_data["critical_count"] == 1
+        assert finding.supporting_data["top_score"] == 0.5
+        assert finding.supporting_data["top_bridge_nodes"][0] == "n/bridge"
+
+    def test_label_propagation_insights_read_the_stored_field(self):
+        """Stored rows hold `community`; reading `label` made one big community."""
+        results = [
+            {"id": f"n/{s}{i}", "community": f"n/{s}0"} for s in "ab" for i in range(5)
+        ]
+
+        finding = self.generator._label_propagation_insights(results)[0]
+
+        assert finding.supporting_data["community_count"] == 2
+
 
 class TestReasoningChain:
     """Tests for reasoning chain functionality."""
