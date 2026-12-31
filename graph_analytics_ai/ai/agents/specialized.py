@@ -314,7 +314,7 @@ Your goal: Transform business needs into structured requirements."""
                         id="REQ-001",
                         text="Identify influential nodes",
                         requirement_type=RequirementType.FUNCTIONAL,
-                        priority=Priority.HIGH,
+                        priority=Priority.LOW,  # nobody asked for it
                     )
                 ],
                 stakeholders=[],
@@ -413,7 +413,7 @@ Your goal: Transform business needs into structured requirements."""
                         id="REQ-001",
                         text="Identify influential nodes",
                         requirement_type=RequirementType.FUNCTIONAL,
-                        priority=Priority.HIGH,
+                        priority=Priority.LOW,  # nobody asked for it
                     )
                 ],
                 stakeholders=[],

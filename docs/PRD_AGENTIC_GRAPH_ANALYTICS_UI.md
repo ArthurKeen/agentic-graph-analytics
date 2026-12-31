@@ -1,7 +1,7 @@
 # Product Requirements Document: Agentic Graph Analytics UI
 
-**Version:** 0.8.13  
-**Date:** 2026-12-30  
+**Version:** 0.8.14  
+**Date:** 2026-12-31  
 **Status:** Draft  
 **Target Release:** Product UI MVP  
 **Related Document:** [Agentic Graph Analytics UI Vision](UI_PRODUCT_VISION.md)
@@ -14,6 +14,9 @@ annotation rather than rewritten — see the `(Since 0.8.1: ...)` note under 0.8
 the status note under 0.7. Rewriting an entry would falsify the record of what the
 version actually changed.*
 
+- **0.8.14 (2026-12-31)** — FR-18 says in what order a run plans its analyses: what the
+  user asked for first, and the system's own suggestions only when nothing was asked for.
+  Line references moved by this change are corrected.
 - **0.8.13 (2026-12-30)** — From accepted `/prd-sync` patches: FR-31a says cancel
   also takes effect before each analysis and each retry. NFR-24's note says which
   database a password-profile run uses, and its open question about the engine
@@ -748,6 +751,15 @@ version without losing prior context, audit trail, or domain.
 ### Use Cases
 
 - **FR-18:** The system can generate use cases from requirement versions and graph profiles.
+  A run executes only the first few, so what the user asked for MUST be planned first:
+  objectives, then the high-priority requirements they do not cover. An objective covers a
+  requirement it links to unless that requirement's wording calls for another algorithm.
+  Constraints and non-functional requirements MUST NOT become analyses. The schema analysis's
+  own suggestions MUST be used only when the user gave no requirements or none that can be
+  analyzed. An autonomous run plans its own analyses first (FR-75). *(Implemented:
+  `UseCaseGenerator.generate` (`graph_analytics_ai/ai/generation/use_cases.py:112`),
+  `_requirements_to_analyze` (`:157`) and `_is_covered` (`:176`). Requirements of lower
+  priority are used when nothing else was asked for.)*
 - **FR-18a (Planned algorithms are validated where they are generated):** Any
   use case the system generates, on any path, MUST name only algorithms the Graph Analytics
   Engine implements. Where a generator produces a value that is not one of them, the system
@@ -760,7 +772,7 @@ version without losing prior context, audit trail, or domain.
   of this for the autonomous planner, whose `_coerce_use_case` drops any unsupported algorithm
   before execution; this generalises the rule to the curated and suggestion-derived paths,
   which predate it. *(Implemented. Generation: `UseCaseGenerator._use_case_from_suggestion`
-  (`graph_analytics_ai/ai/generation/use_cases.py:180`) resolves the analyzer's free-form
+  (`graph_analytics_ai/ai/generation/use_cases.py:224`) resolves the analyzer's free-form
   suggestion with `resolve_algorithm_name`. A name the engine does not implement is replaced
   from `USE_CASE_TO_ALGORITHM`, and what was asked for is kept in
   `UseCase.requested_algorithms`. Import: `import_vertical_project` drops an unsupported
@@ -1584,7 +1596,7 @@ older requirement, this section wins.
   filtered out of the curated list in `get_workspace_overview`
   (`graph_analytics_ai/product/service.py:398`). "Reports what it chose and why": the
   planner's reason is carried on `UseCase.rationale`
-  (`graph_analytics_ai/ai/generation/use_cases.py:50`) rather than folded into the
+  (`graph_analytics_ai/ai/generation/use_cases.py:55`) rather than folded into the
   description, and the Discovery Summary opens with the analysis selected, the algorithm, the
   collections it was scoped to, and the reason (`_create_discovery_summary_content`,
   `graph_analytics_ai/ai/reporting/generator.py:192`). What it reports is what **ran**, not

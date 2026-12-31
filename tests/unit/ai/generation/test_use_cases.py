@@ -2,13 +2,25 @@
 Unit tests for use case generator.
 """
 
+import asyncio
+
 import pytest
 
+from graph_analytics_ai.ai.agents.base import AgentMessage, AgentState
+from graph_analytics_ai.ai.agents.specialized import RequirementsAgent
+from graph_analytics_ai.ai.documents.models import (
+    ExtractedRequirements,
+    Objective,
+    Priority,
+    Requirement,
+    RequirementType,
+)
 from graph_analytics_ai.ai.generation.use_cases import (
     UseCaseGenerator,
     UseCaseType,
     generate_use_cases,
 )
+from graph_analytics_ai.ai.schema.models import SchemaAnalysis
 
 
 class TestUseCaseGenerator:
@@ -54,6 +66,8 @@ class TestUseCaseGenerator:
             complexity_score=4.0,
         )
 
+        # Suggestions are for a run nobody gave requirements to.
+        sample_extracted_requirements.documents = []
         gen = UseCaseGenerator(max_use_cases=10)
         use_cases = gen.generate(
             sample_extracted_requirements, schema_analysis=analysis
@@ -174,6 +188,7 @@ class TestUseCaseContent:
             complexity_score=4.0,
         )
 
+        sample_extracted_requirements.documents = []
         gen = UseCaseGenerator()
         use_cases = gen.generate(
             sample_extracted_requirements, schema_analysis=analysis
@@ -181,8 +196,148 @@ class TestUseCaseContent:
 
         # Schema-derived use cases should have data needs
         schema_uc = [uc for uc in use_cases if uc.id.startswith("UC-S")]
-        if schema_uc:
-            assert any(len(uc.data_needs) > 0 for uc in schema_uc)
+        assert schema_uc
+        assert any(len(uc.data_needs) > 0 for uc in schema_uc)
+
+
+RANK = "Rank the most influential customers"
+CLUSTER = "Detect customer communities"
+FUNCTIONAL, HIGH = RequirementType.FUNCTIONAL, Priority.HIGH
+
+
+class TestWhatWasAskedForComesFirst:
+    """FR-18: a run executes only the first few use cases, and each starts a
+    billable engine. The system's suggestions used to be queued ahead of the
+    user's own requirements, which then never ran."""
+
+    @staticmethod
+    def _plan(requirements, objectives, schema, *, documents=("brief",), **limits):
+        """Ids planned for ``(text, type, priority)`` requirements and
+        ``(text, linked requirement ids)`` objectives."""
+        extracted = ExtractedRequirements(
+            documents=list(documents),
+            requirements=[
+                Requirement(f"REQ-00{i}", text, kind, priority)
+                for i, (text, kind, priority) in enumerate(requirements, 1)
+            ],
+            objectives=[
+                Objective(f"OBJ-00{i}", text, "", HIGH, related_requirements=linked)
+                for i, (text, linked) in enumerate(objectives, 1)
+            ],
+        )
+        analysis = SchemaAnalysis(
+            schema=schema,
+            description="",
+            suggested_analyses=[
+                {"type": "wcc", "title": "S1"},
+                {"type": "pagerank", "title": "S2"},
+            ],
+        )
+        use_cases = UseCaseGenerator(**limits).generate(extracted, analysis)
+        return [
+            uc.related_requirements[0] if uc.id.startswith("UC-R") else uc.id
+            for uc in use_cases
+        ]
+
+    @pytest.mark.parametrize(
+        "requirements, objectives, planned",
+        [
+            pytest.param([], [(RANK, [])], ["UC-001"], id="one ask, one analysis"),
+            pytest.param(
+                [(RANK, FUNCTIONAL, HIGH)],
+                [(RANK, ["REQ-001"])],
+                ["UC-001"],
+                id="a requirement its objective answers is not run twice",
+            ),
+            pytest.param(
+                [("Create a VIP program", FUNCTIONAL, HIGH)],
+                [(CLUSTER, ["REQ-001"])],
+                ["UC-001"],
+                id="nor is a linked one that names no analysis",
+            ),
+            pytest.param(
+                [(RANK, FUNCTIONAL, HIGH), (CLUSTER, FUNCTIONAL, HIGH)],
+                [(RANK, ["REQ-001", "REQ-002"])],
+                ["UC-001", "REQ-002"],
+                id="a linked one that needs another algorithm is run",
+            ),
+            pytest.param(
+                [(RANK, FUNCTIONAL, HIGH)],
+                [(RANK, [])],
+                ["UC-001", "REQ-001"],
+                id="an unlinked one is run",
+            ),
+            pytest.param(
+                [(RANK, FUNCTIONAL, HIGH), (CLUSTER, FUNCTIONAL, HIGH)],
+                [],
+                ["REQ-001", "REQ-002"],
+                id="requirements alone, no suggestions",
+            ),
+            pytest.param(
+                [(RANK, FUNCTIONAL, Priority.LOW), (CLUSTER, FUNCTIONAL, HIGH)],
+                [],
+                ["REQ-002"],
+                id="low priority waits",
+            ),
+            pytest.param(
+                [(RANK, FUNCTIONAL, Priority.UNKNOWN)],
+                [],
+                ["REQ-001"],
+                id="unless it is all that was asked for",
+            ),
+            pytest.param(
+                [
+                    ("Comply with privacy rules", RequirementType.CONSTRAINT, HIGH),
+                    ("Finish in an hour", RequirementType.NON_FUNCTIONAL, HIGH),
+                    (RANK, FUNCTIONAL, HIGH),
+                ],
+                [],
+                ["REQ-003"],
+                id="constraints are not analyses",
+            ),
+            pytest.param(
+                [("Comply with privacy rules", RequirementType.CONSTRAINT, HIGH)],
+                [],
+                ["UC-S01", "UC-S02"],
+                id="nothing to analyze, so suggestions",
+            ),
+        ],
+    )
+    def test_the_plan(self, sample_graph_schema, requirements, objectives, planned):
+        assert self._plan(requirements, objectives, sample_graph_schema) == planned
+
+    def test_the_limit_applies_to_what_was_asked(self, sample_graph_schema):
+        plan = self._plan(
+            [(CLUSTER, FUNCTIONAL, HIGH)] * 3,
+            [(RANK, [])],
+            sample_graph_schema,
+            max_use_cases=2,
+        )
+
+        assert plan == ["UC-001", "REQ-001"]
+
+    @pytest.mark.parametrize("asynchronous", [False, True])
+    def test_a_run_with_no_documents_still_gets_suggestions(
+        self, sample_graph_schema, asynchronous
+    ):
+        """The agent's stand-in requirement must not displace a suggestion made
+        for this graph."""
+        agent = RequirementsAgent(llm_provider=object())
+        state = AgentState()
+        message = AgentMessage("test", "requirements", "task", {})
+        if asynchronous:
+            asyncio.run(agent.process_async(message, state))
+        else:
+            agent.process(message, state)
+        analysis = SchemaAnalysis(
+            schema=sample_graph_schema,
+            description="",
+            suggested_analyses=[{"type": "wcc", "title": "S1"}],
+        )
+
+        use_cases = UseCaseGenerator().generate(state.requirements, analysis)
+
+        assert [uc.id for uc in use_cases] == ["UC-001", "UC-S01"]
 
 
 class TestSuggestedAlgorithms:

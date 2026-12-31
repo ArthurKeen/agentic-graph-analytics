@@ -42,6 +42,12 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   `.graph-analytics/industry_vertical.json`
 
 ### Changed
+- A run analyzes what you asked for first: your objectives, then the high-priority
+  requirements they do not cover. The system's own suggestions used to be queued ahead of
+  requirements, so a run limited to three analyses could skip them. Suggestions are now used
+  only when you gave no requirements, or none that can be analyzed, so a run with one
+  objective makes one analysis instead of three. Constraints are no longer turned into
+  analyses
 - The run page opens with what the run found: findings, reports and analyses, with its
   steps beside them and step details opening in place. It replaces the diagram-first page
 - The workspace sidebar has one "New analysis" menu in place of four cards, and shows each

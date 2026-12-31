@@ -10,7 +10,12 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Dict, Any
 from enum import Enum
 
-from ..documents.models import ExtractedRequirements, Requirement, Priority
+from ..documents.models import (
+    ExtractedRequirements,
+    Requirement,
+    RequirementType,
+    Priority,
+)
 from ..schema.models import SchemaAnalysis
 
 logger = logging.getLogger(__name__)
@@ -112,6 +117,10 @@ class UseCaseGenerator:
         """
         Generate use cases from requirements and optional schema analysis.
 
+        Order matters, because a run executes only the first few: objectives, then
+        the requirements they do not cover. The schema analysis's suggestions are
+        used only when nothing was asked for, or nothing asked for can be analyzed.
+
         Args:
             extracted: Extracted requirements from Phase 3.
             schema_analysis: Optional schema analysis from Phase 2.
@@ -121,33 +130,68 @@ class UseCaseGenerator:
         """
         use_cases = []
 
-        # Generate from objectives
+        # What was asked for comes first: a run executes only the first few.
         for obj in extracted.objectives[: self.max_use_cases]:
             uc = self._use_case_from_objective(obj, extracted)
             if uc:
                 use_cases.append(uc)
 
-        # Generate from schema analysis suggestions if available
-        if schema_analysis and schema_analysis.suggested_analyses:
-            for i, suggestion in enumerate(schema_analysis.suggested_analyses):
-                if len(use_cases) >= self.max_use_cases:
-                    break
+        for i, req in enumerate(self._requirements_to_analyze(extracted, use_cases)):
+            uc = self._use_case_from_requirement(req, i, extracted)
+            if uc:
+                use_cases.append(uc)
+
+        # The system's own ideas only stand in for a missing request. Each one
+        # starts a billable engine. Without documents the objectives are the
+        # requirements agent's generic defaults.
+        if schema_analysis and not (use_cases and extracted.documents):
+            for i, suggestion in enumerate(schema_analysis.suggested_analyses or []):
                 uc = self._use_case_from_suggestion(
                     suggestion, i, extracted, schema_analysis
                 )
                 if uc:
                     use_cases.append(uc)
 
-        # Generate from high-priority requirements if we have room
-        high_pri_reqs = [r for r in extracted.requirements if r.is_high_priority]
-        for i, req in enumerate(high_pri_reqs):
-            if len(use_cases) >= self.max_use_cases:
-                break
-            uc = self._use_case_from_requirement(req, i, extracted)
-            if uc:
-                use_cases.append(uc)
-
         return use_cases[: self.max_use_cases]
+
+    def _requirements_to_analyze(
+        self, extracted: ExtractedRequirements, planned: List[UseCase]
+    ) -> List[Requirement]:
+        """Requirements that need an analysis of their own.
+
+        These are the high-priority ones or, when nothing else was asked for, all
+        of them. Constraints and quality requirements are not questions about the
+        graph.
+        """
+        candidates = [
+            req
+            for req in extracted.requirements
+            if req.requirement_type
+            not in (RequirementType.CONSTRAINT, RequirementType.NON_FUNCTIONAL)
+            and not self._is_covered(req, planned)
+        ]
+        high_priority = [req for req in candidates if req.is_high_priority]
+        return high_priority or ([] if planned else candidates)
+
+    def _is_covered(self, req: Requirement, planned: List[UseCase]) -> bool:
+        """Whether a planned objective already answers ``req``.
+
+        One broad objective often links requirements that need different analyses,
+        so a link does not cover a requirement whose wording calls for another
+        algorithm.
+        """
+        # Imported here because the templates package imports this module.
+        from ..templates.generator import USE_CASE_TO_ALGORITHM
+
+        linked = [uc for uc in planned if req.id in uc.related_requirements]
+        needed = self._named_use_case_type(req.text)
+        if needed is None:
+            return bool(linked)
+        return any(
+            USE_CASE_TO_ALGORITHM[uc.use_case_type][0]
+            is USE_CASE_TO_ALGORITHM[needed][0]
+            for uc in linked
+        )
 
     def _use_case_from_objective(
         self, obj, extracted: ExtractedRequirements
@@ -276,6 +320,10 @@ class UseCaseGenerator:
 
     def _infer_use_case_type(self, text: str) -> UseCaseType:
         """Infer use case type from text content."""
+        return self._named_use_case_type(text) or UseCaseType.CENTRALITY
+
+    def _named_use_case_type(self, text: str) -> Optional[UseCaseType]:
+        """The use case type the wording points to, or None if it names none."""
         text_lower = text.lower()
 
         # Check more specific keywords first to avoid false positives
@@ -326,8 +374,7 @@ class UseCaseGenerator:
         ):
             return UseCaseType.CENTRALITY
 
-        # Default
-        return UseCaseType.CENTRALITY
+        return None
 
     def _map_algorithm_to_type(self, algorithm: str) -> UseCaseType:
         """Map algorithm name to use case type."""
