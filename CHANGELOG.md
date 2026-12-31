@@ -98,6 +98,11 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   start while other engines are up, on Arango Managed Platform
 
 ### Fixed
+- A run uses the algorithm it was asked for. A request for "WCC", "connected components",
+  "label propagation" or "betweenness" ran PageRank and reported success, because the
+  planner knew none of those names. It also reads plain wording such as "cut off from the
+  rest", runs each algorithm when a request names several, and the report's Overview says
+  when the algorithm is a default or a stand-in
 - A run saves every analysis it tried. One was dropped when two engines gave their jobs the
   same number, so a run with two failures showed one
 - A browser that stored the workspace page from a release before 3.1.0-8 kept showing it,

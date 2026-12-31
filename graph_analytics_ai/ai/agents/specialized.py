@@ -1429,6 +1429,7 @@ Remember: Business stakeholders need insights they can act on immediately, not j
                 "algorithm_unrunnable_names": metadata.get(
                     "algorithm_unrunnable_names"
                 ),
+                "algorithm_note": metadata.get("algorithm_note"),
             }
         return lookup
 

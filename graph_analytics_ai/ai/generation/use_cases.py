@@ -6,7 +6,8 @@ to specific analytics algorithms and expected outputs.
 """
 
 import logging
-from dataclasses import dataclass, field
+import re
+from dataclasses import dataclass, field, replace
 from typing import List, Optional, Dict, Any
 from enum import Enum
 
@@ -17,6 +18,7 @@ from ..documents.models import (
     Priority,
 )
 from ..schema.models import SchemaAnalysis
+from .algorithm_wording import named_algorithms
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +73,10 @@ class UseCase:
     requested_algorithms: List[str] = field(default_factory=list)
     """What the source asked for, when ``graph_algorithms`` is a substitute
     because the engine has no such algorithm (FR-18a). Empty otherwise."""
+
+    algorithm_note: str = ""
+    """Why this algorithm runs, when the wording did not settle it (FR-18a).
+    The report shows it. Empty when the wording did."""
 
     data_needs: List[str] = field(default_factory=list)
     """What data/collections are needed."""
@@ -134,12 +140,12 @@ class UseCaseGenerator:
         for obj in extracted.objectives[: self.max_use_cases]:
             uc = self._use_case_from_objective(obj, extracted)
             if uc:
-                use_cases.append(uc)
+                use_cases.extend(self._one_per_algorithm(uc))
 
         for i, req in enumerate(self._requirements_to_analyze(extracted, use_cases)):
             uc = self._use_case_from_requirement(req, i, extracted)
             if uc:
-                use_cases.append(uc)
+                use_cases.extend(self._one_per_algorithm(uc))
 
         # The system's own ideas only stand in for a missing request. Each one
         # starts a billable engine. Without documents the objectives are the
@@ -165,10 +171,8 @@ class UseCaseGenerator:
         """
         candidates = [
             req
-            for req in extracted.requirements
-            if req.requirement_type
-            not in (RequirementType.CONSTRAINT, RequirementType.NON_FUNCTIONAL)
-            and not self._is_covered(req, planned)
+            for req in self._analyzable(extracted.requirements)
+            if not self._is_covered(req, planned)
         ]
         high_priority = [req for req in candidates if req.is_high_priority]
         return high_priority or ([] if planned else candidates)
@@ -180,40 +184,156 @@ class UseCaseGenerator:
         so a link does not cover a requirement whose wording calls for another
         algorithm.
         """
+        linked = [uc for uc in planned if req.id in uc.related_requirements]
+        needed = self._algorithms_called_for(req.text)
+        if not needed:
+            return bool(linked)
+        running = {algo for uc in linked for algo in self._algorithms_of(uc)}
+        return set(needed) <= running
+
+    @staticmethod
+    def _algorithms_of(uc: UseCase) -> List[str]:
+        """The algorithms a planned use case will run."""
         # Imported here because the templates package imports this module.
         from ..templates.generator import USE_CASE_TO_ALGORITHM
 
-        linked = [uc for uc in planned if req.id in uc.related_requirements]
-        needed = self._named_use_case_type(req.text)
-        if needed is None:
-            return bool(linked)
-        return any(
-            USE_CASE_TO_ALGORITHM[uc.use_case_type][0]
-            is USE_CASE_TO_ALGORITHM[needed][0]
-            for uc in linked
-        )
+        return uc.graph_algorithms or [USE_CASE_TO_ALGORITHM[uc.use_case_type][0].value]
+
+    def _algorithms_called_for(self, text: str) -> List[str]:
+        """Engine algorithms ``text`` names or, failing that, its wording implies."""
+        from ..templates.generator import USE_CASE_TO_ALGORITHM, resolve_algorithm_name
+
+        named = [n for n in named_algorithms(text) if resolve_algorithm_name(n)]
+        implied = self._named_use_case_type(text)
+        if named or implied is None:
+            return named
+        return [USE_CASE_TO_ALGORITHM[implied][0].value]
+
+    @staticmethod
+    def _one_per_algorithm(uc: UseCase) -> List[UseCase]:
+        """Split a use case that names several algorithms: a template runs one."""
+        if len(uc.graph_algorithms) < 2:
+            return [uc]
+        return [
+            replace(
+                uc,
+                id=f"{uc.id}-{i + 1}" if i else uc.id,
+                title=f"{uc.title} ({algorithm})",
+                graph_algorithms=[algorithm],
+            )
+            for i, algorithm in enumerate(uc.graph_algorithms)
+        ]
+
+    def _choose_algorithm(
+        self,
+        text: str,
+        extracted: ExtractedRequirements,
+        linked: List[Requirement],
+        is_only_request: bool,
+    ) -> Dict[str, Any]:
+        """Decide what ``text`` asks for, as the fields a use case stores (FR-18a).
+
+        An algorithm it names wins over what its wording implies. ``text`` was
+        rewritten by an LLM and may have lost the name, so the requirements it
+        links and, when it is the only request, the source documents are read too.
+        """
+        from ..templates.generator import USE_CASE_TO_ALGORITHM, resolve_algorithm_name
+
+        names = named_algorithms(text)
+        use_case_type = self._named_use_case_type(text)
+        if not names and use_case_type is None:
+            for req in linked:
+                names = named_algorithms(req.text)
+                use_case_type = self._named_use_case_type(req.text)
+                if names or use_case_type:
+                    break
+        if not names and is_only_request:
+            source = self._algorithm_in_documents(extracted)
+            # A requirement that asks for it gets an analysis of its own.
+            asked_elsewhere = any(
+                source in self._algorithms_called_for(req.text)
+                for req in self._analyzable(extracted.requirements)
+            )
+            if source and (use_case_type is None or not asked_elsewhere):
+                names = [source]
+
+        runnable = [name for name in names if resolve_algorithm_name(name)]
+        missing = [name for name in names if name not in runnable]
+        if names:
+            named_type = self._map_algorithm_to_type((runnable or missing)[0])
+            if use_case_type is None or (
+                runnable
+                and resolve_algorithm_name(runnable[0])
+                not in USE_CASE_TO_ALGORITHM[use_case_type]
+            ):
+                use_case_type = named_type
+
+        note = ""
+        if use_case_type is None:
+            use_case_type = UseCaseType.CENTRALITY
+            note = (
+                "The request did not make clear which algorithm to use, so the "
+                "default ran. To choose one, name it in the request."
+            )
+        elif use_case_type is UseCaseType.PATHFINDING and not names:
+            note = (
+                "The Graph Analytics Engine has no algorithm for paths between "
+                "vertices, so the closest available one was used."
+            )
+
+        if missing and not runnable:
+            runnable = [USE_CASE_TO_ALGORITHM[use_case_type][0].value]
+            logger.warning(
+                "The request names %s, which the engine does not implement; using %s",
+                missing,
+                runnable[0],
+            )
+        return {
+            "use_case_type": use_case_type,
+            "graph_algorithms": runnable,
+            "requested_algorithms": missing,
+            "algorithm_note": note,
+        }
+
+    @staticmethod
+    def _algorithm_in_documents(extracted: ExtractedRequirements) -> Optional[str]:
+        """The engine algorithm the source documents name, if exactly one."""
+        from ..templates.generator import resolve_algorithm_name
+
+        text = "\n".join(doc.content or "" for doc in extracted.documents)
+        named = [n for n in named_algorithms(text) if resolve_algorithm_name(n)]
+        return named[0] if len(named) == 1 else None
+
+    @staticmethod
+    def _analyzable(requirements: List[Requirement]) -> List[Requirement]:
+        """Requirements that ask something of the graph."""
+        return [
+            req
+            for req in requirements
+            if req.requirement_type
+            not in (RequirementType.CONSTRAINT, RequirementType.NON_FUNCTIONAL)
+        ]
 
     def _use_case_from_objective(
         self, obj, extracted: ExtractedRequirements
     ) -> Optional[UseCase]:
         """Create use case from an objective."""
-        # Map objective to use case type based on keywords
-        title_lower = obj.title.lower()
-        desc_lower = obj.description.lower()
-
-        combined_text = title_lower + " " + desc_lower
-        use_case_type = self._infer_use_case_type(combined_text)
-
-        # DEBUG LOGGING - Show classification decision
-        print(f"\n[USE CASE DEBUG] Classifying objective: {obj.title}")
-        print(f"  Combined text: {combined_text[:100]}...")
-        print(f"  Inferred type: {use_case_type}")
+        choice = self._choose_algorithm(
+            f"{obj.title}. {obj.description}",
+            extracted,
+            linked=[
+                req
+                for req in self._analyzable(extracted.requirements)
+                if req.id in obj.related_requirements
+            ],
+            is_only_request=len(extracted.objectives) == 1,
+        )
 
         return UseCase(
             id=obj.id.replace("OBJ-", "UC-"),
             title=obj.title,
             description=obj.description,
-            use_case_type=use_case_type,
+            **choice,
             priority=obj.priority,
             related_requirements=obj.related_requirements,
             data_needs=self._extract_data_needs(obj.description, extracted),
@@ -304,23 +424,25 @@ class UseCaseGenerator:
         self, req: Requirement, index: int, extracted: ExtractedRequirements
     ) -> Optional[UseCase]:
         """Create use case from a requirement."""
-        use_case_type = self._infer_use_case_type(req.text)
+        choice = self._choose_algorithm(
+            req.text,
+            extracted,
+            linked=[],
+            is_only_request=not extracted.objectives
+            and len(self._analyzable(extracted.requirements)) == 1,
+        )
 
         return UseCase(
             id=f"UC-R{index + 1:02d}",
             title=f"Requirement: {req.id}",
             description=req.text,
-            use_case_type=use_case_type,
+            **choice,
             priority=req.priority,
             related_requirements=[req.id],
             data_needs=[],
             expected_outputs=[],
             success_metrics=[],
         )
-
-    def _infer_use_case_type(self, text: str) -> UseCaseType:
-        """Infer use case type from text content."""
-        return self._named_use_case_type(text) or UseCaseType.CENTRALITY
 
     def _named_use_case_type(self, text: str) -> Optional[UseCaseType]:
         """The use case type the wording points to, or None if it names none."""
@@ -351,6 +473,14 @@ class UseCaseGenerator:
         ):
             return UseCaseType.COMMUNITY
 
+        # Parts of the graph that do or do not hang together
+        elif re.search(
+            r"\bbelongs? together\b|\blinked together\b|\bcut[ -]off from\b"
+            r"|\bdisconnected\b|\bunconnected\b|\bisolated\b",
+            text_lower,
+        ):
+            return UseCaseType.COMMUNITY
+
         # Path finding
         elif any(k in text_lower for k in ["path", "route", "shortest", "connection"]):
             return UseCaseType.PATHFINDING
@@ -370,9 +500,15 @@ class UseCaseGenerator:
         # Centrality (last, as it's more general)
         elif any(
             k in text_lower
-            for k in ["influential", "important", "central", "rank", "authority"]
+            for k in ["influen", "important", "central", "rank", "authority"]
+        ) or re.search(
+            r"\bhubs?\b|\b(?:most|best|highly|well|more|how)[ -]connected\b", text_lower
         ):
             return UseCaseType.CENTRALITY
+
+        # Words too common to outweigh any of the above
+        elif re.search(r"\bconnected\b|\bconnectivity\b|\bgroups?\b", text_lower):
+            return UseCaseType.COMMUNITY
 
         return None
 
@@ -391,6 +527,10 @@ class UseCaseGenerator:
             or "cluster" in alg_lower
             or "modularity" in alg_lower
             or "propagation" in alg_lower
+            or "connected" in alg_lower
+            or "connectivity" in alg_lower
+            or alg_lower
+            in ("wcc", "scc", "louvain", "leiden", "k-core", "triangle counting")
         ):
             return UseCaseType.COMMUNITY
         elif "shortest" in alg_lower or "path" in alg_lower or "dijkstra" in alg_lower:

@@ -157,6 +157,7 @@ class ReportGenerator:
                     "algorithm_unrunnable_names": list(
                         use_case_ctx.get("algorithm_unrunnable_names") or []
                     ),
+                    "algorithm_note": use_case_ctx.get("algorithm_note") or "",
                 }
 
         # Extract metrics from results
@@ -283,11 +284,12 @@ class ReportGenerator:
 
     @staticmethod
     def _substitution_note(report: AnalysisReport) -> str:
-        """Say that something other than the planned algorithm ran (FR-18a)."""
+        """Say that the algorithm is not one the request asked for (FR-18a)."""
         selected = report.metadata.get("selected_analysis") or {}
         planned = selected.get("algorithm_substituted_from")
         if not planned:
-            return ""
+            note = selected.get("algorithm_note")
+            return f"**Why this algorithm:** {note}" if note else ""
         unrunnable = selected.get("algorithm_unrunnable_names")
         why = (
             f" The Graph Analytics Engine has no algorithm named "

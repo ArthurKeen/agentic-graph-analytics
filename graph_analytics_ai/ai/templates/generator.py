@@ -30,9 +30,10 @@ ALGORITHM_ALIASES = {
     "betweeness": "betweenness",
     "betweenness_centrality": "betweenness",
     "labelprop": "label_propagation",
-    "label-propagation": "label_propagation",
     "page_rank": "pagerank",
-    "page-rank": "pagerank",
+    "connected_components": "wcc",
+    "weakly_connected_components": "wcc",
+    "strongly_connected_components": "scc",
 }
 
 
@@ -46,7 +47,7 @@ def resolve_algorithm_name(value: Any) -> Optional[AlgorithmType]:
 
     if not value:
         return None
-    key = str(value).strip().lower()
+    key = str(value).strip().lower().replace("-", "_").replace(" ", "_")
     try:
         return AlgorithmType(ALGORITHM_ALIASES.get(key, key))
     except ValueError:
@@ -467,6 +468,10 @@ class TemplateGenerator:
                 planned,
                 unrunnable or "none",
             )
+
+        note = getattr(use_case, "algorithm_note", "")
+        if note:
+            template_metadata["algorithm_note"] = note
 
         if schema_kind:
             template_metadata["schema_kind"] = schema_kind

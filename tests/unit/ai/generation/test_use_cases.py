@@ -9,6 +9,9 @@ import pytest
 from graph_analytics_ai.ai.agents.base import AgentMessage, AgentState
 from graph_analytics_ai.ai.agents.specialized import RequirementsAgent
 from graph_analytics_ai.ai.documents.models import (
+    Document,
+    DocumentMetadata,
+    DocumentType,
     ExtractedRequirements,
     Objective,
     Priority,
@@ -106,40 +109,40 @@ class TestUseCaseTypeInference:
         """Test inferring centrality use case."""
         gen = UseCaseGenerator()
 
-        uc_type = gen._infer_use_case_type("Find the most influential users")
+        uc_type = gen._named_use_case_type("Find the most influential users")
         assert uc_type == UseCaseType.CENTRALITY
 
-        uc_type = gen._infer_use_case_type("Rank nodes by importance")
+        uc_type = gen._named_use_case_type("Rank nodes by importance")
         assert uc_type == UseCaseType.CENTRALITY
 
     def test_infer_community(self):
         """Test inferring community detection."""
         gen = UseCaseGenerator()
 
-        uc_type = gen._infer_use_case_type("Identify user communities")
+        uc_type = gen._named_use_case_type("Identify user communities")
         assert uc_type == UseCaseType.COMMUNITY
 
-        uc_type = gen._infer_use_case_type("Segment customers into groups")
+        uc_type = gen._named_use_case_type("Segment customers into groups")
         assert uc_type == UseCaseType.COMMUNITY
 
     def test_infer_pathfinding(self):
         """Test inferring pathfinding use case."""
         gen = UseCaseGenerator()
 
-        uc_type = gen._infer_use_case_type("Find shortest path between nodes")
+        uc_type = gen._named_use_case_type("Find shortest path between nodes")
         assert uc_type == UseCaseType.PATHFINDING
 
-        uc_type = gen._infer_use_case_type("Route connections efficiently")
+        uc_type = gen._named_use_case_type("Route connections efficiently")
         assert uc_type == UseCaseType.PATHFINDING
 
     def test_infer_anomaly(self):
         """Test inferring anomaly detection."""
         gen = UseCaseGenerator()
 
-        uc_type = gen._infer_use_case_type("Detect fraudulent transactions")
+        uc_type = gen._named_use_case_type("Detect fraudulent transactions")
         assert uc_type == UseCaseType.ANOMALY
 
-        uc_type = gen._infer_use_case_type("Identify unusual patterns and risks")
+        uc_type = gen._named_use_case_type("Identify unusual patterns and risks")
         assert uc_type == UseCaseType.ANOMALY
 
     def test_map_algorithm_to_type(self):
@@ -215,7 +218,10 @@ class TestWhatWasAskedForComesFirst:
         """Ids planned for ``(text, type, priority)`` requirements and
         ``(text, linked requirement ids)`` objectives."""
         extracted = ExtractedRequirements(
-            documents=list(documents),
+            documents=[
+                Document(DocumentMetadata(name, name, DocumentType.TEXT), content="")
+                for name in documents
+            ],
             requirements=[
                 Requirement(f"REQ-00{i}", text, kind, priority)
                 for i, (text, kind, priority) in enumerate(requirements, 1)
