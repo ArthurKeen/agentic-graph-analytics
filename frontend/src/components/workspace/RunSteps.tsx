@@ -10,6 +10,8 @@ import {
   stepDurationMs,
   stepLevels
 } from "@/lib/runView";
+import { STEP_HINTS, TERM_HINTS } from "@/lib/hints";
+import { Term } from "./HintLayer";
 import type {
   WorkflowArtifactRef,
   WorkflowDAGNode,
@@ -56,7 +58,9 @@ export function RunSteps({ dagView, ...shared }: RunStepsProps) {
           ));
           return level.length > 1 ? (
             <li key={level[0].id} className="step-parallel">
-              <span className="muted">In parallel</span>
+              <span className="muted" data-hint={TERM_HINTS.parallelSteps}>
+                In parallel
+              </span>
               <ol className="step-list">{rows}</ol>
             </li>
           ) : (
@@ -96,6 +100,7 @@ function StepRow({
       <button
         type="button"
         className="step-row"
+        data-hint={isOpen ? undefined : STEP_HINTS[node.id]}
         aria-expanded={isOpen}
         aria-controls={detailId}
         onClick={(event) => {
@@ -204,7 +209,7 @@ function StepDetail({
                       <button
                         type="button"
                         className="artifact-link"
-                        title={ref.id}
+                        data-hint={`Open this. ID: ${ref.id}`}
                         onClick={(event) => {
                           event.stopPropagation();
                           onOpenArtifact?.(ref);
@@ -213,7 +218,7 @@ function StepDetail({
                         {text}
                       </button>
                     ) : (
-                      <span title={ref.id}>{text}</span>
+                      <span data-hint={`ID: ${ref.id}`}>{text}</span>
                     )}
                   </li>
                 );
@@ -229,13 +234,23 @@ function StepDetail({
   );
 }
 
-export function Fact({ label, children }: { label: string; children: ReactNode }) {
+export function Fact({
+  label,
+  hint,
+  children
+}: {
+  label: string;
+  hint?: string;
+  children: ReactNode;
+}) {
   if (children === null || children === undefined || children === "") {
     return null;
   }
   return (
     <div>
-      <dt>{label}</dt>
+      <dt>
+        <Term hint={hint}>{label}</Term>
+      </dt>
       <dd>{children}</dd>
     </div>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ACTION_HINTS } from "@/lib/hints";
 import type { ContextMenuItem } from "./contextMenus/types";
 import { ChevronDownIcon, PlusIcon } from "./icons";
 
@@ -9,6 +10,7 @@ interface WorkspaceMenuButtonProps {
   items: ContextMenuItem[];
   /** The sidebar's one main action. */
   primary?: boolean;
+  hint: string;
 }
 
 /** A labelled dropdown for workspace-level actions.
@@ -21,7 +23,8 @@ interface WorkspaceMenuButtonProps {
 export function WorkspaceMenuButton({
   label,
   items,
-  primary = false
+  primary = false,
+  hint
 }: WorkspaceMenuButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -62,6 +65,7 @@ export function WorkspaceMenuButton({
         type="button"
         className="workspace-menu-trigger"
         data-primary={primary ? "true" : undefined}
+        data-hint={isOpen ? undefined : hint}
         aria-haspopup="menu"
         aria-expanded={isOpen}
         onClick={() => setIsOpen((open) => !open)}
@@ -100,6 +104,7 @@ export function WorkspaceMenuButton({
               key={item.id}
               type="button"
               role="menuitem"
+              data-hint={item.hint ?? ACTION_HINTS[item.id]}
               data-danger={item.danger ? "true" : undefined}
               disabled={item.disabled}
               onClick={() => {

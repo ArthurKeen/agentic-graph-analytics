@@ -18,17 +18,17 @@ export function buildGraphProfileContextMenu({
   return [
     {
       id: "open-in-canvas",
-      label: "Open in Canvas",
+      label: "Open",
       onSelect: onOpenInCanvas
     },
     {
       id: "start-requirements-copilot",
-      label: "Start Requirements Copilot",
+      label: "Start requirements copilot",
       onSelect: onStartRequirementsCopilot
     },
     {
       id: "view-info",
-      label: "View Info",
+      label: "View info",
       onSelect: onViewInfo
     },
     {
@@ -39,7 +39,7 @@ export function buildGraphProfileContextMenu({
     {
       id: "delete-graph-profile",
       danger: true,
-      label: "Delete Graph Profile",
+      label: "Delete graph profile",
       onSelect: onDelete
     }
   ];

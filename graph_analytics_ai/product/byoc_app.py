@@ -85,6 +85,36 @@ def _static_files(directory: Path) -> Any:
     return CachedStaticFiles(directory=str(directory), html=True)
 
 
+#: Sent by every page new enough to have been served with ``no-cache``.
+UI_MARKER_HEADER = "x-aga-ui"
+
+
+def _evict_stale_pages(app: Any) -> None:
+    """Make a browser drop pages it stored before they had a cache policy.
+
+    Releases up to 3.1.0-7 sent no ``Cache-Control``. A browser that kept one
+    of those pages goes on showing it, refresh included, and never asks this
+    server for the page again. The page does still call the API, so the reply
+    is the only place left to tell the browser. The next visit is then fresh.
+
+    ``/overview`` is the one call every page makes as it loads. Newer pages
+    mark their requests and are left alone, since the header clears the cache
+    of the whole platform origin. Delete this once nobody can still hold a
+    page from before 3.1.0-8.
+    """
+
+    @app.middleware("http")
+    async def evict(request: Any, call_next: Any) -> Any:
+        response = await call_next(request)
+        if (
+            request.method == "GET"
+            and request.url.path.endswith("/overview")
+            and UI_MARKER_HEADER not in request.headers
+        ):
+            response.headers["Clear-Site-Data"] = '"cache"'
+        return response
+
+
 def create_byoc_app(
     static_dir: Optional[str | Path] = None,
     **app_kwargs: Any,
@@ -99,6 +129,7 @@ def create_byoc_app(
     from .fastapi_app import create_product_fastapi_app
 
     app = create_product_fastapi_app(**app_kwargs)
+    _evict_stale_pages(app)
 
     resolved = resolve_static_dir(static_dir)
     if resolved is None:

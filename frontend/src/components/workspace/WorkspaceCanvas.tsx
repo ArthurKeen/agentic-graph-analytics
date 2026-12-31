@@ -1,11 +1,13 @@
 "use client";
 
+import type { ReactNode } from "react";
+import { TERM_HINTS } from "@/lib/hints";
+import { ChevronRightIcon } from "./icons";
 import { AnalysisCatalogCanvas } from "./AnalysisCatalogCanvas";
 import { RetentionAdminCanvas } from "./RetentionAdminCanvas";
 import { UseCaseTemplateCanvas } from "./UseCaseTemplateCanvas";
 import { ConnectionProfileCanvas } from "./ConnectionProfileCanvas";
 import { DynamicReportCanvas } from "./DynamicReportCanvas";
-import { EmptyCanvasState } from "./EmptyCanvasState";
 import { GraphProfileCanvas } from "./GraphProfileCanvas";
 import { RequirementsCopilotPanel } from "./RequirementsCopilotPanel";
 import { RequirementVersionCanvas } from "./RequirementVersionCanvas";
@@ -59,7 +61,26 @@ const HEADER_OMITTED_ACTIONS = [
   "start-requirements-copilot"
 ];
 
+/** Where an item lives, for the line above its title. */
+const SECTIONS: Record<WorkspaceAsset["kind"], string> = {
+  run: "Runs",
+  report: "Reports",
+  "graph-profile": "Graphs",
+  "connection-profile": "Databases",
+  requirements: "Inputs",
+  document: "Inputs",
+  "analysis-catalog": "Setup",
+  "use-cases": "Setup",
+  retention: "Setup"
+};
+
 interface WorkspaceCanvasProps {
+  /** The start page, shown while nothing is selected. */
+  home: ReactNode;
+  onGoHome: () => void;
+  /** The run an open report came from. */
+  parentRun: WorkspaceAsset | null;
+  onOpenAsset: (asset: WorkspaceAsset) => void;
   selectedAsset: WorkspaceAsset | null;
   /** The selected object's actions, built by buildAssetMenuItems so the
    * header and the context menu cannot disagree (NFR-23). */
@@ -179,9 +200,6 @@ interface WorkspaceCanvasProps {
   onImportAnalysisTemplates?: (
     templates: Array<Record<string, unknown>>
   ) => Promise<AnalysisTemplate[]>;
-  onFitCanvas: () => void;
-  onCenterCanvas: () => void;
-  onViewOperationalDAG: () => void;
   onVerifyConnectionProfile: (connectionProfileId: string) => void;
   onRequestDiscoverGraph: (connectionProfileId: string) => void;
   onRequestStartRequirementsCopilot: (graphProfileId: string) => void;
@@ -213,6 +231,10 @@ interface WorkspaceCanvasProps {
 }
 
 export function WorkspaceCanvas({
+  home,
+  onGoHome,
+  parentRun,
+  onOpenAsset,
   selectedAsset,
   selectedAssetActions,
   selectedStep,
@@ -277,9 +299,6 @@ export function WorkspaceCanvas({
   onGetRetentionPolicy,
   onSetRetentionPolicy,
   onApplyRetentionPolicy,
-  onFitCanvas,
-  onCenterCanvas,
-  onViewOperationalDAG,
   onVerifyConnectionProfile,
   onRequestDiscoverGraph,
   onRequestStartRequirementsCopilot,
@@ -310,24 +329,6 @@ export function WorkspaceCanvas({
     dagView?.status,
     onSearchAnalysisExecutions ? () => onSearchAnalysisExecutions({}) : undefined
   );
-  const lensName =
-    selectedAsset?.kind === "report"
-      ? "Dynamic Report"
-      : selectedAsset?.kind === "connection-profile"
-        ? "Connection Profile"
-        : selectedAsset?.kind === "graph-profile"
-          ? "Graph Profile"
-          : selectedAsset?.kind === "document"
-            ? "Source Document"
-            : selectedAsset?.kind === "requirements"
-              ? "Requirements"
-              : selectedAsset?.kind === "analysis-catalog"
-                ? "Analysis Catalog"
-                : selectedAsset?.kind === "use-cases"
-                  ? "Use Cases & Templates"
-                  : selectedAsset?.kind === "retention"
-                    ? "Retention"
-                    : "Operational DAG";
   const canvasMenuItems = () =>
     buildCanvasContextMenu({
       onCreateWorkspace: onRequestCreateWorkspace,
@@ -338,9 +339,7 @@ export function WorkspaceCanvas({
       onExportWorkspace,
       onImportWorkspace: onRequestImportWorkspace,
       onUploadDocument: onRequestUploadDocument,
-      onFitAll: onFitCanvas,
-      onCenterView: onCenterCanvas,
-      onViewAsOperational: onViewOperationalDAG,
+      onGoHome,
       onShowHelp
     });
 
@@ -357,7 +356,7 @@ export function WorkspaceCanvas({
           });
         }}
       >
-        <EmptyCanvasState />
+        {home}
         {showHelp ? <WorkspaceHelpOverlay onClose={onCloseHelp} /> : null}
       </main>
     );
@@ -377,21 +376,35 @@ export function WorkspaceCanvas({
     >
       <header className="workspace-header">
         <div>
+          <nav className="breadcrumb" aria-label="Breadcrumb">
+            <button type="button" className="text-link" data-hint={TERM_HINTS.home} onClick={onGoHome}>
+              Home
+            </button>
+            <ChevronRightIcon />
+            {parentRun ? (
+              <button
+                type="button"
+                className="text-link"
+                data-hint="Open the run that wrote this report."
+                onClick={() => onOpenAsset(parentRun)}
+              >
+                {parentRun.label}
+              </button>
+            ) : (
+              <span>{SECTIONS[selectedAsset.kind]}</span>
+            )}
+          </nav>
           <div className="workspace-title">
             <h2>{selectedAsset.label}</h2>
             {titleStatus ? <StatusBadge status={titleStatus} /> : null}
           </div>
-          {selectedAsset.kind !== "run" &&
-          selectedAsset.kind !== "report" &&
-          lensName !== selectedAsset.label ? (
-            <div className="lens-indicator">{lensName}</div>
-          ) : null}
         </div>
         <div className="workspace-header-actions">
           {canCancelRun ? (
             <button
               type="button"
               className="button"
+              data-hint={TERM_HINTS.cancelRun}
               disabled={isCancelling}
               onClick={(event) => {
                 event.stopPropagation();
@@ -405,17 +418,6 @@ export function WorkspaceCanvas({
             items={visibleActions(selectedAssetActions)}
             omitIds={HEADER_OMITTED_ACTIONS}
           />
-          <button
-            className="help-button"
-            type="button"
-            aria-label="Show workspace help"
-            onClick={(event) => {
-              event.stopPropagation();
-              onShowHelp();
-            }}
-          >
-            ?
-          </button>
         </div>
       </header>
       {dataErrorMessage ? (
@@ -555,7 +557,7 @@ export function WorkspaceCanvas({
           onExport={(format) => onExportReport(reportBundle.manifest.reportId, format)}
         />
       ) : (
-        <EmptyCanvasState />
+        <p className="run-empty">This item is not loaded yet. Open it again in a moment.</p>
       )}
 
       {isAssetInfoOpen && !selectedStep ? (

@@ -204,8 +204,8 @@ export function DiscoverGraphProfileOverlay({
         ) : null}
 
         {(!showDropdown || isCustomSelection || (!hasGraphs && !isLoadingGraphs)) ? (
-          <label>
-            Graph Name
+          <label data-hint="Leave empty to use every collection.">
+            Graph name
             <input
               placeholder="Optional graph name"
               value={form.graphName}
@@ -213,8 +213,8 @@ export function DiscoverGraphProfileOverlay({
             />
           </label>
         ) : null}
-        <label>
-          Sample Size
+        <label data-hint="Documents read to work out the schema. More is slower and more accurate.">
+          Sample size
           <input
             min={1}
             type="number"
@@ -222,8 +222,8 @@ export function DiscoverGraphProfileOverlay({
             onChange={(event) => updateField("sampleSize", Number(event.target.value))}
           />
         </label>
-        <label>
-          Max Samples Per Collection
+        <label data-hint="Example documents kept for each collection.">
+          Examples per collection
           <input
             min={1}
             type="number"
@@ -233,7 +233,7 @@ export function DiscoverGraphProfileOverlay({
             }
           />
         </label>
-        <label className="checkbox-row">
+        <label data-hint="Checks the credentials before reading anything." className="checkbox-row">
           <input
             type="checkbox"
             checked={form.verifySystem}
@@ -241,7 +241,7 @@ export function DiscoverGraphProfileOverlay({
           />
           Verify system database access first
         </label>
-        <label className="checkbox-row">
+        <label data-hint="Useful when names in the data are unclear. Costs an extra AI call." className="checkbox-row">
           <input
             type="checkbox"
             checked={form.forceLlm ?? false}
@@ -265,7 +265,7 @@ export function DiscoverGraphProfileOverlay({
             className="primary-button"
             type="submit"
             disabled={isDiscovering || isLoadingGraphs}
-            title={
+            data-hint={
               isLoadingGraphs
                 ? "Waiting for the list of graphs in this database"
                 : "Discover schema metadata for the selected scope"

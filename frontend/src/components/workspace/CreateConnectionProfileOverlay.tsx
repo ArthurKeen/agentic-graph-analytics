@@ -322,7 +322,7 @@ export function CreateConnectionProfileOverlay({
           </>
         ) : null}
 
-        <label>
+        <label data-hint="What you will see in lists.">
           Name
           <input
             required
@@ -335,8 +335,8 @@ export function CreateConnectionProfileOverlay({
         </label>
         {connectMode === "manual" ? (
           <>
-        <label>
-          Deployment Mode
+        <label data-hint="Where the database runs.">
+          Where it runs
           <select
             value={form.deploymentMode}
             onChange={(event) => updateField("deploymentMode", event.target.value)}
@@ -348,7 +348,7 @@ export function CreateConnectionProfileOverlay({
             ))}
           </select>
         </label>
-        <label>
+        <label data-hint="The server's address, for example https://host:8529.">
           Endpoint
           <input
             required
@@ -356,7 +356,7 @@ export function CreateConnectionProfileOverlay({
             onChange={(event) => updateCredField("endpoint", event.target.value)}
           />
         </label>
-        <label>
+        <label data-hint="The ArangoDB user to sign in as.">
           Username
           <input
             required
@@ -364,8 +364,8 @@ export function CreateConnectionProfileOverlay({
             onChange={(event) => updateCredField("username", event.target.value)}
           />
         </label>
-        <label>
-          Password Environment Variable
+        <label data-hint="The name of the server setting that holds the password, not the password itself.">
+          Password variable
           <input
             placeholder="ARANGO_PASSWORD"
             value={form.passwordSecretEnvVar}
@@ -388,7 +388,7 @@ export function CreateConnectionProfileOverlay({
             className="secondary-button"
             type="button"
             disabled={!canSearch}
-            title={canSearch ? "List databases on this cluster" : "Enter endpoint, username, and password env var first"}
+            data-hint={canSearch ? "List databases on this cluster" : "Enter endpoint, username, and password env var first"}
             onClick={handleFindDatabases}
           >
             {isFinding ? "Finding..." : "Find databases"}
@@ -435,7 +435,7 @@ export function CreateConnectionProfileOverlay({
               className="secondary-button"
               type="button"
               disabled={isCreating}
-              title="Enter credentials for a cluster other than this deployment's own"
+              data-hint="Enter credentials for a cluster other than this deployment's own"
               onClick={() => {
                 setConnectMode("manual");
                 setDefaultCluster(null);
@@ -466,7 +466,7 @@ export function CreateConnectionProfileOverlay({
             className="primary-button"
             type="submit"
             disabled={submitDisabled}
-            title={
+            data-hint={
               form.database.trim().length === 0
                 ? "Find and select a database first"
                 : "Save connection profile"

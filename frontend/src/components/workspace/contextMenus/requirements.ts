@@ -25,17 +25,17 @@ export function buildRequirementsContextMenu({
   return [
     {
       id: "open-in-canvas",
-      label: "Open in Canvas",
+      label: "Open",
       onSelect: onOpenInCanvas
     },
     {
       id: "reopen-requirements-copilot",
-      label: "Reopen Requirements Copilot",
+      label: "Reopen requirements copilot",
       onSelect: onReopenCopilot
     },
     {
       id: "view-info",
-      label: "View Info",
+      label: "View info",
       onSelect: onViewInfo
     },
     {

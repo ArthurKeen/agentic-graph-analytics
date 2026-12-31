@@ -5,7 +5,8 @@ import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
 import type { WorkspaceAsset, WorkspaceHealth } from "@/lib/product-api/types";
-import { sentenceCase } from "@/lib/runView";
+import { ACTION_HINTS, STATUS_HINTS, TERM_HINTS } from "@/lib/hints";
+import { newestFirst, sentenceCase } from "@/lib/runView";
 import { buildAssetMenuItems } from "./contextMenus/forAsset";
 import { WorkspaceMenuButton } from "./WorkspaceMenuButton";
 import type { ContextMenuItem } from "./contextMenus/types";
@@ -17,6 +18,7 @@ import {
   DatabaseIcon,
   FileTextIcon,
   GraphIcon,
+  HomeIcon,
   ListIcon,
   MoreIcon,
   SettingsIcon,
@@ -25,49 +27,48 @@ import {
 
 /** Sidebar groups, in reading order.
  *
- * Grouped by the role an object plays rather than by its type. The flat list
- * this replaces mixed setup objects, inputs, outputs and admin panels as
- * equals, so ten reports pushed the connection you needed off-screen and two
- * empty admin canvases sat among real content looking equally significant.
- *
- * "Analysing" is first and never hidden: "what am I pointed at" was the
- * question asked most often, and it was previously answerable only from a
- * dropdown embedded in the status banner.
- */
+ * Grouped by the role an object plays rather than by its type, so that setup
+ * objects and admin pages do not sit among results as equals. "Analyzing" is
+ * first and never hidden: "what am I pointed at" is the question asked most. */
 const GROUPS: Array<{
   key: AssetGroupKey;
   title: string;
+  hint: string;
   empty: string;
   collapsible?: boolean;
   alwaysShow?: boolean;
 }> = [
   {
-    key: "analysing",
+    key: "analyzing",
     title: "Analyzing",
+    hint: TERM_HINTS.analyzingGroup,
     empty: "No graph yet.",
     alwaysShow: true
   },
-  { key: "results", title: "Results", empty: "No runs or reports yet." },
-  { key: "inputs", title: "Inputs", empty: "No requirements or documents yet." },
+  { key: "runs", title: "Runs", hint: TERM_HINTS.runsGroup, empty: "" },
+  { key: "reports", title: "Reports", hint: TERM_HINTS.reportsGroup, empty: "" },
+  { key: "inputs", title: "Inputs", hint: TERM_HINTS.inputsGroup, empty: "" },
   {
     key: "setup",
     title: "Setup",
-    empty: "Nothing configured yet.",
+    hint: TERM_HINTS.setupGroup,
+    empty: "",
     collapsible: true
   }
 ];
 
-type AssetGroupKey = "analysing" | "results" | "inputs" | "setup";
+type AssetGroupKey = "analyzing" | "runs" | "reports" | "inputs" | "setup";
 
 /** Which group an asset belongs to. The active graph profile is promoted out
- * of Setup into Analysing; every other profile stays configuration. */
+ * of Setup into Analyzing; every other profile stays configuration. */
 function groupOf(asset: WorkspaceAsset, activeGraphProfileId: string | null): AssetGroupKey {
   switch (asset.kind) {
     case "graph-profile":
-      return asset.id === activeGraphProfileId ? "analysing" : "setup";
+      return asset.id === activeGraphProfileId ? "analyzing" : "setup";
     case "run":
+      return "runs";
     case "report":
-      return "results";
+      return "reports";
     case "requirements":
     case "document":
       return "inputs";
@@ -106,17 +107,13 @@ interface AssetExplorerProps {
   onOpenMenu: (menu: ContextMenuState) => void;
   /** Primary "where do I start" actions surfaced at the top of the panel. */
   onRequestConnectDatabase: () => void;
-  /** Three analysis modes (fast → comprehensive). */
-  onRequestQuickAnalysis: () => void;
+  /** The ways to analyze, also listed on the start page. */
+  analysisModes: ContextMenuItem[];
+  onGoHome: () => void;
   /** Workspace-level actions (FR-1, FR-13). Built by buildWorkspaceActions
    * in the shell so the canvas menu and these menus cannot disagree. */
   workspaceActions: ContextMenuItem[];
-  /** FR-75: starts immediately. There is nothing to ask the user for. */
-  onRequestAutonomousAnalysis: () => void;
-  isStartingAutonomousAnalysis?: boolean;
-  onRequestGuidedAnalysis: () => void;
-  onRequestDetailedAnalysis: () => void;
-  /** Whether the workspace has at least one graph profile (gates the three
+  /** Whether the workspace has at least one graph profile (gates the
    * analysis modes, which need a graph to run against). */
   hasGraphProfile: boolean;
   /** Which graph profile the workspace is pointed at, so it can be promoted
@@ -147,15 +144,13 @@ export function AssetExplorer({
   onRequestDeleteRun,
   onOpenMenu,
   onRequestConnectDatabase,
-  onRequestQuickAnalysis,
   workspaceActions,
-  onRequestAutonomousAnalysis,
-  isStartingAutonomousAnalysis = false,
-  onRequestGuidedAnalysis,
-  onRequestDetailedAnalysis,
+  analysisModes,
+  onGoHome,
   hasGraphProfile,
   activeGraphProfileId
 }: AssetExplorerProps) {
+  const isHome = selectedAssetId === null;
   // Setup collapses once the workspace is set up, because it is configuration
   // consulted occasionally and it holds the two empty admin canvases that used
   // to sit among results looking equally significant.
@@ -176,45 +171,18 @@ export function AssetExplorer({
 
   const grouped = useMemo(() => {
     const buckets: Record<AssetGroupKey, WorkspaceAsset[]> = {
-      analysing: [],
-      results: [],
+      analyzing: [],
+      runs: [],
+      reports: [],
       inputs: [],
       setup: []
     };
     for (const asset of assets) {
       buckets[groupOf(asset, activeGraphProfileId)].push(asset);
     }
+    buckets.runs = newestFirst(buckets.runs);
     return buckets;
   }, [assets, activeGraphProfileId]);
-
-  /** The ways to analyse, least effort first. */
-  const analysisModes: ContextMenuItem[] = [
-    {
-      id: "autonomous-analysis",
-      label: "Autonomous",
-      description: "Picks the analyses from the schema",
-      disabled: isStartingAutonomousAnalysis,
-      onSelect: onRequestAutonomousAnalysis
-    },
-    {
-      id: "quick-analysis",
-      label: "Quick",
-      description: "One question, one report",
-      onSelect: onRequestQuickAnalysis
-    },
-    {
-      id: "guided-analysis",
-      label: "Guided",
-      description: "Answer a few questions first",
-      onSelect: onRequestGuidedAnalysis
-    },
-    {
-      id: "detailed-analysis",
-      label: "Detailed",
-      description: "From full business requirements",
-      onSelect: onRequestDetailedAnalysis
-    }
-  ];
 
   // Naming the graph on every row says nothing when there is only one.
   const showsTarget =
@@ -314,11 +282,26 @@ export function AssetExplorer({
         <h1>Graph Analytics Workspace</h1>
       </div>
 
+      <div className="asset-row rail-home" data-selected={isHome ? "true" : undefined}>
+        <button
+          type="button"
+          className="asset-row-main"
+          aria-current={isHome ? "page" : undefined}
+          data-hint={TERM_HINTS.home}
+          onClick={onGoHome}
+        >
+          <HomeIcon />
+          <strong>Home</strong>
+        </button>
+      </div>
+
       <section className="workspace-menus" aria-label="Workspace">
         {hasGraphProfile ? (
           <WorkspaceMenuButton
-            primary
-            label={isStartingAutonomousAnalysis ? "Starting" : "New analysis"}
+            // The start page has its own main button.
+            primary={!isHome}
+            label="New analysis"
+            hint={TERM_HINTS.newAnalysis}
             items={analysisModes}
           />
         ) : (
@@ -326,7 +309,8 @@ export function AssetExplorer({
           <button
             type="button"
             className="workspace-menu-trigger"
-            data-primary="true"
+            data-primary={isHome ? undefined : "true"}
+            data-hint={TERM_HINTS.connectDatabase}
             onClick={onRequestConnectDatabase}
           >
             <DatabaseIcon />
@@ -336,10 +320,12 @@ export function AssetExplorer({
         <div className="workspace-menus-secondary">
           <WorkspaceMenuButton
             label="Add"
+            hint={TERM_HINTS.addMenu}
             items={workspaceActions.filter((item) => item.group === "create")}
           />
           <WorkspaceMenuButton
             label="Workspace"
+            hint={TERM_HINTS.workspaceMenu}
             items={workspaceActions.filter((item) => item.group === "workspace")}
           />
         </div>
@@ -358,6 +344,7 @@ export function AssetExplorer({
                 type="button"
                 className="asset-group-toggle"
                 aria-expanded={!collapsed}
+                data-hint={group.hint}
                 onClick={() =>
                   setGroupOverrides((current) => ({
                     ...current,
@@ -371,7 +358,7 @@ export function AssetExplorer({
               </button>
             ) : (
               <div className="asset-group-head">
-                <h2>{group.title}</h2>
+                <h2 data-hint={group.hint}>{group.title}</h2>
               </div>
             )}
             {collapsed ? null : rows.length === 0 ? (
@@ -401,7 +388,7 @@ export function AssetExplorer({
         );
       })}
 
-      {/* Status, not navigation. Below the groups so "what am I analysing"
+      {/* Status, not navigation. Below the groups so "what am I analyzing"
           is the first thing in the panel rather than a screen down. */}
       <WorkspaceHealthSummary health={health} />
       <RecentAuditEvents events={auditEvents} />
@@ -418,10 +405,7 @@ function RecentAuditEvents({ events }: { events: Array<Record<string, unknown>> 
       <summary>Recent activity</summary>
       <ul>
         {events.slice(0, 6).map((event, index) => (
-          <li
-            key={String(event.audit_event_id ?? event.event_id ?? index)}
-            title={String(event.entity_id ?? event.target_id ?? "")}
-          >
+          <li key={String(event.audit_event_id ?? event.event_id ?? index)}>
             {sentenceCase(String(event.action ?? event.type ?? "event"))}
           </li>
         ))}
@@ -430,16 +414,28 @@ function RecentAuditEvents({ events }: { events: Array<Record<string, unknown>> 
   );
 }
 
-/** Setup problems, when there are any. A healthy workspace needs no card. */
+/** Issues another part of the page already shows: the setup steps on the start
+ * page, and the run list. */
+const SHOWN_ELSEWHERE = new Set([
+  "missing_connection_profile",
+  "missing_graph_profile",
+  "failed_workflow_runs"
+]);
+
+/** Problems someone has to fix. Nothing to publish and no requirements yet are
+ * normal states, and a card that is always there stops being read. */
 function WorkspaceHealthSummary({ health }: { health: WorkspaceHealth | null }) {
-  if (!health || health.issues.length === 0) {
+  const issues = (health?.issues ?? []).filter(
+    (issue) => issue.severity !== "info" && !SHOWN_ELSEWHERE.has(issue.code)
+  );
+  if (!health || issues.length === 0) {
     return null;
   }
   return (
     <section className="health-card" data-status={health.status} aria-label="Workspace health">
       <strong>Needs attention</strong>
       <ul>
-        {health.issues.slice(0, 3).map((issue) => (
+        {issues.slice(0, 3).map((issue) => (
           <li key={issue.code}>{issue.message}</li>
         ))}
       </ul>
@@ -465,32 +461,34 @@ function primaryActions(
       return [
         // The step that unblocks everything else: without a graph profile the
         // database cannot be analysed or selected.
-        { label: "Discover graph", onClick: () => handlers.onDiscoverGraph(asset) },
-        { label: "Verify", onClick: () => handlers.onVerifyConnection(asset.id) }
+        { id: "discover-graph", label: "Discover graph", onClick: () => handlers.onDiscoverGraph(asset) },
+        { id: "verify-connection", label: "Verify", onClick: () => handlers.onVerifyConnection(asset.id) }
       ];
     case "graph-profile":
       return [
-        { label: "Start copilot", onClick: () => handlers.onStartCopilot(asset) }
+        { id: "start-requirements-copilot", label: "Start copilot", onClick: () => handlers.onStartCopilot(asset) }
       ];
     case "requirements":
       return [
-        { label: "Reopen copilot", onClick: () => handlers.onReopenCopilot(asset) }
+        { id: "reopen-requirements-copilot", label: "Reopen copilot", onClick: () => handlers.onReopenCopilot(asset) }
       ];
     case "run":
       // A run that has started has nothing left to start.
       return !asset.status || asset.status === "queued"
-        ? [{ label: "Start", onClick: () => handlers.onStartRun(asset) }]
+        ? [{ id: "start-run", label: "Start", onClick: () => handlers.onStartRun(asset) }]
         : [];
     case "report":
       return asset.status === "published"
         ? []
-        : [{ label: "Publish", onClick: () => handlers.onPublishReport(asset) }];
+        : [{ id: "publish-report", label: "Publish", onClick: () => handlers.onPublishReport(asset) }];
     default:
       return [];
   }
 }
 
 interface RowAction {
+  /** Its menu item id, which is also what its hint is keyed by. */
+  id: string;
   label: string;
   onClick: () => void;
 }
@@ -538,7 +536,7 @@ export function AssetRow({
         type="button"
         className="asset-row-main"
         aria-current={isSelected ? "true" : undefined}
-        title={[asset.label, asset.description].filter(Boolean).join("\n")}
+        data-hint={rowHint(asset)}
         onClick={onSelect}
       >
         <AssetIcon asset={asset} />
@@ -556,6 +554,7 @@ export function AssetRow({
               key={action.label}
               type="button"
               className="asset-row-action"
+              data-hint={ACTION_HINTS[action.id]}
               onClick={(event) => {
                 // The wrapper is not a button, but the canvas listens for
                 // clicks to dismiss menus; keep the action from selecting too.
@@ -574,13 +573,24 @@ export function AssetRow({
         className="asset-row-more"
         aria-haspopup="menu"
         aria-label={`More actions for ${asset.label}`}
-        title="More actions"
+        data-hint={TERM_HINTS.moreActions}
         onClick={onOpenMenu}
       >
         <MoreIcon />
       </button>
     </div>
   );
+}
+
+/** The admin rows say what they are for. Other rows give the full name, which
+ * the rail cuts short, and what the status means. */
+function rowHint(asset: WorkspaceAsset): string {
+  const fixed = TERM_HINTS[asset.kind as keyof typeof TERM_HINTS];
+  if (fixed) {
+    return fixed;
+  }
+  const status = asset.status ? STATUS_HINTS[asset.status] : undefined;
+  return [asset.label, asset.description, status].filter(Boolean).join(". ");
 }
 
 /** A run's or report's second line. Other assets keep their description. */

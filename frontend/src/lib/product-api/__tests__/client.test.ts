@@ -14,6 +14,29 @@ import {
 import type { WorkspaceAsset } from "../types";
 
 describe("product API client mappers", () => {
+  it("sends the graph with a new run, without which it cannot start", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ run_id: "r", workspace_id: "w", workflow_mode: "agentic", status: "queued" })
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await createProductAPIClient("http://api.example").createWorkflowRun("w", {
+      workflowMode: "agentic",
+      stepLabels: ["Execution"],
+      graphProfileId: "g1",
+      requirementVersionId: "v1"
+    });
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+      graph_profile_id: "g1",
+      requirement_version_id: "v1"
+    });
+    // Without it the server treats this page as a stale copy.
+    expect(fetchMock.mock.calls[0][1].headers).toMatchObject({ "X-AGA-UI": "1" });
+    vi.unstubAllGlobals();
+  });
+
   it("creates workspaces through the product API", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
@@ -295,13 +318,13 @@ describe("product API client mappers", () => {
         label: "Development",
         // The profile name rarely matches the database it reaches, so the row
         // names the database too.
-        description: "local connection (unknown), customer_graph"
+        description: "customer_graph, not checked yet"
       },
       {
         id: "graph-profile-1",
         kind: "graph-profile",
         label: "CustomerGraph",
-        description: "Graph profile (active), customer_graph"
+        description: "In customer_graph"
       },
       {
         id: "requirements:workspace-1",
@@ -318,7 +341,7 @@ describe("product API client mappers", () => {
       {
         id: "run-1",
         kind: "run",
-        label: "Run run-1",
+        label: "Detailed analysis",
         description: "Running",
         status: "running"
       },
@@ -334,16 +357,16 @@ describe("product API client mappers", () => {
         // the only entry point to the catalog.
         id: "analysis-catalog:workspace-1",
         kind: "analysis-catalog",
-        label: "Analysis Catalog",
-        description: "Executions, epochs, comparison, and lineage"
+        label: "Analysis catalog",
+        description: "Search and compare past analyses"
       },
       {
         // FR-19..FR-26: likewise the only entry point for authoring and
         // reviewing use cases and templates.
         id: "use-cases:workspace-1",
         kind: "use-cases",
-        label: "Use Cases & Templates",
-        description: "Author, review, and version analysis templates"
+        label: "Use cases and templates",
+        description: "Reusable questions and settings"
       },
       {
         // FR-54: retention is an admin surface, so it is shown even when no
@@ -352,7 +375,7 @@ describe("product API client mappers", () => {
         id: "retention:workspace-1",
         kind: "retention",
         label: "Retention",
-        description: "Configure retention windows and preview a sweep"
+        description: "How long results are kept"
       }
     ]);
   });

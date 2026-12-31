@@ -12,7 +12,7 @@ export function buildAssetContextMenu({
   return [
     {
       id: "view-info",
-      label: "View Info",
+      label: "View info",
       onSelect: onViewInfo
     },
     {

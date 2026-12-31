@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState, type CSSProperties, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
+import { ACTION_HINTS, TERM_HINTS } from "@/lib/hints";
 import type {
   ConnectionProfileSummary,
   GraphProfileSummary,
@@ -20,25 +21,10 @@ interface QuickAnalysisOverlayProps {
   onSubmit: (input: QuickAnalysisInput) => Promise<void>;
 }
 
-const EXAMPLE_PROMPT =
-  "Which organizations are most central in the competitive network?";
-
-const textareaStyle: CSSProperties = {
-  width: "100%",
-  minHeight: 110,
-  resize: "vertical",
-  border: "1px solid var(--aga-border)",
-  borderRadius: 10,
-  background: "var(--aga-bg)",
-  color: "var(--aga-text)",
-  padding: "10px 12px",
-  font: "inherit"
-};
-
 /**
  * FR-73 Quick Analysis: a single natural-language prompt against a graph
- * profile runs the agentic pipeline once and produces a report — no manual
- * requirement / use-case / template approval. The run is created and started
+ * profile runs the agentic pipeline once and produces a report, with no
+ * requirement, use case or template to approve. The run is created and started
  * in one call; the shell then opens its run DAG.
  *
  * Uses the `connection-profile-overlay` form layout (grid + stacked labels)
@@ -89,9 +75,9 @@ export function QuickAnalysisOverlay({
   const submitDisabled = isRunning || !hasGraph || !hasPrompt;
 
   const disabledReason = !hasGraph
-    ? "Select a graph profile to run."
+    ? "Choose a graph."
     : !hasPrompt
-      ? "Enter a prompt to run."
+      ? "Type a question."
       : null;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -112,8 +98,7 @@ export function QuickAnalysisOverlay({
       >
         <header>
           <div>
-            <p className="muted">Run an analysis</p>
-            <h2>Quick Analysis</h2>
+            <h2>Ask a question</h2>
           </div>
           <button
             className="secondary-button"
@@ -125,29 +110,22 @@ export function QuickAnalysisOverlay({
           </button>
         </header>
 
-        <p className="muted">
-          Describe what you want to learn in plain English and pick a graph. The
-          agent pipeline runs end to end and produces a report — no manual
-          requirements, use cases, or templates to approve.
-        </p>
-
         {isDemo ? (
           <p className="error-text" role="alert">
-            Demo mode — no live database is connected, so this runs a simulated
-            workflow (no real analysis). To run for real, create a workspace and
-            connection profile, then discover a graph profile.
+            Sample data: this run is simulated. Create a workspace and connect a
+            database to analyze a real graph.
           </p>
         ) : null}
 
-        <label>
-          Graph profile
+        <label data-hint={TERM_HINTS.graphChoice}>
+          Graph
           <select
             value={graphProfileId}
             disabled={isRunning || graphProfiles.length === 0}
             onChange={(event) => setGraphProfileId(event.target.value)}
           >
             {graphProfiles.length === 0 ? (
-              <option value="">No graph profiles in this workspace</option>
+              <option value="">No graphs in this workspace</option>
             ) : null}
             {graphProfiles.map((profile) => (
               <option key={profile.graphProfileId} value={profile.graphProfileId}>
@@ -161,12 +139,11 @@ export function QuickAnalysisOverlay({
 
         {selectedProfile ? (
           <p className="muted" aria-live="polite" style={{ margin: 0 }}>
-            Runs against graph <strong>{selectedProfile.graphName}</strong> ·{" "}
-            {selectedProfile.vertexCollections.length} vertex /{" "}
+            {selectedProfile.vertexCollections.length} vertex and{" "}
             {selectedProfile.edgeCollections.length} edge collections
             {selectedConnection ? (
               <>
-                {" · database "}
+                {" in "}
                 <code>{selectedConnection.database}</code>
               </>
             ) : null}
@@ -174,26 +151,25 @@ export function QuickAnalysisOverlay({
         ) : null}
 
         <label>
-          Prompt
+          Question
           <textarea
             value={prompt}
-            placeholder={`e.g. ${EXAMPLE_PROMPT}`}
+            placeholder="Type a question in your own words"
             disabled={isRunning}
             rows={4}
-            style={textareaStyle}
             onChange={(event) => setPrompt(event.target.value)}
           />
         </label>
 
-        <label>
-          Workflow mode
+        <label data-hint={TERM_HINTS.workflowMode}>
+          How it runs
           <select
             value={workflowMode}
             disabled={isRunning}
             onChange={(event) => setWorkflowMode(event.target.value)}
           >
-            <option value="agentic">Agentic</option>
-            <option value="parallel_agentic">Parallel Agentic</option>
+            <option value="agentic">One analysis at a time</option>
+            <option value="parallel_agentic">Several analyses at once</option>
           </select>
         </label>
 
@@ -213,9 +189,9 @@ export function QuickAnalysisOverlay({
             className="primary-button"
             type="submit"
             disabled={submitDisabled}
-            title={disabledReason ?? "Run the analysis"}
+            data-hint={disabledReason ?? ACTION_HINTS["quick-analysis"]}
           >
-            {isRunning ? "Starting..." : "Run analysis"}
+            {isRunning ? "Starting" : "Get report"}
           </button>
         </div>
       </form>

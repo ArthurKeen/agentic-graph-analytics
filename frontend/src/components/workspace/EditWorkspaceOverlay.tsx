@@ -62,7 +62,7 @@ export function EditWorkspaceOverlay({
           Update the workspace metadata. Lifecycle changes (archive) use a separate
           action so audit history stays clean.
         </p>
-        <label>
+        <label data-hint="Who the analysis is for. Shown at the top of the page.">
           Customer name
           <input
             value={customerName}
@@ -78,7 +78,7 @@ export function EditWorkspaceOverlay({
             onChange={(event) => setProjectName(event.target.value)}
           />
         </label>
-        <label>
+        <label data-hint="For example dev or production.">
           Environment
           <input
             value={environment}
@@ -94,7 +94,7 @@ export function EditWorkspaceOverlay({
             onChange={(event) => setDescription(event.target.value)}
           />
         </label>
-        <label>
+        <label data-hint="Words to find the workspace by, separated by commas.">
           Tags
           <input
             value={tags}
@@ -120,7 +120,7 @@ export function EditWorkspaceOverlay({
             }
             onClick={() => void onSubmit(buildPatch())}
           >
-            {isSaving ? "Saving…" : "Save Changes"}
+            {isSaving ? "Saving…" : "Save changes"}
           </button>
         </div>
       </section>

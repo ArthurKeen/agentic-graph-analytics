@@ -190,10 +190,43 @@ export interface Finding {
   reportTitle: string;
 }
 
-/** Every report title starts "Analysis Report:", which says nothing in a list
- * of reports. */
+/** Report titles start "Analysis Report:" and then a use case code such as
+ * "UC-A01:". Neither says anything in a list of reports. */
 export function reportTitle(title: string): string {
-  return title.replace(/^analysis report:\s*/i, "") || title;
+  return title.replace(/^analysis report:\s*/i, "").replace(/^UC-\w+:\s*/i, "") || title;
+}
+
+/** Finding text without its Markdown marks: lists show it as plain text. */
+export function plainText(markdown: string): string {
+  return markdown.replace(/`([^`]*)`/g, "$1").replace(/\*\*([^*]+)\*\*/g, "$1");
+}
+
+/** The reason in an engine error, without the request it came from. The full
+ * text stays available on the step. */
+export function plainError(message: string): string {
+  if (/\b404\b.*\bfor url\b\S*\s*\S*\/v1\/[a-z_]+\/?$/im.test(message)) {
+    return "The analytics engine does not offer this algorithm.";
+  }
+  return message.replace(/\s*for url:?\s*\S+/gi, "").trim();
+}
+
+/** Not started first, since those wait for someone, then newest first. */
+export function newestFirst<T extends { startedAt?: string | null }>(runs: T[]): T[] {
+  return [...runs].sort((a, b) =>
+    (b.startedAt ?? "9999").localeCompare(a.startedAt ?? "9999")
+  );
+}
+
+/** The middle length of the finished runs, to say how long the next may take. */
+export function typicalRunMs(
+  runs: Array<{ status?: string; startedAt?: string | null; completedAt?: string | null }>
+): number | null {
+  const lengths = runs
+    .filter((run) => run.status === "completed")
+    .flatMap((run) => span(run.startedAt, run.completedAt) ?? [])
+    .filter((ms) => ms > 0)
+    .sort((a, b) => a - b);
+  return lengths.length > 0 ? lengths[Math.floor(lengths.length / 2)] : null;
 }
 
 /** The insights of a run's reports, most certain first. */
@@ -204,8 +237,10 @@ export function runFindings(reports: ReportBundle[]): Finding[] {
         .filter((section) => section.type === "insight")
         .map((section) => ({
           id: section.sectionId,
-          title: section.title,
-          description: String(section.content.description ?? section.content.text ?? ""),
+          title: plainText(section.title),
+          description: plainText(
+            String(section.content.description ?? section.content.text ?? "")
+          ),
           confidence:
             typeof section.content.confidence === "number"
               ? section.content.confidence
@@ -228,6 +263,24 @@ const ALGORITHM_NAMES: Record<string, string> = {
 
 export function algorithmName(algorithm: string): string {
   return ALGORITHM_NAMES[algorithm.toLowerCase()] ?? sentenceCase(algorithm);
+}
+
+/** How many analyses a run tried and how many of them failed. The step's own
+ * count comes first: older runs can miss an analysis in the
+ * catalog. */
+export function analysisTally(
+  dag: WorkflowDAGView,
+  executions: AnalysisExecution[]
+): { total: number; failed: number } {
+  const outputs = dag.nodes.find((node) => node.id === "execution")?.outputs;
+  const { total, failed } = outputs ?? {};
+  if (typeof total === "number" && typeof failed === "number") {
+    return { total, failed };
+  }
+  return {
+    total: executions.length,
+    failed: executions.filter((execution) => execution.status === "failed").length
+  };
 }
 
 export function executionDurationMs(execution: AnalysisExecution): number | null {

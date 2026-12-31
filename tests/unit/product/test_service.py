@@ -2996,6 +2996,58 @@ def test_record_workflow_analysis_executions_is_idempotent_by_job_id():
     assert first[0].metadata["gae_job_id"] == "gae-job-1"
 
 
+def test_analyses_that_share_an_engine_job_id_are_all_recorded():
+    """Every engine numbers its own jobs, so one run can hold job "2" twice."""
+
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
+    repository, service, _workspace, run = _catalog_service_fixture()
+
+    def result(job_id, algorithm, error=None):
+        now = datetime.now(timezone.utc)
+        return SimpleNamespace(
+            job=SimpleNamespace(
+                job_id=job_id,
+                template_name=f"{algorithm} template",
+                algorithm=algorithm,
+                result_collection=None,
+                result_count=0,
+                execution_time_seconds=1.0,
+                submitted_at=now,
+                started_at=now,
+                completed_at=now,
+                error_message=error,
+                metadata={},
+            ),
+            success=error is None,
+            results=[],
+            error=error,
+            warnings=[],
+            metrics={},
+        )
+
+    state = SimpleNamespace(
+        execution_results=[
+            result("2", "pagerank"),
+            result("0c4b", "betweenness", error="404"),
+            result("2", "label_propagation", error="no _key column"),
+        ],
+        templates=[],
+    )
+
+    first = service.record_workflow_analysis_executions(run.run_id, state)
+    second = service.record_workflow_analysis_executions(run.run_id, state)
+
+    assert [item.algorithm for item in first] == [
+        "pagerank",
+        "betweenness",
+        "label_propagation",
+    ]
+    assert second == []
+    assert len(repository.analysis_executions) == 3
+
+
 # ---------------------------------------------------------------------------
 # Use cases and analysis templates (FR-19..FR-26)
 # ---------------------------------------------------------------------------

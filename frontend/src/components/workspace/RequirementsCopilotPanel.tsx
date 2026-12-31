@@ -228,7 +228,7 @@ export function RequirementsCopilotPanel({
         </div>
       ) : (
         <>
-          <button
+          <button data-hint="Turn your answers into draft requirements."
             className="primary-button"
             type="button"
             disabled={isGeneratingDraft || isApprovingDraft}
@@ -237,8 +237,8 @@ export function RequirementsCopilotPanel({
             {isGeneratingDraft
               ? "Generating…"
               : interview.draftBrd
-                ? "Re-generate Draft"
-                : "Generate Draft"}
+                ? "Generate again"
+                : "Generate draft"}
           </button>
 
           {interview.draftBrd ? (
@@ -250,7 +250,7 @@ export function RequirementsCopilotPanel({
                     } — save before approving so v${nextAutoVersion} reflects them.`
                   : `Will be approved as Requirements v${nextAutoVersion}.`}
               </span>
-              <button
+              <button data-hint="Make this the version new runs use."
                 className="primary-button"
                 type="button"
                 disabled={isApprovingDraft || isGeneratingDraft || hasUnsavedAnswers}

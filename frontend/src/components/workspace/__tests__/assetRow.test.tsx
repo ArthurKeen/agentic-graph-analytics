@@ -64,7 +64,7 @@ describe("asset row", () => {
     const html = renderToStaticMarkup(
       AssetRow({
         asset: asset("run"),
-        actions: [{ label: "Start", onClick: vi.fn() }],
+        actions: [{ id: "start-run", label: "Start", onClick: vi.fn() }],
         onSelect: vi.fn(),
         onContextMenu: vi.fn(),
         onOpenMenu: vi.fn()
@@ -87,6 +87,7 @@ describe("the menu behind it", () => {
       health: null,
       auditEvents: [],
       workspaceActions: [],
+      analysisModes: [],
       hasGraphProfile: false,
       activeGraphProfileId: null,
       onOpenMenu: (next: ContextMenuState) => {

@@ -2043,14 +2043,20 @@ class ProductService(
     ) -> List[AnalysisExecution]:
         """Mirror an agent runner's execution results into the product catalog.
 
-        The method is idempotent by GAE job ID so a supervisor retry cannot
-        duplicate catalog rows.
+        The method is idempotent by GAE job ID, algorithm and template, so a
+        supervisor retry cannot duplicate catalog rows. The job ID alone is not
+        enough: every engine numbers its own jobs, and a run can use several
+        engines, so two analyses of one run can both be job "2".
         """
 
         run = self.repository.get_workflow_run(run_id)
         existing = self.repository.list_analysis_executions(run.workspace_id)
-        known_job_ids = {
-            str(item.metadata.get("gae_job_id"))
+        known_jobs = {
+            (
+                str(item.metadata.get("gae_job_id")),
+                item.algorithm,
+                item.template_name or "",
+            )
             for item in existing
             if item.run_id == run_id and item.metadata.get("gae_job_id")
         }
@@ -2064,7 +2070,10 @@ class ProductService(
             if job is None:
                 continue
             job_id = str(getattr(job, "job_id", "") or "")
-            if job_id and job_id in known_job_ids:
+            algorithm = str(getattr(job, "algorithm", "unknown") or "unknown")
+            template_name = str(getattr(job, "template_name", "") or "")
+            job_key = (job_id, algorithm, template_name)
+            if job_id and job_key in known_jobs:
                 continue
 
             template = next(
@@ -2094,7 +2103,7 @@ class ProductService(
 
             execution = self.record_analysis_execution(
                 run_id=run_id,
-                algorithm=str(getattr(job, "algorithm", "unknown") or "unknown"),
+                algorithm=algorithm,
                 status=(
                     AnalysisExecutionStatus.COMPLETED
                     if success
@@ -2103,7 +2112,7 @@ class ProductService(
                 template_id=(
                     run.template_ids[index] if index < len(run.template_ids) else None
                 ),
-                template_name=str(getattr(job, "template_name", "") or ""),
+                template_name=template_name,
                 use_case_id=getattr(template, "use_case_id", None),
                 parameters=dict(algorithm_params or {}),
                 graph_config=graph_config,
@@ -2140,7 +2149,7 @@ class ProductService(
             )
             recorded.append(execution)
             if job_id:
-                known_job_ids.add(job_id)
+                known_jobs.add(job_key)
 
         return recorded
 

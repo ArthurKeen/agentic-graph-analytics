@@ -1,12 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
+import {
+  ACTION_HINTS,
+  STATUS_HINTS,
+  TERM_HINTS,
+  algorithmHint
+} from "@/lib/hints";
 import {
   algorithmName,
+  analysisTally,
   executionDurationMs,
   formatDuration,
   isActiveRun,
+  plainError,
   reportTitle,
   runFindings,
   runTiming,
@@ -21,6 +29,7 @@ import type {
   WorkflowDAGView,
   WorkflowRunStatusView
 } from "@/lib/product-api/types";
+import { Term } from "./HintLayer";
 import { ChevronRightIcon, FileTextIcon } from "./icons";
 import { Fact, RunSteps, Time } from "./RunSteps";
 import { StatusBadge } from "./StatusBadge";
@@ -66,7 +75,9 @@ export function RunCanvas({
 }: RunCanvasProps) {
   const now = useNow(dagView.status === "running");
   const timing = runTiming(dagView, runStatus, now);
+  const duration = formatDuration(timing.durationMs);
   const findings = runFindings(reports);
+  const tally = analysisTally(dagView, executions);
   const isActive = isActiveRun(dagView.status);
   const isAgentic = ["agentic", "parallel_agentic"].includes(dagView.workflowMode);
   const errors = unique([...dagView.errors, ...(runStatus?.errors ?? [])]);
@@ -85,10 +96,11 @@ export function RunCanvas({
         <Fact label="Started">
           {timing.startedAt ? <Time value={timing.startedAt} /> : null}
         </Fact>
-        <Fact label={isActive ? "Running for" : "Duration"}>
-          {timing.durationMs !== null ? (
-            <span suppressHydrationWarning>{formatDuration(timing.durationMs)}</span>
-          ) : null}
+        <Fact
+          label={isActive ? "Running for" : "Duration"}
+          hint={isActive ? STATUS_HINTS.running : TERM_HINTS.runDuration}
+        >
+          {duration ? <span suppressHydrationWarning>{duration}</span> : null}
         </Fact>
       </dl>
 
@@ -114,6 +126,15 @@ export function RunCanvas({
           title="Finished with warnings"
           messages={unique(dagView.warnings)}
         />
+      ) : tally.failed > 0 && dagView.status === "completed" ? (
+        <RunAlert
+          tone="warning"
+          title={`${tally.failed} of ${tally.total} analyses failed`}
+          messages={["The findings below come only from the ones that worked."]}
+        />
+      ) : null}
+      {dagView.status === "running" ? (
+        <p className="run-note">You can leave this page. The run keeps going.</p>
       ) : null}
 
       <div className="run-body">
@@ -186,22 +207,32 @@ function RunAlert({
   );
 }
 
-function Findings({
+/** Findings as a list of links to the reports they come from. The run page and
+ * the start page both show them. */
+export function Findings({
   findings,
-  showReport,
+  title = "Findings",
+  source,
+  limit = FINDINGS_SHOWN,
+  showReport = false,
   onOpenReport
 }: {
   findings: Finding[];
-  showReport: boolean;
+  title?: string;
+  /** Where they come from, when the page does not already say. */
+  source?: ReactNode;
+  limit?: number;
+  showReport?: boolean;
   onOpenReport: (reportId: string) => void;
 }) {
   const [showAll, setShowAll] = useState(false);
-  const shown = showAll ? findings : findings.slice(0, FINDINGS_SHOWN);
+  const shown = showAll ? findings : findings.slice(0, limit);
 
   return (
-    <section aria-label="Findings">
+    <section aria-label={title}>
       <header className="run-section-head">
-        <h3>Findings</h3>
+        <h3>{title}</h3>
+        {source}
       </header>
       <ol className="finding-list">
         {shown.map((finding) => (
@@ -209,6 +240,7 @@ function Findings({
             <button
               type="button"
               className="finding"
+              data-hint="Open the report this comes from."
               onClick={(event) => {
                 event.stopPropagation();
                 onOpenReport(finding.reportId);
@@ -220,7 +252,9 @@ function Findings({
               ) : null}
               <span className="finding-meta">
                 {finding.confidence !== null ? (
-                  <span>{Math.round(finding.confidence * 100)}% confidence</span>
+                  <span data-hint={TERM_HINTS.confidence}>
+                    {Math.round(finding.confidence * 100)}% confidence
+                  </span>
                 ) : null}
                 {showReport ? <span>{finding.reportTitle}</span> : null}
               </span>
@@ -262,6 +296,7 @@ function Reports({
             <button
               type="button"
               className="report-link"
+              data-hint={ACTION_HINTS["view-report"]}
               onClick={(event) => {
                 event.stopPropagation();
                 onOpenReport(manifest.reportId);
@@ -298,36 +333,52 @@ function Analyses({ executions }: { executions: AnalysisExecution[] }) {
         <table className="run-table">
           <thead>
             <tr>
-              <th scope="col">Analysis</th>
-              <th scope="col">Algorithm</th>
+              <th scope="col">
+                <Term hint={TERM_HINTS.algorithm}>Analysis</Term>
+              </th>
               <th scope="col">Status</th>
               <th scope="col" className="number">
-                Results
+                <Term hint={TERM_HINTS.results}>Results</Term>
               </th>
               <th scope="col" className="number">
-                Time
+                <Term hint={TERM_HINTS.analysisTime}>Time</Term>
               </th>
             </tr>
           </thead>
           <tbody>
-            {executions.map((execution) => (
-              <tr key={execution.analysisExecutionId}>
-                <td>
-                  {execution.templateName || algorithmName(execution.algorithm)}
-                  {execution.errorMessage ? (
-                    <span className="run-table-error">{execution.errorMessage}</span>
-                  ) : null}
-                </td>
-                <td>{algorithmName(execution.algorithm)}</td>
-                <td>
-                  <StatusBadge status={execution.status} />
-                </td>
-                <td className="number">{execution.resultCount.toLocaleString("en-US")}</td>
-                <td className="number">
-                  {formatDuration(executionDurationMs(execution)) ?? "Not recorded"}
-                </td>
-              </tr>
-            ))}
+            {executions.map((execution) => {
+              const algorithm = algorithmName(execution.algorithm);
+              const failed = execution.status === "failed";
+              return (
+                <tr key={execution.analysisExecutionId}>
+                  <td>
+                    {execution.templateName ? reportTitle(execution.templateName) : algorithm}
+                    {/* Under the name, not beside it: two wide columns pushed
+                        the numbers off the page. */}
+                    {execution.templateName ? (
+                      <span className="run-table-sub">
+                        <Term hint={algorithmHint(execution.algorithm)}>{algorithm}</Term>
+                      </span>
+                    ) : null}
+                    {execution.errorMessage ? (
+                      <span className="run-table-error" data-hint={execution.errorMessage}>
+                        {plainError(execution.errorMessage)}
+                      </span>
+                    ) : null}
+                  </td>
+                  <td>
+                    <StatusBadge status={execution.status} />
+                  </td>
+                  <td className="number">
+                    {failed ? "None" : execution.resultCount.toLocaleString("en-US")}
+                  </td>
+                  <td className="number">
+                    {formatDuration(executionDurationMs(execution)) ??
+                      (failed ? "None" : "Not recorded")}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -336,9 +387,9 @@ function Analyses({ executions }: { executions: AnalysisExecution[] }) {
 }
 
 /** Placeholder with the run screen's own layout, so nothing jumps. */
-export function RunSkeleton() {
+export function RunSkeleton({ label = "Loading run" }: { label?: string }) {
   return (
-    <div className="run-skeleton" role="status" aria-label="Loading run">
+    <div className="run-skeleton" role="status" aria-label={label}>
       {[72, 48, 60, 54, 66].map((width) => (
         <span key={width} style={{ width: `${width}%` }} />
       ))}

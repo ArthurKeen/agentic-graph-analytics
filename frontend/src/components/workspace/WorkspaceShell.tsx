@@ -12,6 +12,8 @@ import { DeleteConnectionProfileConfirmationOverlay } from "./DeleteConnectionPr
 import { DeleteRunConfirmationOverlay } from "./DeleteRunConfirmationOverlay";
 import { DiscoverGraphProfileOverlay } from "./DiscoverGraphProfileOverlay";
 import { EditWorkspaceOverlay } from "./EditWorkspaceOverlay";
+import { HintLayer } from "./HintLayer";
+import { HomeCanvas } from "./HomeCanvas";
 import { FloatingDetailPanel } from "./FloatingDetailPanel";
 import { ImportWorkspaceBundleOverlay } from "./ImportWorkspaceBundleOverlay";
 import { UploadSourceDocumentOverlay } from "./UploadSourceDocumentOverlay";
@@ -21,20 +23,24 @@ import { StartRequirementsCopilotOverlay } from "./StartRequirementsCopilotOverl
 import { ThemeToggle } from "./ThemeToggle";
 import { WorkspaceCanvas } from "./WorkspaceCanvas";
 import { useWorkspaceData } from "./useWorkspaceData";
+import { buildAnalysisModes } from "./contextMenus/analysisModes";
 import { buildAssetMenuItems } from "./contextMenus/forAsset";
 import { buildWorkspaceActions } from "./contextMenus/canvas";
 import type { ContextMenuItem, ContextMenuState } from "./contextMenus/types";
 import type {
   ConnectionVerificationResult,
   GraphProfileSummary,
+  QuickAnalysisInput,
   RequirementInterview,
   RequirementVersion,
   WorkflowDAGNode,
   WorkflowRunStatusView,
+  WorkflowRunSummary,
   WorkspaceAsset,
   WorkspaceSummary
 } from "@/lib/product-api/types";
-import { resolveArtifactAsset } from "@/lib/product-api/client";
+import { graphTarget, resolveArtifactAsset } from "@/lib/product-api/client";
+import { TERM_HINTS } from "@/lib/hints";
 import { runAsset, withStatus } from "@/lib/runLabel";
 import { isActiveRun } from "@/lib/runView";
 
@@ -253,6 +259,7 @@ export function WorkspaceShell({
     [assets, publishedReportIds]
   );
 
+  const linkedRunRef = useRef<string | null>(initialRunId ?? null);
   useEffect(() => {
     const current = visibleAssets.find((asset) => asset.id === selectedAsset?.id);
     if (current) {
@@ -264,14 +271,16 @@ export function WorkspaceShell({
       return;
     }
 
-    const initialAsset =
-      visibleAssets.find((asset) => asset.id === initialRunId) ??
-      visibleAssets.find((asset) => asset.kind === "run") ??
-      visibleAssets[0] ??
-      null;
-    setSelectedAsset(initialAsset);
-    setSelectedStep(null);
-  }, [initialRunId, selectedAsset, visibleAssets]);
+    // A link to a run opens that run, once. Everything else starts at home.
+    const linked = visibleAssets.find((asset) => asset.id === linkedRunRef.current);
+    if (linked) {
+      linkedRunRef.current = null;
+    }
+    if (linked || selectedAsset) {
+      setSelectedAsset(linked ?? null);
+      setSelectedStep(null);
+    }
+  }, [selectedAsset, visibleAssets]);
 
   const dagView = useMemo(
     () => (selectedAsset?.kind === "run" ? dagByRunId[selectedAsset.id] ?? null : null),
@@ -474,6 +483,19 @@ export function WorkspaceShell({
     };
   }, [selectedRunId, selectedRunPresent, selectedRunIsActive, status]);
 
+  // The start page lists running work, so keep it current while there is some.
+  const watchesRuns =
+    selectedAsset === null &&
+    status === "ready" &&
+    assets.some((asset) => asset.kind === "run" && asset.status === "running");
+  useEffect(() => {
+    if (!watchesRuns) {
+      return;
+    }
+    const interval = setInterval(() => void runApiRef.current.refreshOverview(), 10000);
+    return () => clearInterval(interval);
+  }, [watchesRuns]);
+
   useEffect(() => {
     function closePanels(event: KeyboardEvent) {
       if (event.key !== "Escape") {
@@ -583,7 +605,7 @@ export function WorkspaceShell({
       void startWorkflowRun(asset.id)
         .then((workflowRun) => {
           setSelectedAsset(withStatus(asset, workflowRun.status));
-          setRunActionMessage(`Started run ${workflowRun.runId}.`);
+          setRunActionMessage("Run started.");
         })
         .catch((error) =>
           setRunActionErrorMessage(
@@ -790,11 +812,114 @@ export function WorkspaceShell({
     verifySelectedConnectionProfile
   ]);
 
+  const openAsset = (asset: WorkspaceAsset) => {
+    setSelectedAsset(asset);
+    setSelectedStep(null);
+  };
+  const openReport = (reportId: string) => {
+    const report = visibleAssets.find((asset) => asset.id === reportId);
+    if (report) {
+      openAsset(report);
+    }
+  };
+  const goHome = () => {
+    setSelectedAsset(null);
+    setSelectedStep(null);
+    setIsAssetInfoOpen(false);
+  };
+  const activeGraphProfileId =
+    activeGraphProfile?.graphProfileId ?? selectableGraphProfiles[0]?.graphProfileId ?? null;
+
+  /** Start a run, then show it. Every way to analyze that starts at once ends
+   * up here. */
+  const openStartedRun = (workflowRun: WorkflowRunSummary) =>
+    openAsset(
+      runAsset(
+        workflowRun,
+        activeGraphProfile
+          ? graphTarget(activeGraphProfile, activeConnectionProfile?.database)
+          : undefined
+      )
+    );
+
+  const askQuestion = async (input: QuickAnalysisInput) => {
+    setQuickAnalysisErrorMessage(null);
+    setIsRunningQuickAnalysis(true);
+    try {
+      const result = await quickAnalysis(input);
+      openStartedRun(result.workflowRun);
+      setShowQuickAnalysis(false);
+    } catch (error) {
+      setQuickAnalysisErrorMessage(
+        error instanceof Error ? error.message : "The analysis could not be started."
+      );
+    } finally {
+      setIsRunningQuickAnalysis(false);
+    }
+  };
+  const startAutonomous = async () => {
+    if (!activeGraphProfileId) {
+      setRunActionErrorMessage("Connect a database and discover a graph first.");
+      return;
+    }
+    setRunActionErrorMessage(null);
+    setIsStartingAutonomous(true);
+    try {
+      const result = await autonomousAnalysis({ graphProfileId: activeGraphProfileId });
+      openStartedRun(result.workflowRun);
+    } catch (error) {
+      setRunActionErrorMessage(
+        error instanceof Error ? error.message : "The analysis could not be started."
+      );
+    } finally {
+      setIsStartingAutonomous(false);
+    }
+  };
+
+  const analysisModes = buildAnalysisModes({
+    isStartingAutonomous: isStartingAutonomous,
+    onAutonomous: () => void startAutonomous(),
+    onQuick: () => {
+      setQuickAnalysisErrorMessage(null);
+      setShowQuickAnalysis(true);
+    },
+    // The Requirements Copilot interview, on the active graph.
+    onGuided: () => {
+      const graphAsset =
+        visibleAssets.find((asset) => asset.id === activeGraphProfileId) ??
+        visibleAssets.find((asset) => asset.kind === "graph-profile");
+      if (!graphAsset) {
+        setStartCopilotErrorMessage("Connect a database and discover a graph first.");
+        return;
+      }
+      setStartCopilotErrorMessage(null);
+      setPendingReopenVersion(null);
+      setPendingStartCopilot(graphAsset);
+    },
+    onDetailed: () => {
+      setCreateWorkflowRunErrorMessage(null);
+      setShowCreateWorkflowRun(true);
+    }
+  });
+
   return (
     <div className="workspace-shell" onClick={() => setMenu(null)}>
+      <HintLayer />
       {/* Fixed to the viewport rather than placed in the canvas header, so the
           toggle is reachable in every canvas state including the empty one. */}
       <ThemeToggle />
+      <button
+        className="help-button"
+        type="button"
+        aria-label="Help"
+        data-hint={TERM_HINTS.help}
+        onClick={(event) => {
+          event.stopPropagation();
+          setShowHelp(true);
+        }}
+      >
+        ?
+      </button>
       <DataSourceBanner
         status={status}
         errorMessage={errorMessage}
@@ -900,13 +1025,7 @@ export function WorkspaceShell({
           }
         }}
         onStartRun={requestStartRun}
-        onOpenReport={(reportId) => {
-          const report = visibleAssets.find((asset) => asset.id === reportId);
-          if (report) {
-            setSelectedAsset(report);
-            setSelectedStep(null);
-          }
-        }}
+        onOpenReport={openReport}
         onRequestPublishReport={(asset) => setPendingPublishReport(asset)}
         onRequestDeleteRun={(asset) => setPendingDeleteRun(asset)}
         onOpenMenu={setMenu}
@@ -914,68 +1033,57 @@ export function WorkspaceShell({
           setCreateConnectionErrorMessage(null);
           setShowCreateConnectionProfile(true);
         }}
-        onRequestQuickAnalysis={() => {
-          setQuickAnalysisErrorMessage(null);
-          setShowQuickAnalysis(true);
-        }}
-        isStartingAutonomousAnalysis={isStartingAutonomous}
-        onRequestAutonomousAnalysis={async () => {
-          const graphProfileId =
-            activeGraphProfile?.graphProfileId ??
-            selectableGraphProfiles[0]?.graphProfileId;
-          if (!graphProfileId) {
-            setRunActionErrorMessage(
-              "Connect to a database and discover a graph profile first."
-            );
-            return;
-          }
-          setRunActionErrorMessage(null);
-          setIsStartingAutonomous(true);
-          try {
-            const result = await autonomousAnalysis({ graphProfileId });
-            setSelectedAsset(runAsset(result.workflowRun.runId, result.workflowRun.status));
-            setSelectedStep(null);
-            setRunActionMessage(
-              `Started autonomous run ${result.workflowRun.runId}. It is planning the analyses now.`
-            );
-          } catch (error) {
-            setRunActionErrorMessage(
-              error instanceof Error
-                ? error.message
-                : "Failed to start the autonomous run"
-            );
-          } finally {
-            setIsStartingAutonomous(false);
-          }
-        }}
-        onRequestGuidedAnalysis={() => {
-          // Guided = Requirements Copilot interview, anchored on the active
-          // graph profile (fallback: first graph-profile asset).
-          const graphProfileAsset =
-            visibleAssets.find(
-              (asset) =>
-                asset.kind === "graph-profile" &&
-                asset.id === activeGraphProfile?.graphProfileId
-            ) ?? visibleAssets.find((asset) => asset.kind === "graph-profile");
-          if (!graphProfileAsset) {
-            setStartCopilotErrorMessage(
-              "Connect to a database and discover a graph profile first."
-            );
-            return;
-          }
-          setStartCopilotErrorMessage(null);
-          setPendingReopenVersion(null);
-          setPendingStartCopilot(graphProfileAsset);
-        }}
-        onRequestDetailedAnalysis={() => {
-          // Detailed = full multi-use-case workflow run.
-          setCreateWorkflowRunErrorMessage(null);
-          setShowCreateWorkflowRun(true);
-        }}
+        analysisModes={analysisModes}
+        onGoHome={goHome}
         activeGraphProfileId={overview?.workspace?.active_graph_profile_id ?? null}
         hasGraphProfile={selectableGraphProfiles.length > 0}
       />
       <WorkspaceCanvas
+        home={
+          <HomeCanvas
+            status={status}
+            graphName={
+              activeGraphProfile
+                ? graphDisplayName(activeGraphProfile, activeConnectionProfile?.database)
+                : null
+            }
+            runs={visibleAssets.filter((asset) => asset.kind === "run")}
+            reports={Object.values(reportById)}
+            connection={
+              visibleAssets.find((asset) => asset.kind === "connection-profile") ?? null
+            }
+            // Asking a question is the box itself.
+            otherModes={analysisModes.filter((mode) => mode.id !== "quick-analysis")}
+            isStarting={isRunningQuickAnalysis || isStartingAutonomous}
+            errorMessage={showQuickAnalysis ? null : quickAnalysisErrorMessage}
+            onAsk={(prompt) => {
+              if (activeGraphProfileId) {
+                void askQuestion({ graphProfileId: activeGraphProfileId, prompt });
+              }
+            }}
+            onOpenRun={openAsset}
+            onOpenReport={openReport}
+            onCreateWorkspace={() => {
+              setCreateWorkspaceErrorMessage(null);
+              setShowCreateWorkspace(true);
+            }}
+            onConnectDatabase={() => {
+              setCreateConnectionErrorMessage(null);
+              setShowCreateConnectionProfile(true);
+            }}
+            onDiscoverGraph={(asset) => {
+              setDiscoverGraphErrorMessage(null);
+              setPendingDiscoverGraph(asset);
+            }}
+          />
+        }
+        onGoHome={goHome}
+        parentRun={
+          reportBundle
+            ? visibleAssets.find((asset) => asset.id === reportBundle.manifest.runId) ?? null
+            : null
+        }
+        onOpenAsset={openAsset}
         selectedAsset={selectedAsset}
         selectedAssetActions={selectedAssetActions}
         selectedStep={selectedStep}
@@ -994,13 +1102,7 @@ export function WorkspaceShell({
         reportBundle={reportBundle}
         runReports={runReports}
         runLoadError={runLoadError}
-        onOpenReport={(reportId) => {
-          const report = visibleAssets.find((asset) => asset.id === reportId);
-          if (report) {
-            setSelectedAsset(report);
-            setSelectedStep(null);
-          }
-        }}
+        onOpenReport={openReport}
         dataErrorMessage={errorMessage}
         isVerifyingConnection={
           selectedAsset?.kind === "connection-profile" &&
@@ -1114,7 +1216,7 @@ export function WorkspaceShell({
                   .then((workflowRun) => {
                     setSelectedAsset(withStatus(selectedAsset, workflowRun.status));
                     setRunActionMessage(
-                      "Cancel requested — the run will stop after the current step finishes."
+                      "The run stops when its current step ends."
                     );
                   })
                   .catch((error) =>
@@ -1210,25 +1312,6 @@ export function WorkspaceShell({
         onGetRetentionPolicy={getRetentionPolicy}
         onSetRetentionPolicy={setRetentionPolicy}
         onApplyRetentionPolicy={applyRetentionPolicy}
-        onFitCanvas={() => {
-          setCanvasActionMessage("Fit All requested. The current workspace layout is already fit to visible assets.");
-        }}
-        onCenterCanvas={() => {
-          setCanvasActionMessage("Canvas centered on the selected workspace object.");
-        }}
-        onViewOperationalDAG={() => {
-          const runAsset =
-            selectedAsset?.kind === "run"
-              ? selectedAsset
-              : visibleAssets.find((asset) => asset.kind === "run") ?? null;
-          if (runAsset) {
-            setSelectedAsset(runAsset);
-            setSelectedStep(null);
-            setCanvasActionMessage(`Showing operational DAG for ${runAsset.label}.`);
-            return;
-          }
-          setCanvasActionMessage("No workflow run is available for an operational DAG view.");
-        }}
         onVerifyConnectionProfile={verifySelectedConnectionProfile}
         onRequestDiscoverGraph={(connectionProfileId) => {
           const connectionAsset = visibleAssets.find((asset) => asset.id === connectionProfileId);
@@ -1427,7 +1510,7 @@ export function WorkspaceShell({
       ) : null}
       {canvasActionMessage ? (
         <FloatingDetailPanel
-          title="Canvas View"
+          title="Workspace"
           stackIndex={2}
           onClose={() => setCanvasActionMessage(null)}
         >
@@ -1443,9 +1526,12 @@ export function WorkspaceShell({
             setCreateWorkflowRunErrorMessage(null);
             setIsCreatingWorkflowRun(true);
             try {
-              const result = await createWorkflowRun(input);
-              setSelectedAsset(runAsset(result.workflowRun.runId, result.workflowRun.status));
-              setSelectedStep(null);
+              const result = await createWorkflowRun({
+                ...input,
+                graphProfileId: activeGraphProfileId ?? undefined,
+                requirementVersionId: activeApprovedRequirementVersion?.requirementVersionId
+              });
+              openStartedRun(result.workflowRun);
               setShowCreateWorkflowRun(false);
             } catch (error) {
               setCreateWorkflowRunErrorMessage(
@@ -1473,38 +1559,20 @@ export function WorkspaceShell({
           isRunning={isRunningQuickAnalysis}
           errorMessage={quickAnalysisErrorMessage}
           onCancel={() => setShowQuickAnalysis(false)}
-          onSubmit={async (input) => {
-            setQuickAnalysisErrorMessage(null);
-            setIsRunningQuickAnalysis(true);
-            try {
-              const result = await quickAnalysis(input);
-              setSelectedAsset(runAsset(result.workflowRun.runId, result.workflowRun.status));
-              setSelectedStep(null);
-              setShowQuickAnalysis(false);
-              setRunActionMessage(
-                `Started quick analysis run ${result.workflowRun.runId}.`
-              );
-            } catch (error) {
-              setQuickAnalysisErrorMessage(
-                error instanceof Error ? error.message : "Failed to start quick analysis"
-              );
-            } finally {
-              setIsRunningQuickAnalysis(false);
-            }
-          }}
+          onSubmit={askQuestion}
         />
       ) : null}
       {runActionMessage || runActionErrorMessage || startingRunId || updatingStepId ? (
         <FloatingDetailPanel
-          title="Workflow Run"
+          title="Run"
           stackIndex={2}
           onClose={() => {
             setRunActionMessage(null);
             setRunActionErrorMessage(null);
           }}
         >
-          {startingRunId ? <p className="muted">Starting run {startingRunId}...</p> : null}
-          {updatingStepId ? <p className="muted">Updating step {updatingStepId}...</p> : null}
+          {startingRunId ? <p className="muted">Starting the run</p> : null}
+          {updatingStepId ? <p className="muted">Updating the step</p> : null}
           {runActionMessage ? <p className="success-text">{runActionMessage}</p> : null}
           {runActionErrorMessage ? <p className="error-text">{runActionErrorMessage}</p> : null}
         </FloatingDetailPanel>
@@ -1521,7 +1589,7 @@ export function WorkspaceShell({
       ) : null}
       {importWorkspaceMessage ? (
         <FloatingDetailPanel
-          title="Workspace Import"
+          title="Workspace import"
           stackIndex={2}
           onClose={() => setImportWorkspaceMessage(null)}
         >
@@ -1530,7 +1598,7 @@ export function WorkspaceShell({
       ) : null}
       {uploadDocumentMessage ? (
         <FloatingDetailPanel
-          title="Document Upload"
+          title="Document upload"
           stackIndex={2}
           onClose={() => setUploadDocumentMessage(null)}
         >
@@ -1837,7 +1905,7 @@ function FloatingExportStatusPanel({
   onClose: () => void;
 }) {
   return (
-    <FloatingDetailPanel title="Workspace Export" stackIndex={2} onClose={onClose}>
+    <FloatingDetailPanel title="Workspace export" stackIndex={2} onClose={onClose}>
       {message ? <p className="success-text">{message}</p> : null}
       {errorMessage ? <p className="error-text">{errorMessage}</p> : null}
       <p className="muted">
@@ -1845,6 +1913,13 @@ function FloatingExportStatusPanel({
       </p>
     </FloatingDetailPanel>
   );
+}
+
+/** "default" is the whole database, which its own name says better. */
+function graphDisplayName(profile: GraphProfileSummary, database?: string): string {
+  return profile.graphName && profile.graphName !== "default"
+    ? profile.graphName
+    : database || "your graph";
 }
 
 function DataSourceBanner({
@@ -1897,7 +1972,7 @@ function DataSourceBanner({
                   disabled={isSettingActiveGraphProfile}
                   onChange={(event) => onSelectActiveGraphProfile?.(event.target.value)}
                   aria-label="Active graph profile"
-                  title="Switch the graph profile that drives this workspace's analysis"
+                  data-hint={TERM_HINTS.activeGraph}
                 >
                   {/* Empty option lets the user observe (but not pick)
                        the case where the workspace has no explicit
@@ -1921,7 +1996,9 @@ function DataSourceBanner({
                   })}
                 </select>
               ) : (
-                <span className="data-source-banner-graph">{graphName}</span>
+                <span className="data-source-banner-graph" data-hint={TERM_HINTS.activeGraph}>
+                  {graphName}
+                </span>
               )}
               {databaseName && databaseName !== graphName ? (
                 <>
@@ -1947,8 +2024,7 @@ function DataSourceBanner({
   if (status === "loading") {
     return (
       <div className="data-source-banner data-source-banner-loading" role="status">
-        <strong>Loading…</strong>
-        <span>Fetching workspace from Product API</span>
+        <strong>Loading workspace</strong>
       </div>
     );
   }
@@ -1956,13 +2032,13 @@ function DataSourceBanner({
   if (status === "error") {
     return (
       <div className="data-source-banner data-source-banner-error" role="alert">
-        <strong>Error</strong>
+        <strong>Workspace not loaded</strong>
         {/* No longer says "Showing demo data": the loader now clears the
             fixtures on failure, so the panel is empty rather than populated
             with a workspace nobody created. Retrying happens automatically. */}
         <span>
-          {errorMessage ?? "Failed to load workspace from Product API"}. Your
-          workspace is not shown — nothing has been deleted. Retrying…
+          {errorMessage ?? "The workspace could not be loaded"}. Nothing has been
+          deleted. Trying again.
         </span>
         <button type="button" onClick={() => window.location.reload()}>
           Retry now
@@ -1973,14 +2049,10 @@ function DataSourceBanner({
 
   return (
     <div className="data-source-banner data-source-banner-demo" role="status">
-      <strong>Demo data</strong>
+      <strong>Sample data</strong>
       <span>
-        Product API has no workspaces yet, or this tab is showing a stale bundle. Hard-reload the
-        page (⌘⇧R) to fetch live data.
+        There is no workspace yet. What you see is an example.
       </span>
-      <button type="button" onClick={() => window.location.reload()}>
-        Reload
-      </button>
     </div>
   );
 }

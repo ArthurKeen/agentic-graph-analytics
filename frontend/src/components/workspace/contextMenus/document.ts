@@ -14,12 +14,12 @@ export function buildDocumentContextMenu({
   return [
     {
       id: "open-in-canvas",
-      label: "Open in Canvas",
+      label: "Open",
       onSelect: onOpenInCanvas
     },
     {
       id: "view-info",
-      label: "View Info",
+      label: "View info",
       onSelect: onViewInfo
     },
     {

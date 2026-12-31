@@ -1,5 +1,6 @@
 "use client";
 
+import { Term } from "./HintLayer";
 import { useEffect, useMemo, useState } from "react";
 import type {
   AnalysisCatalogView,
@@ -163,7 +164,7 @@ export function AnalysisCatalogCanvas({
           <section className="connection-profile-card">
             <h4>Executions</h4>
             <div className="catalog-filters">
-              <label>
+              <label data-hint="Show only analyses that used this algorithm.">
                 Algorithm
                 <select
                   value={filters.algorithm ?? ""}
@@ -182,7 +183,7 @@ export function AnalysisCatalogCanvas({
                   ))}
                 </select>
               </label>
-              <label>
+              <label data-hint="Show only analyses that ended this way.">
                 Status
                 <select
                   value={filters.status ?? ""}
@@ -198,7 +199,7 @@ export function AnalysisCatalogCanvas({
                   ))}
                 </select>
               </label>
-              <label>
+              <label data-hint="A named group of analyses, such as one quarter or one data load.">
                 Epoch
                 <select
                   value={filters.epochId ?? ""}
@@ -214,7 +215,7 @@ export function AnalysisCatalogCanvas({
                   ))}
                 </select>
               </label>
-              <label>
+              <label data-hint="Show only analyses newer than this.">
                 Started after
                 <input
                   type="date"
@@ -250,10 +251,10 @@ export function AnalysisCatalogCanvas({
                       <th scope="col">Compare</th>
                       <th scope="col">Algorithm</th>
                       <th scope="col">Status</th>
-                      <th scope="col">Epoch</th>
-                      <th scope="col">Results</th>
+                      <th scope="col"><Term hint="A named group of analyses, such as one quarter or one data load.">Epoch</Term></th>
+                      <th scope="col"><Term hint="Rows the algorithm wrote to its result collection.">Results</Term></th>
                       <th scope="col">Started</th>
-                      <th scope="col">Lineage</th>
+                      <th scope="col"><Term hint="The requirement, question and settings an analysis came from.">Lineage</Term></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -295,7 +296,7 @@ export function AnalysisCatalogCanvas({
                         <td>{execution.resultCount.toLocaleString()}</td>
                         <td>{execution.startedAt ?? "—"}</td>
                         <td>
-                          <button
+                          <button data-hint="Show the requirement, question and settings this came from."
                             type="button"
                             className="secondary-button"
                             onClick={() => showLineage(execution.analysisExecutionId)}
@@ -311,7 +312,7 @@ export function AnalysisCatalogCanvas({
             )}
 
             <div className="confirmation-actions">
-              <button
+              <button data-hint="Put the selected analyses side by side."
                 type="button"
                 className="primary-button"
                 // Comparison is relative to the first selection, so it needs
@@ -336,8 +337,8 @@ export function AnalysisCatalogCanvas({
                   <thead>
                     <tr>
                       <th scope="col">Execution</th>
-                      <th scope="col">Δ Results</th>
-                      <th scope="col">Δ Performance</th>
+                      <th scope="col"><Term hint="Difference in result rows between the analyses.">Δ Results</Term></th>
+                      <th scope="col"><Term hint="Difference in run time between the analyses.">Δ Performance</Term></th>
                     </tr>
                   </thead>
                   <tbody>

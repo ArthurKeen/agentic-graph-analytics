@@ -147,7 +147,7 @@ export function RetentionAdminCanvas({
 
         <div className="catalog-filters">
           {WINDOWS.map((window) => (
-            <label key={window.key} title={window.hint}>
+            <label key={window.key} data-hint={window.hint}>
               {window.label} (days)
               <input
                 type="number"
@@ -171,7 +171,7 @@ export function RetentionAdminCanvas({
         </p>
 
         <div className="confirmation-actions">
-          <button
+          <button data-hint="Save these limits. Nothing is deleted by saving."
             type="button"
             className="primary-button"
             disabled={isBusy}
@@ -184,7 +184,7 @@ export function RetentionAdminCanvas({
               }, "Retention policy saved.")
             }
           >
-            Save Policy
+            Save policy
           </button>
         </div>
       </section>
@@ -195,7 +195,7 @@ export function RetentionAdminCanvas({
           Preview first. Nothing is deleted until you confirm.
         </p>
         <div className="confirmation-actions">
-          <button
+          <button data-hint="List what would be deleted. Deletes nothing."
             type="button"
             className="secondary-button"
             disabled={isBusy}
@@ -207,7 +207,7 @@ export function RetentionAdminCanvas({
               }, "Preview complete.")
             }
           >
-            Preview Sweep (dry run)
+            Preview sweep
           </button>
         </div>
 
@@ -282,12 +282,12 @@ export function RetentionAdminCanvas({
                     </button>
                   </>
                 ) : (
-                  <button
+                  <button data-hint="Delete what the preview lists. You confirm first."
                     type="button"
                     className="secondary-button"
                     onClick={() => setConfirmingDelete(true)}
                   >
-                    Apply Sweep…
+                    Apply sweep…
                   </button>
                 )}
               </div>

@@ -14,6 +14,10 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
 `git log`.
 
 ### Added
+- The workspace opens on a start page. A new workspace gets its next setup step. One with a
+  graph gets a box to type a question in, what is running, the latest findings and recent
+  runs. `?runId=` still opens a run directly
+- Hint bubbles on hover or keyboard focus say what a control does or what a term means
 - A run's reports are saved with the run and listed under it. Runs started in the
   workspace used to discard their reports when they finished. Runs that finished before
   this change have no reports to recover
@@ -94,6 +98,13 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   start while other engines are up, on Arango Managed Platform
 
 ### Fixed
+- A run saves every analysis it tried. One was dropped when two engines gave their jobs the
+  same number, so a run with two failures showed one
+- A browser that stored the workspace page from a release before 3.1.0-8 kept showing it,
+  refresh included. The service now tells it to drop that page, so the new one appears on
+  the second visit
+- A run created with "Detailed" had no graph, so starting it always failed
+- Runs are named after their question, or how they were started, not after their ID
 - Opening any run but the newest showed no steps, and a running run's steps never updated
 - "Retry" on a finished agentic run did nothing. "Run again" now starts it, and clears the
   earlier steps, times and errors

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ACTION_HINTS } from "@/lib/hints";
 import type { ContextMenuState } from "./contextMenus/types";
 
 interface ContextMenuProps {
@@ -130,6 +131,7 @@ export function ContextMenu({ menu, onClose }: ContextMenuProps) {
           key={item.id}
           type="button"
           role="menuitem"
+          data-hint={item.hint ?? ACTION_HINTS[item.id]}
           data-danger={item.danger ? "true" : undefined}
           // A rule above the first item of each group. The canvas menu mixed
           // creation, workspace lifecycle, view controls and help as equals.

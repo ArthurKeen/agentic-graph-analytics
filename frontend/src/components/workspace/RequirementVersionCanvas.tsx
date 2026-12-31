@@ -85,7 +85,7 @@ export function RequirementVersionCanvas({
           <p className="muted">Requirements</p>
           <h3>Requirements</h3>
           <div className="requirement-version-selector">
-            <label htmlFor="requirement-version-select" className="muted">
+            <label data-hint="Older versions are read-only." htmlFor="requirement-version-select" className="muted">
               Version
             </label>
             <select
@@ -126,7 +126,7 @@ export function RequirementVersionCanvas({
         <div className="requirement-version-header-actions">
           <span data-status={status}>{statusLabel}</span>
           {isViewingActive ? (
-            <button
+            <button data-hint="Revise these answers. The current version is kept."
               className="primary-button"
               type="button"
               disabled={isStartingRequirementsCopilot}
@@ -136,10 +136,10 @@ export function RequirementVersionCanvas({
             >
               {isStartingRequirementsCopilot
                 ? "Starting..."
-                : `Reopen Copilot to Produce v${activeVersion.version + 1}`}
+                : `Revise as version ${activeVersion.version + 1}`}
             </button>
           ) : (
-            <button
+            <button data-hint="Show the version that new runs use."
               className="secondary-button"
               type="button"
               onClick={() => onSelectVersion(null)}

@@ -1,5 +1,6 @@
 "use client";
 
+import { Term } from "./HintLayer";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
   AnalysisCatalogView,
@@ -149,7 +150,7 @@ export function UseCaseTemplateCanvas({
       <section className="connection-profile-card">
         <h4>New Use Case</h4>
         <div className="catalog-filters">
-          <label>
+          <label data-hint="The question in a few words.">
             Title
             <input
               type="text"
@@ -160,7 +161,7 @@ export function UseCaseTemplateCanvas({
               }
             />
           </label>
-          <label>
+          <label data-hint="The kind of question this is.">
             Type
             <select
               value={newUseCase.useCaseType}
@@ -175,7 +176,7 @@ export function UseCaseTemplateCanvas({
               ))}
             </select>
           </label>
-          <label>
+          <label data-hint="How important the answer is.">
             Priority
             <select
               value={newUseCase.priority}
@@ -190,7 +191,7 @@ export function UseCaseTemplateCanvas({
               ))}
             </select>
           </label>
-          <button
+          <button data-hint="Save this question for later runs."
             type="button"
             className="primary-button"
             disabled={!newUseCase.title.trim()}
@@ -208,7 +209,7 @@ export function UseCaseTemplateCanvas({
               )
             }
           >
-            Add Use Case
+            Add use case
           </button>
         </div>
       </section>
@@ -226,7 +227,7 @@ export function UseCaseTemplateCanvas({
                   <th scope="col">Type</th>
                   <th scope="col">Priority</th>
                   <th scope="col">Status</th>
-                  <th scope="col">Origin</th>
+                  <th scope="col"><Term hint="Who or what wrote it.">Origin</Term></th>
                   <th scope="col">Review</th>
                 </tr>
               </thead>
@@ -284,7 +285,7 @@ export function UseCaseTemplateCanvas({
                       ) : (
                         <div className="catalog-row-actions">
                           {useCase.status !== "approved" ? (
-                            <button
+                            <button data-hint="Mark it as reviewed and ready to use."
                               type="button"
                               className="secondary-button"
                               onClick={() =>
@@ -299,7 +300,7 @@ export function UseCaseTemplateCanvas({
                             </button>
                           ) : null}
                           {useCase.status !== "rejected" ? (
-                            <button
+                            <button data-hint="Keep a record, but mark it as not to be used."
                               type="button"
                               className="secondary-button"
                               onClick={() =>
@@ -313,7 +314,7 @@ export function UseCaseTemplateCanvas({
                               Reject
                             </button>
                           ) : null}
-                          <button
+                          <button data-hint="Take it off the active list. The record is kept."
                             type="button"
                             className="secondary-button"
                             onClick={() =>
@@ -350,7 +351,7 @@ export function UseCaseTemplateCanvas({
               }
             />
           </label>
-          <label>
+          <label data-hint="The graph algorithm this template runs.">
             Algorithm
             <input
               type="text"
@@ -361,7 +362,7 @@ export function UseCaseTemplateCanvas({
               }
             />
           </label>
-          <button
+          <button data-hint="Save an algorithm with its settings."
             type="button"
             className="primary-button"
             disabled={!newTemplate.name.trim() || !newTemplate.algorithm.trim()}
@@ -372,7 +373,7 @@ export function UseCaseTemplateCanvas({
               ).then(() => setNewTemplate({ name: "", algorithm: "" }))
             }
           >
-            Add Template
+            Add template
           </button>
           <button
             type="button"
@@ -407,7 +408,7 @@ export function UseCaseTemplateCanvas({
           <button
             type="button"
             className="secondary-button"
-            title="Import a vertical project bundle (AdTech, clinical trials, OSINT) — see docs/vertical_project_bundle.md"
+            data-hint="Load ready-made use cases and templates for a field such as AdTech or clinical trials."
             onClick={() => {
               const input = document.createElement("input");
               input.type = "file";
@@ -457,9 +458,9 @@ export function UseCaseTemplateCanvas({
                 <tr>
                   <th scope="col">Name</th>
                   <th scope="col">Algorithm</th>
-                  <th scope="col">Version</th>
+                  <th scope="col"><Term hint="Approved templates are never changed. An edit makes a new version.">Version</Term></th>
                   <th scope="col">Status</th>
-                  <th scope="col">Parameters</th>
+                  <th scope="col"><Term hint="Settings passed to the algorithm, as JSON.">Parameters</Term></th>
                   <th scope="col">Actions</th>
                 </tr>
               </thead>
@@ -531,7 +532,7 @@ export function UseCaseTemplateCanvas({
                             Save Params
                           </button>
                           {template.status === "draft" ? (
-                            <button
+                            <button data-hint="Mark it as reviewed and ready to use."
                               type="button"
                               className="secondary-button"
                               onClick={() =>
@@ -545,7 +546,7 @@ export function UseCaseTemplateCanvas({
                               Approve
                             </button>
                           ) : null}
-                          <button
+                          <button data-hint="Show earlier versions."
                             type="button"
                             className="secondary-button"
                             onClick={() =>

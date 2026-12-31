@@ -18,9 +18,7 @@ interface BuildWorkspaceActionsArgs {
 }
 
 interface BuildCanvasViewMenuArgs {
-  onFitAll: () => void;
-  onCenterView: () => void;
-  onViewAsOperational: () => void;
+  onGoHome: () => void;
   onShowHelp: () => void;
 }
 
@@ -48,19 +46,19 @@ export function buildWorkspaceActions({
   const items: ContextMenuItem[] = [
     {
       id: "create-workspace",
-      label: "Create Workspace",
+      label: "Create workspace",
       group: "create",
       onSelect: onCreateWorkspace
     },
     {
       id: "create-connection-profile",
-      label: "Create Connection Profile",
+      label: "Create connection profile",
       group: "create",
       onSelect: onCreateConnectionProfile
     },
     {
       id: "create-workflow-run",
-      label: "Create Workflow Run",
+      label: "Create workflow run",
       group: "create",
       onSelect: onCreateWorkflowRun
     }
@@ -69,7 +67,7 @@ export function buildWorkspaceActions({
   if (onUploadDocument) {
     items.push({
       id: "upload-document",
-      label: "Upload Document",
+      label: "Upload document",
       group: "create",
       onSelect: onUploadDocument
     });
@@ -77,7 +75,7 @@ export function buildWorkspaceActions({
 
   items.push({
     id: "import-workspace",
-    label: "Import Workspace Bundle",
+    label: "Import workspace bundle",
     group: "create",
     onSelect: onImportWorkspace
   });
@@ -85,7 +83,7 @@ export function buildWorkspaceActions({
   if (onEditWorkspace) {
     items.push({
       id: "edit-workspace",
-      label: "Edit Workspace",
+      label: "Edit workspace",
       group: "workspace",
       onSelect: onEditWorkspace
     });
@@ -93,7 +91,7 @@ export function buildWorkspaceActions({
 
   items.push({
     id: "export-workspace",
-    label: "Export Workspace Bundle",
+    label: "Export workspace bundle",
     group: "workspace",
     onSelect: onExportWorkspace
   });
@@ -101,7 +99,7 @@ export function buildWorkspaceActions({
   if (onArchiveWorkspace) {
     items.push({
       id: "archive-workspace",
-      label: "Archive Workspace",
+      label: "Archive workspace",
       group: "workspace",
       danger: true,
       onSelect: onArchiveWorkspace
@@ -111,36 +109,21 @@ export function buildWorkspaceActions({
   return items;
 }
 
-/** Panning, zooming and help. These stay on the canvas: they act on the
- * view you right-clicked, so there is nowhere else they belong. */
+/** Where to go from here, whatever is open. */
 export function buildCanvasViewMenu({
-  onFitAll,
-  onCenterView,
-  onViewAsOperational,
+  onGoHome,
   onShowHelp
 }: BuildCanvasViewMenuArgs): ContextMenuItem[] {
   return [
     {
-      id: "view-operational",
-      label: "View As Operational DAG",
+      id: "go-home",
+      label: "Go to home",
       group: "view",
-      onSelect: onViewAsOperational
-    },
-    {
-      id: "fit-all",
-      label: "Fit All",
-      group: "view",
-      onSelect: onFitAll
-    },
-    {
-      id: "center-view",
-      label: "Center View",
-      group: "view",
-      onSelect: onCenterView
+      onSelect: onGoHome
     },
     {
       id: "show-help",
-      label: "Show Workspace Help",
+      label: "Show workspace help",
       group: "help",
       onSelect: onShowHelp
     }

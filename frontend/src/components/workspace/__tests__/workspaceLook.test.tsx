@@ -3,13 +3,29 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { GraphProfileCanvas } from "../GraphProfileCanvas";
-import { runLabel } from "@/lib/runLabel";
+import { runLabel, runName } from "@/lib/runLabel";
 import type { GraphProfileSummary } from "@/lib/product-api/types";
 
 describe("run labels", () => {
   it("shortens a generated id and leaves any other id alone", () => {
     expect(runLabel("run-2e0fa8a9-13ad-41a5-8b5e-24fbb6118f58")).toBe("Run 2e0fa8a9");
     expect(runLabel("run-1")).toBe("Run run-1");
+  });
+});
+
+describe("run names", () => {
+  const run = { runId: "run-1", status: "completed", workflowMode: "agentic" };
+
+  it("say what the run was for", () => {
+    expect(runName({ ...run, metadata: { origin: "quick_prompt", prompt: "Who leads?" } })).toBe(
+      "Who leads?"
+    );
+    expect(runName({ ...run, metadata: { origin: "autonomous" } })).toBe("Autonomous analysis");
+    expect(runName(run)).toBe("Detailed analysis");
+  });
+
+  it("fall back to the id when nothing else is known", () => {
+    expect(runName({ runId: "run-1", status: "queued" })).toBe("Run run-1");
   });
 });
 
