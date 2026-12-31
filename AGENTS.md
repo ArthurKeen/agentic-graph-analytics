@@ -5,10 +5,11 @@ Working rules for anyone — human or agent — changing this repo.
 ## Engineering rules
 
 <!-- shared-engineering-rules -->
-Shared across the Arango tooling estate. Agents that read `AGENTS.md` (Claude
-Code, Codex) get these; Cursor reads `.cursor/rules/` instead, so where this repo
-also has `.cursor/rules/*.mdc` covering the same ground, **both copies are
-tracked — change a rule in both places.**
+Shared across the Arango tooling estate. Codex and Cursor read `AGENTS.md`
+directly. Claude Code loads `CLAUDE.md`, so a local `CLAUDE.md` must contain the
+line `@AGENTS.md` for these rules to reach it. `.cursor/rules/` holds what this
+file does not: the PRD workflow (`workflow.mdc`) and the workspace interaction
+rules (`ui-architecture.mdc`). Keep each rule in one place.
 
 ### Read before write
 Match the codebase, don't fight it. Before writing anything, search for how it is
@@ -106,6 +107,10 @@ descriptive messages (`fix(curation): atomic reparent endpoint`), not "updates" 
 "wip".
 
 ## Arango UI design rules
+
+These cover how the interface looks. For how it behaves — where actions live, how
+objects open, how destructive actions are confirmed — read
+`.cursor/rules/ui-architecture.mdc` before changing `frontend/src/components/`.
 
 All interfaces must match the ArangoDB web platform (Agentic AI Suite, chat,
 GraphRAG). The values below are the tokens in `frontend/src/app/styles.css`, which is

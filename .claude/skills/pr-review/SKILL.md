@@ -67,9 +67,9 @@ Re-run every finding before you post it.
 
 ## This repo's shape — read before anything
 
-- **PRs live on `arango-solutions-org/agentic-graph-analytics`.** Older docs and
-  `CLAUDE.md` may say `arango-solutions/…`; the remote is authoritative. Pass
-  `--repo` to every `gh` call.
+- **PRs live on `arango-solutions-org/agentic-graph-analytics`.** Older docs may
+  say `arango-solutions/…`; the remote is authoritative. Pass `--repo` to every
+  `gh` call.
 - **The repo is PUBLIC.** A secret in a diff is published the moment it merges,
   retroactively. `.env` is gitignored and holds live ArangoDB, OpenAI, Anthropic
   and GAE credentials — check any new file, fixture, test or doc for them.
@@ -88,9 +88,10 @@ Re-run every finding before you post it.
   --ignore-missing-imports || true` — the `|| true` means **mypy can never fail
   CI**. `flake8` hard-fails only on `E9,F63,F7,F82`; its complexity/line-length
   pass is `--exit-zero`. `black --check` and both flake8 passes cover **only
-  `graph_analytics_ai` and `tests`**, so `scripts/` (16 modules), `frontend/`
-  and the four repo-root `.py` files are outside every Python gate. Findings
-  cluster there, and a green CI says less than it appears to.
+  `graph_analytics_ai` and `tests`**, so `scripts/` and the repo-root `.py`
+  files are outside every Python gate. **CI does not run the frontend at all**:
+  no typecheck, no vitest, no build. Findings cluster there, and a green CI says
+  less than it appears to.
 - **A stacked PR is the sharpest trap here, and it has two edges.** CI is
   `pull_request: branches: [main, develop]`, so a PR based on another feature
   branch **gets no checks at all** — `gh pr checks` says "no checks reported"
@@ -163,7 +164,8 @@ cd $W
 # confirm the worktree's source is the one imported — the venv is an editable
 # install pointing at the MAIN checkout, so this is not optional
 PYTHONPATH=$W $V/python -c 'import graph_analytics_ai as g; print(g.__file__)'   # must be under $W
-PYTHONPATH=$W $V/python -m pytest tests/unit -q
+# the whole suite, as CI does; `tests/unit` alone misses 33 test files
+PYTHONPATH=$W $V/python -m pytest -q -rs
 $V/python -m black --check graph_analytics_ai tests
 $V/python -m flake8 graph_analytics_ai tests --count --select=E9,F63,F7,F82
 
@@ -173,8 +175,28 @@ $V/python -m flake8 graph_analytics_ai tests --max-complexity=10 --max-line-leng
 
 # frontend, if touched — borrow node_modules only if package-lock.json is unchanged
 ln -s $REPO/frontend/node_modules $W/frontend/node_modules
-cd $W/frontend && npx tsc --noEmit && npm test
+cd $W/frontend && npm run typecheck && npm test && npm run build
 ```
+
+**The database-backed tests skip themselves without a server**, about 80 of them,
+and the run still ends green. CI fails if any of them skip. Run them against a
+throwaway container whenever the PR touches storage, queries, export or MCP:
+
+```sh
+docker run -d --rm --name aga-pr-review-db -e ARANGO_ROOT_PASSWORD=test \
+  -p 127.0.0.1:18529:8529 arangodb:3.12.11
+until curl -fsS -u root:test http://127.0.0.1:18529/_api/version; do sleep 1; done
+curl -fsS -u root:test -X POST http://127.0.0.1:18529/_api/database -d '{"name":"aga_test"}'
+
+cd $W && ARANGO_TEST_URL=http://127.0.0.1:18529 ARANGO_TEST_USERNAME=root \
+  ARANGO_TEST_PASSWORD=test ARANGO_TEST_DB=aga_test PYTHONPATH=$W \
+  $V/python -m pytest -q -rs tests/catalog/test_storage.py tests/product/test_storage.py \
+  tests/test_queries_arango.py tests/test_export_arango.py \
+  tests/unit/test_mcp_tools.py tests/test_mcp_arango.py      # expect 0 skipped
+docker stop aga-pr-review-db
+```
+
+The file list is CI's; if `.github/workflows/ci.yml` names others, use those.
 
 CI runs Python **3.10, 3.11 and 3.12**; the local venv is 3.11 only. A
 version-sensitive change (typing syntax, stdlib behaviour) needs the matrix from
@@ -231,14 +253,15 @@ From `AGENTS.md`:
 - **Incremental over atomic.** One concern per PR; a reviewer should hold it in
   five minutes and roll it back alone.
 - **Modularity limits.** Source 1500 lines, tests 2000, config 500, docs 1000.
-  Scripts belong in `scripts/`, not the repo root — four root `.py` files
-  already violate this, so a PR adding a fifth is a finding.
+  Scripts belong in `scripts/`, not the repo root — `run_agentic_workflow.py`
+  and `validate_tests.py` already violate this, so a PR adding another is a
+  finding.
 - **PRD traceability.** A behaviour change names the requirement it implements
   (`FR-*` / `NFR-*`). If the PRD does not describe it, the PRD text goes in the
   same PR or the review raises it as a decision. Check `drift_alerts` before
-  calling something a new gap — a tracked gap is not a finding. Note that
-  `FR-65a`, `FR-65c` and `FR-67b` are cited in code but absent from the PRD, so
-  a dangling marker has precedent here and is worth grepping for.
+  calling something a new gap — a tracked gap is not a finding. Grep the PRD for
+  every marker the PR cites: `FR-65a` was cited in code for two months before
+  the PRD had it (added in #24, with `FR-65c` and `FR-67b`).
 - **Truthful outcomes (NFR-19).** A terminal failure must not be overwritten by
   a later non-terminal status; a result carrying an error is a failure whatever
   its status says; an unconfirmed success reports as *not* succeeded. This is
