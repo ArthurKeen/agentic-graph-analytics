@@ -4,6 +4,7 @@ HTML report formatter with embedded charts.
 Generates complete HTML reports with interactive Plotly charts.
 """
 
+from html import escape
 from typing import Dict, List, Optional, Any
 from datetime import datetime
 
@@ -106,6 +107,19 @@ class HTMLReportFormatter:
         html = ['        <section class="section executive-summary">']
         html.append("            <h2>Executive Summary</h2>")
         html.append(f'            <p class="summary-text">{report.summary}</p>')
+
+        left_out = report.metadata.get("analyses_left_out") or []
+        if left_out:  # FR-18a, as the Overview says in the other formats
+            html.append(
+                "            <p><strong>Planned but not run:</strong> this run reached "
+                "its limit on the number of analyses. To get these, ask for them in "
+                "another run:</p>"
+            )
+            html.append("            <ul>")
+            for item in left_out:
+                text = escape(f"{item['name']} (algorithm: {item['algorithm']})")
+                html.append(f"                <li>{text}</li>")
+            html.append("            </ul>")
 
         # Key stats
         result_count = report.dataset_info.get("result_count", 0)

@@ -384,6 +384,8 @@ class AgenticWorkflowRunner:
         """
         from pathlib import Path
 
+        from ..reporting.generator import ReportGenerator
+
         output_path = Path(output_dir)
         output_path.mkdir(parents=True, exist_ok=True)
 
@@ -406,6 +408,9 @@ class AgenticWorkflowRunner:
                 f.write(f"# {report.title}\n\n")
                 f.write(f"**Generated:** {report.generated_at}\n\n")
                 f.write(f"## Summary\n\n{report.summary}\n\n")
+                left_out = "\n".join(ReportGenerator.left_out_note(report)).strip()
+                if left_out:
+                    f.write(f"{left_out}\n\n")
 
                 if report.insights:
                     f.write(f"## Insights ({len(report.insights)})\n\n")

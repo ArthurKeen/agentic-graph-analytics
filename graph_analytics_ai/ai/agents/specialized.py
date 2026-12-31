@@ -969,6 +969,30 @@ Your goal: Execute analyses reliably and efficiently."""
             db_connection=db_connection,
         )
 
+    def _within_run_limit(self, message: AgentMessage, state: AgentState) -> list:
+        """The planned analyses this run executes; the rest are kept for the reports.
+
+        A request can name more analyses than a run may execute, and each one left
+        out must be visible to the person who asked (FR-18a).
+        """
+        max_executions = message.content.get(
+            "max_executions", AgentDefaults.MAX_EXECUTIONS
+        )
+        to_run = state.templates[:max_executions]
+        left_out = [
+            # A title can span lines, which would break the list it is shown in.
+            {"name": " ".join(t.name.split()), "algorithm": t.algorithm.algorithm.value}
+            for t in state.templates[len(to_run) :]
+        ]
+        state.metadata["analyses_left_out"] = left_out
+        if left_out:
+            self.log(
+                f"Run limit is {max_executions}; not running: "
+                + ", ".join(a["name"] for a in left_out),
+                "warning",
+            )
+        return to_run
+
     @handle_agent_errors
     def process(self, message: AgentMessage, state: AgentState) -> AgentMessage:
         """Execute analyses."""
@@ -977,11 +1001,7 @@ Your goal: Execute analyses reliably and efficiently."""
         if not state.templates:
             raise ValueError("Templates needed for execution")
 
-        # Execute templates (limited to first few for demo)
-        max_executions = message.content.get(
-            "max_executions", AgentDefaults.MAX_EXECUTIONS
-        )
-        templates_to_run = state.templates[:max_executions]
+        templates_to_run = self._within_run_limit(message, state)
 
         def cancelled() -> bool:
             return _is_cancel_requested(state.metadata.get("_cancel_token"))
@@ -1033,11 +1053,7 @@ Your goal: Execute analyses reliably and efficiently."""
         if not state.templates:
             raise ValueError("Templates needed for execution")
 
-        # Execute templates (limited to first few for demo)
-        max_executions = message.content.get(
-            "max_executions", AgentDefaults.MAX_EXECUTIONS
-        )
-        templates_to_run = state.templates[:max_executions]
+        templates_to_run = self._within_run_limit(message, state)
 
         # Execute templates concurrently, but BOUNDED (FR-27, NFR-19).
         #
@@ -1343,6 +1359,9 @@ Remember: Business stakeholders need insights they can act on immediately, not j
             )
             if resolved is not None:
                 use_case_context["use_case"] = resolved
+            use_case_context["analyses_left_out"] = state.metadata.get(
+                "analyses_left_out"
+            )
 
             report = self.generator.generate_report(result, context=use_case_context)
 
@@ -1575,6 +1594,9 @@ Remember: Business stakeholders need insights they can act on immediately, not j
             )
             if resolved is not None:
                 use_case_context["use_case"] = resolved
+            use_case_context["analyses_left_out"] = state.metadata.get(
+                "analyses_left_out"
+            )
 
             task = loop.run_in_executor(
                 None, self.generator.generate_report, result, use_case_context

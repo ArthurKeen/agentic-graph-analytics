@@ -135,6 +135,10 @@ class ReportGenerator:
                     }
                 )
 
+            report.metadata["analyses_left_out"] = list(
+                context.get("analyses_left_out") or []
+            )
+
             # FR-75: the analysis this report covers, and why it was chosen.
             # The caller resolves which use case the result belongs to; an
             # absent entry means it could not be resolved, and nothing is
@@ -302,6 +306,20 @@ class ReportGenerator:
             f"**Planned algorithm:** {', '.join(planned)}.{why} "
             f"{report.algorithm} ran instead."
         )
+
+    @staticmethod
+    def left_out_note(report: AnalysisReport) -> List[str]:
+        """List the planned analyses the run limit left out (FR-18a)."""
+        left_out = report.metadata.get("analyses_left_out") or []
+        if not left_out:
+            return []
+        return [
+            "",
+            "**Planned but not run:** this run reached its limit on the number of "
+            "analyses. To get these, ask for them in another run:",
+            "",
+            *(f"- {a['name']} (algorithm: {a['algorithm']})" for a in left_out),
+        ]
 
     @property
     def industry(self) -> str:
@@ -1845,6 +1863,7 @@ Provide ONLY the reformatted insights, nothing else."""
                 else "**Execution Time:** N/A"
             ),
             f"**Results:** {job.result_count or len(execution_result.results)} records",
+            *self.left_out_note(report),
             "",
             report.summary,
         ]

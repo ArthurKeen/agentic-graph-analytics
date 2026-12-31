@@ -98,6 +98,9 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   start while other engines are up, on Arango Managed Platform
 
 ### Fixed
+- A report lists the analyses that were planned but left out because the run reached its
+  limit (three by default). A request naming four algorithms used to run three without
+  saying so
 - Betweenness and label propagation failed on every run on the platform. Betweenness was
   sent to an address the engine does not have, and label propagation started from `_key`,
   which was never loaded. It now starts from `_id`, since keys can repeat across
