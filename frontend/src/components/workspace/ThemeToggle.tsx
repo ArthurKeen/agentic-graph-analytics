@@ -41,7 +41,7 @@ export function ThemeToggle() {
       className="theme-toggle"
       aria-pressed={isDark}
       aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-      title="Switch between light and dark mode. Your choice is remembered on this device."
+      data-hint={isDark ? "Switch to light mode." : "Switch to dark mode."}
       onClick={(event) => {
         event.stopPropagation();
         const next: Theme = isDark ? "light" : "dark";

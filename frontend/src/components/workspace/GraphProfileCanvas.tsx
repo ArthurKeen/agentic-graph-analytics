@@ -1,5 +1,6 @@
 "use client";
 
+import { ACTION_HINTS } from "@/lib/hints";
 import type {
   GraphProfileSummary,
   SchemaEscalation,
@@ -31,9 +32,10 @@ export function GraphProfileCanvas({
             className="primary-button"
             type="button"
             disabled={isStartingRequirementsCopilot}
+            data-hint={ACTION_HINTS["start-requirements-copilot"]}
             onClick={() => onStartRequirementsCopilot(graphProfile.graphProfileId)}
           >
-            {isStartingRequirementsCopilot ? "Starting..." : "Start Requirements Copilot"}
+            {isStartingRequirementsCopilot ? "Starting" : "Start requirements copilot"}
           </button>
         </div>
       </header>
@@ -46,11 +48,11 @@ export function GraphProfileCanvas({
 
       <div className="graph-profile-grid">
         <CollectionList
-          title="Vertex Collections"
+          title="Vertex collections"
           collections={graphProfile.vertexCollections}
         />
         <CollectionList
-          title="Edge Collections"
+          title="Edge collections"
           collections={graphProfile.edgeCollections}
         />
       </div>
@@ -80,7 +82,7 @@ export function GraphProfileCanvas({
       ) : null}
 
       <section className="graph-profile-card">
-        <h4>Edge Definitions</h4>
+        <h4>Edge definitions</h4>
         {graphProfile.edgeDefinitions.length > 0 ? (
           <pre>{JSON.stringify(graphProfile.edgeDefinitions, null, 2)}</pre>
         ) : (
@@ -147,7 +149,7 @@ function describeTrigger(trigger: SchemaEscalationTrigger): string {
 export function SchemaEscalationCard({ escalation }: { escalation: SchemaEscalation }) {
   return (
     <section className="graph-profile-card">
-      <h4>Schema Mapping</h4>
+      <h4>Schema mapping</h4>
       <ul>
         {escalation.triggers.map((trigger, index) => (
           <li key={index}>{describeTrigger(trigger)}</li>
@@ -178,14 +180,14 @@ function ShardingBadge({ sharding }: { sharding: ShardingProfile }) {
       className={
         sharding.isMultitenant ? "sharding-badge is-multitenant" : "sharding-badge"
       }
-      title={
+      data-hint={
         sharding.isMultitenant
-          ? `Sharded by ${sharding.tenantKey} — analyses may span tenants`
-          : "Deployment sharding profile"
+          ? `Sharded by ${sharding.tenantKey}. An analysis can span tenants.`
+          : "How the database spreads its data over servers."
       }
     >
       {label}
-      {sharding.isMultitenant ? ` · multi-tenant (${sharding.tenantKey})` : ""}
+      {sharding.isMultitenant ? `, multi-tenant (${sharding.tenantKey})` : ""}
     </span>
   );
 }
@@ -193,7 +195,7 @@ function ShardingBadge({ sharding }: { sharding: ShardingProfile }) {
 function ShardingCard({ sharding }: { sharding: ShardingProfile }) {
   return (
     <section className="graph-profile-card">
-      <h4>Sharding &amp; Tenancy</h4>
+      <h4>Sharding and tenants</h4>
       <dl className="detail-list detail-list--columns">
         <div>
           <dt>Deployment</dt>

@@ -855,6 +855,8 @@ async function requestJSON<T>(url: string, init: RequestInit): Promise<T> {
     headers: {
       Accept: "application/json",
       "Content-Type": "application/json",
+      // Tells the server this page is not a stale copy (byoc_app.py).
+      "X-AGA-UI": "1",
       ...init.headers
     }
   });
@@ -1284,7 +1286,8 @@ export function mapWorkflowRunSummary(raw: RawWorkflowRunSummary): WorkflowRunSu
     workflowMode: raw.workflow_mode,
     status: raw.status,
     startedAt: raw.started_at,
-    completedAt: raw.completed_at
+    completedAt: raw.completed_at,
+    metadata: raw.metadata
   };
 }
 
@@ -1391,6 +1394,19 @@ export function mapWorkspaceImportResult(
   };
 }
 
+/** The graph a run is about, worded the same wherever a run is made: rows name
+ * their graph once two of them differ. */
+export function graphTarget(profile: GraphProfileSummary, database?: string): string {
+  const graphName = profile.graphName || "all collections";
+  return database && database !== graphName ? `${graphName} in ${database}` : graphName;
+}
+
+const CONNECTION_STATES: Record<string, string> = {
+  success: "verified",
+  failed: "check failed",
+  unknown: "not checked yet"
+};
+
 export function workspaceAssetsFromOverview(overview: WorkspaceOverview): WorkspaceAsset[] {
   // A workspace can hold profiles across several databases, and every row that
   // does not name one forces the reader to open it to find out. Resolve the
@@ -1421,11 +1437,7 @@ export function workspaceAssetsFromOverview(overview: WorkspaceOverview): Worksp
     if (!graphProfile) {
       return "";
     }
-    const database = databaseFor(graphProfile.connectionProfileId);
-    const graphName = graphProfile.graphName || "all collections";
-    return database && database !== graphName
-      ? `${graphName} in ${database}`
-      : graphName;
+    return graphTarget(graphProfile, databaseFor(graphProfile.connectionProfileId));
   }
 
   const connectionProfileAssets = overview.latestConnectionProfiles.map((profile) => ({
@@ -1435,9 +1447,12 @@ export function workspaceAssetsFromOverview(overview: WorkspaceOverview): Worksp
     // The profile name is free text and frequently is not the database name —
     // "addtech-prod-demo" points at "addtech-knowledge-graph" — so the row has
     // to say which database it actually reaches.
-    description: profile.database
-      ? `${profile.deploymentMode} connection (${profile.lastVerificationStatus}), ${profile.database}`
-      : `${profile.deploymentMode} connection (${profile.lastVerificationStatus})`
+    description: [
+      profile.database,
+      CONNECTION_STATES[profile.lastVerificationStatus] ?? profile.lastVerificationStatus
+    ]
+      .filter(Boolean)
+      .join(", ")
   }));
   const graphProfileAssets = overview.latestGraphProfiles.map((profile) => {
     const database = databaseFor(profile.connectionProfileId);
@@ -1447,9 +1462,7 @@ export function workspaceAssetsFromOverview(overview: WorkspaceOverview): Worksp
       // A database-scoped profile has no named graph; call it what the
       // active-graph selector calls it rather than rendering an empty label.
       label: profile.graphName || "all collections",
-      description: database
-        ? `Graph profile (${profile.status}), ${database}`
-        : `Graph profile (${profile.status})`
+      description: database && database !== profile.graphName ? `In ${database}` : "Graph"
     };
   });
   const documentAssets = overview.latestSourceDocuments.map((document) => ({
@@ -1528,13 +1541,19 @@ export function workspaceAssetsFromOverview(overview: WorkspaceOverview): Worksp
     ])
   );
 
-  const runAssets = overview.latestWorkflowRuns.map((run) => {
-    const target = runTargetByRunId.get(run.run_id);
-    return {
-      ...runAsset(run.run_id, run.status, target || undefined),
-      startedAt: run.started_at
-    };
-  });
+  const runAssets = overview.latestWorkflowRuns.map((run) =>
+    runAsset(
+      {
+        runId: run.run_id,
+        status: run.status,
+        workflowMode: run.workflow_mode,
+        metadata: run.metadata,
+        startedAt: run.started_at,
+        completedAt: run.completed_at
+      },
+      runTargetByRunId.get(run.run_id) || undefined
+    )
+  );
   const reportAssets = overview.latestReports.map((report) => {
     // A report carries no graph profile of its own, so its target is its run's.
     const target = report.run_id ? runTargetByRunId.get(report.run_id) : undefined;
@@ -1554,22 +1573,22 @@ export function workspaceAssetsFromOverview(overview: WorkspaceOverview): Worksp
   const analysisCatalogAsset: WorkspaceAsset = {
     id: `analysis-catalog:${overview.workspace.workspace_id}`,
     kind: "analysis-catalog" as const,
-    label: "Analysis Catalog",
-    description: "Executions, epochs, comparison, and lineage"
+    label: "Analysis catalog",
+    description: "Search and compare past analyses"
   };
 
   const useCaseAsset: WorkspaceAsset = {
     id: `use-cases:${overview.workspace.workspace_id}`,
     kind: "use-cases" as const,
-    label: "Use Cases & Templates",
-    description: "Author, review, and version analysis templates"
+    label: "Use cases and templates",
+    description: "Reusable questions and settings"
   };
 
   const retentionAsset: WorkspaceAsset = {
     id: `retention:${overview.workspace.workspace_id}`,
     kind: "retention" as const,
     label: "Retention",
-    description: "Configure retention windows and preview a sweep"
+    description: "How long results are kept"
   };
 
   return [
@@ -1688,6 +1707,8 @@ function createWorkflowRunPayload(
   return {
     workspace_id: workspaceId,
     workflow_mode: input.workflowMode,
+    graph_profile_id: input.graphProfileId,
+    requirement_version_id: input.requirementVersionId,
     steps,
     dag_edges: steps.slice(1).map((step, index) => ({
       from_step_id: steps[index].step_id,

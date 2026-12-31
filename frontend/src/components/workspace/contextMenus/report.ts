@@ -14,12 +14,12 @@ export function buildReportContextMenu({
   return [
     {
       id: "view-report",
-      label: "View Report",
+      label: "View report",
       onSelect: onViewReport
     },
     {
       id: "copy-report-id",
-      label: "Copy Report ID",
+      label: "Copy report ID",
       onSelect: onCopyReportId
     },
     {

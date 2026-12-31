@@ -44,21 +44,21 @@ export function ConnectionProfileCanvas({
       <section className="connection-profile-card">
         <div className="connection-profile-card-header">
           <h4>Connection Details</h4>
-          <button
+          <button data-hint="Check that the database can be reached with these credentials."
             className="primary-button"
             type="button"
             disabled={isVerifying}
             onClick={() => onVerify(connectionProfile.connectionProfileId)}
           >
-            {isVerifying ? "Verifying..." : "Verify Connection"}
+            {isVerifying ? "Verifying..." : "Verify connection"}
           </button>
-          <button
+          <button data-hint="Read the database's graphs and collections, so that one can be analyzed."
             className="secondary-button"
             type="button"
             disabled={isDiscovering}
             onClick={() => onDiscoverGraph(connectionProfile.connectionProfileId)}
           >
-            {isDiscovering ? "Discovering..." : "Discover Graph"}
+            {isDiscovering ? "Discovering..." : "Discover graph"}
           </button>
         </div>
         {/* Selecting a connection does not switch what the workspace analyses —
@@ -67,15 +67,12 @@ export function ConnectionProfileCanvas({
             said why. State the missing step rather than leaving it inferred. */}
         {graphProfileCount === 0 ? (
           <p className="muted" role="note">
-            No graph profile yet — <strong>Discover Graph</strong> to analyse
-            this database. Until then it cannot be selected as the workspace&apos;s
-            active graph.
+            Discover a graph to analyze this database.
           </p>
         ) : (
           <p className="muted">
-            {graphProfileCount} graph profile
-            {graphProfileCount === 1 ? "" : "s"} discovered. Switch the
-            workspace to one using the active-graph selector at the top.
+            {graphProfileCount} graph{graphProfileCount === 1 ? "" : "s"} found. Choose which one
+            to analyze at the top of the page.
           </p>
         )}
         <dl className="detail-list">
@@ -99,7 +96,7 @@ export function ConnectionProfileCanvas({
       </section>
 
       <section className="connection-profile-card">
-        <h4>Credential References</h4>
+        <h4>Credentials</h4>
         {secretRefKeys.length > 0 ? (
           <ul>
             {secretRefKeys.map((key) => (
@@ -122,7 +119,7 @@ export function ConnectionProfileCanvas({
             <dd>{verificationResult?.status ?? connectionProfile.lastVerificationStatus}</dd>
           </div>
           <div>
-            <dt>Last Verified</dt>
+            <dt>Last verified</dt>
             <dd>{verificationResult?.verifiedAt ?? connectionProfile.lastVerifiedAt ?? "Never"}</dd>
           </div>
           <div>

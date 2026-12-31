@@ -34,17 +34,17 @@ export function buildPipelineStepContextMenu({
   const items: ContextMenuItem[] = [
     {
       id: "view-step-details",
-      label: "View Step Details",
+      label: "View step details",
       onSelect: onViewStepDetails
     },
     {
       id: "copy-error",
-      label: "Copy Error",
+      label: "Copy error",
       onSelect: onCopyError
     },
     {
       id: "view-run-results",
-      label: "View Run Results",
+      label: "View run results",
       onSelect: onViewRunResults
     }
   ];
@@ -52,7 +52,7 @@ export function buildPipelineStepContextMenu({
     const isPaused = stepStatus === "paused";
     items.push({
       id: isPaused ? "resume-run" : "retry-run",
-      label: isPaused ? "Resume Run" : "Retry Run",
+      label: isPaused ? "Resume run" : "Retry run",
       onSelect: onRetryRun
     });
   }

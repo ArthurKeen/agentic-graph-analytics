@@ -6,6 +6,8 @@ export interface ContextMenuItem {
   primary?: boolean;
   /** Second line, for menus whose choices need telling apart. */
   description?: string;
+  /** Overrides the hint its id has in lib/hints.ts. */
+  hint?: string;
   disabled?: boolean;
   /** Which menu an item belongs to. The canvas menu was a flat list of
    * twelve mixing object creation, workspace lifecycle, view controls and

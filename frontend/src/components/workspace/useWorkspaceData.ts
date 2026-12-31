@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   connectionSecretRefs,
   createProductAPIClient,
+  graphTarget,
   workspaceAssetsFromOverview
 } from "@/lib/product-api/client";
 import { runAsset, withStatus } from "@/lib/runLabel";
@@ -255,26 +256,43 @@ interface WorkspaceDataResult extends WorkspaceDataState {
   ) => Promise<WorkflowStepUpdateResult>;
 }
 
+/** Before the first answer. Starting from the sample data showed everyone a
+ * workspace that is not theirs for as long as the first request took. */
+const EMPTY_STATE: WorkspaceDataState = {
+  assets: [],
+  connectionProfileById: {},
+  graphProfileById: {},
+  documentById: {},
+  dagByRunId: {},
+  recoveryActionsByRunId: {},
+  reportById: {},
+  overview: null,
+  health: null,
+  status: "loading"
+};
+
+const DEMO_STATE: WorkspaceDataState = {
+  assets: demoAssets,
+  connectionProfileById: {
+    [demoConnectionProfile.connectionProfileId]: demoConnectionProfile
+  },
+  graphProfileById: { [demoGraphProfile.graphProfileId]: demoGraphProfile },
+  documentById: { [demoSourceDocument.documentId]: demoSourceDocument },
+  dagByRunId: { [demoDag.runId]: demoDag },
+  recoveryActionsByRunId: { [demoDag.runId]: demoRecoveryActions(demoDag) },
+  reportById: { [demoReport.manifest.reportId]: demoReport },
+  overview: null,
+  health: null,
+  status: "demo"
+};
+
 export function useWorkspaceData({
   initialWorkspaceId,
   initialRunId,
   client
 }: UseWorkspaceDataArgs): WorkspaceDataResult {
   const apiClient = useMemo(() => client ?? createProductAPIClient(), [client]);
-  const [state, setState] = useState<WorkspaceDataState>({
-    assets: demoAssets,
-    connectionProfileById: {
-      [demoConnectionProfile.connectionProfileId]: demoConnectionProfile
-    },
-    graphProfileById: { [demoGraphProfile.graphProfileId]: demoGraphProfile },
-    documentById: { [demoSourceDocument.documentId]: demoSourceDocument },
-    dagByRunId: { [demoDag.runId]: demoDag },
-    recoveryActionsByRunId: { [demoDag.runId]: demoRecoveryActions(demoDag) },
-    reportById: { [demoReport.manifest.reportId]: demoReport },
-    overview: null,
-    health: null,
-    status: "demo"
-  });
+  const [state, setState] = useState<WorkspaceDataState>(EMPTY_STATE);
 
   // Bumping this re-runs the loader. Used by the auto-retry below and by any
   // caller that wants a full reload rather than refreshOverview()'s partial one.
@@ -306,9 +324,8 @@ export function useWorkspaceData({
         return;
       }
       if (!workspaceId) {
-        // No real workspaces in the Product API yet — fall back to the canned
-        // demo data the initial state was seeded with.
-        setState((current) => ({ ...current, status: "demo", errorMessage: undefined }));
+        // No workspaces yet: show sample data, labelled as such.
+        setState(DEMO_STATE);
         return;
       }
 
@@ -1227,6 +1244,14 @@ export function useWorkspaceData({
       : statefulDemoImportWorkspaceBundle(bundle);
   };
 
+  const targetOf = (graphProfileId?: string): string | undefined => {
+    const profile = graphProfileId ? state.graphProfileById[graphProfileId] : undefined;
+    return (
+      profile &&
+      graphTarget(profile, state.connectionProfileById[profile.connectionProfileId]?.database)
+    );
+  };
+
   const createWorkflowRun = async (
     input: CreateWorkflowRunInput
   ): Promise<CreateWorkflowRunResult> => {
@@ -1234,7 +1259,10 @@ export function useWorkspaceData({
     const result = isLive
       ? await apiClient.createWorkflowRun(workspaceId, input)
       : statefulDemoCreateWorkflowRun(workspaceId, input);
-    const asset = runAsset(result.workflowRun.runId, result.workflowRun.status);
+    const asset = runAsset(
+      result.workflowRun,
+      targetOf(input.graphProfileId)
+    );
 
     setState((current) => ({
       ...current,
@@ -1270,9 +1298,8 @@ export function useWorkspaceData({
           ]
         });
     const asset = runAsset(
-      result.workflowRun.runId,
-      result.workflowRun.status,
-      state.graphProfileById[input.graphProfileId]?.graphName
+      result.workflowRun,
+      targetOf(input.graphProfileId)
     );
 
     setState((current) => ({
@@ -1309,9 +1336,8 @@ export function useWorkspaceData({
           ]
         });
     const asset = runAsset(
-      result.workflowRun.runId,
-      result.workflowRun.status,
-      state.graphProfileById[input.graphProfileId]?.graphName
+      result.workflowRun,
+      targetOf(input.graphProfileId)
     );
     setState((current) => ({
       ...current,

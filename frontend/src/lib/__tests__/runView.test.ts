@@ -1,12 +1,22 @@
 import { describe, expect, it } from "vitest";
-import type { ReportBundle, WorkflowDAGNode, WorkflowDAGView } from "@/lib/product-api/types";
+import type {
+  AnalysisExecution,
+  ReportBundle,
+  WorkflowDAGNode,
+  WorkflowDAGView
+} from "@/lib/product-api/types";
 import {
+  analysisTally,
   artifactSummary,
   formatDuration,
   runFindings,
   runTiming,
   sentenceCase,
-  stepLevels
+  stepLevels,
+  plainError,
+  plainText,
+  reportTitle,
+  typicalRunMs
 } from "../runView";
 
 function node(id: string, extra: Partial<WorkflowDAGNode> = {}): WorkflowDAGNode {
@@ -116,5 +126,47 @@ describe("runFindings", () => {
       report("r2", [["insight", "high", 0.9]])
     ]);
     expect(findings.map((f) => [f.title, f.reportTitle])).toEqual([["high", "r2"], ["low", "r1"]]);
+  });
+});
+
+describe("text people read at a glance", () => {
+  it("drops use case codes and Markdown marks", () => {
+    expect(reportTitle("Analysis Report: UC-A01: Central companies")).toBe("Central companies");
+    expect(plainText("`Berkshire` leads **both** lists")).toBe("Berkshire leads both lists");
+  });
+
+  it("says what an engine error means instead of showing its request", () => {
+    expect(
+      plainError("404 Client Error: Not Found for url: https://h/gral/x1/v1/betweenness")
+    ).toBe("The analytics engine does not offer this algorithm.");
+    // A missing job is a different fault.
+    expect(plainError("404 Client Error: Not Found for url: https://h/v1/jobs/7")).toBe(
+      "404 Client Error: Not Found"
+    );
+    expect(plainError("Out of memory")).toBe("Out of memory");
+  });
+
+  it("takes the middle run, so one stuck run does not set the estimate", () => {
+    const run = (minutes: number, status = "completed") => ({
+      status,
+      startedAt: "2026-12-31T10:00:00Z",
+      completedAt: new Date(Date.UTC(2026, 11, 31, 10, minutes)).toISOString()
+    });
+    expect(typicalRunMs([run(17), run(20), run(600), run(1, "failed")])).toBe(20 * 60000);
+    expect(typicalRunMs([])).toBeNull();
+  });
+});
+
+describe("analysisTally", () => {
+  const executions = [{ status: "completed" }, { status: "failed" }] as AnalysisExecution[];
+
+  it("trusts the step's count when the catalog misses an analysis", () => {
+    const view = dag([], []);
+    view.nodes = [node("execution", { outputs: { total: 3, successful: 1, failed: 2 } })];
+    expect(analysisTally(view, executions)).toEqual({ total: 3, failed: 2 });
+  });
+
+  it("counts the recorded analyses when the step kept no count", () => {
+    expect(analysisTally(dag(["execution"], []), executions)).toEqual({ total: 2, failed: 1 });
   });
 });

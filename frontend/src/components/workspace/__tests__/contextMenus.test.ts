@@ -22,9 +22,7 @@ describe("workspace context menu builders", () => {
       onCreateWorkflowRun: noop,
       onExportWorkspace: noop,
       onImportWorkspace: noop,
-      onFitAll: noop,
-      onCenterView: noop,
-      onViewAsOperational: noop,
+      onGoHome: noop,
       onShowHelp: noop
     });
 
@@ -34,9 +32,7 @@ describe("workspace context menu builders", () => {
       "create-workflow-run",
       "import-workspace",
       "export-workspace",
-      "view-operational",
-      "fit-all",
-      "center-view",
+      "go-home",
       "show-help"
     ]);
   });
@@ -55,9 +51,7 @@ describe("workspace context menu builders", () => {
       onExportWorkspace: noop,
       onImportWorkspace: noop,
       onUploadDocument: noop,
-      onFitAll: noop,
-      onCenterView: noop,
-      onViewAsOperational: noop,
+      onGoHome: noop,
       onShowHelp: noop
     });
 
@@ -85,9 +79,7 @@ describe("workspace context menu builders", () => {
       onCreateWorkflowRun: noop,
       onExportWorkspace: noop,
       onImportWorkspace: noop,
-      onFitAll: noop,
-      onCenterView: noop,
-      onViewAsOperational: noop,
+      onGoHome: noop,
       onShowHelp: noop
     });
 
@@ -263,7 +255,7 @@ describe("workspace context menu builders", () => {
 
     const action = items.find((item) => item.id === "resume-run");
     expect(action).toBeDefined();
-    expect(action?.label).toBe("Resume Run");
+    expect(action?.label).toBe("Resume run");
     expect(items.map((item) => item.id)).not.toContain("retry-run");
   });
 
@@ -278,7 +270,7 @@ describe("workspace context menu builders", () => {
 
     const action = items.find((item) => item.id === "retry-run");
     expect(action).toBeDefined();
-    expect(action?.label).toBe("Retry Run");
+    expect(action?.label).toBe("Retry run");
     expect(items.map((item) => item.id)).not.toContain("resume-run");
   });
 });

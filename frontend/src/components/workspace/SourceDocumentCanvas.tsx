@@ -43,7 +43,7 @@ export function SourceDocumentCanvas({
         </div>
         <div className="workspace-header-actions">
           {canPromote ? (
-            <button
+            <button data-hint="Turn what was read from this document into requirements you can edit and approve."
               type="button"
               className="primary-button"
               disabled={isPromotingRequirements}
@@ -54,7 +54,7 @@ export function SourceDocumentCanvas({
             >
               {isPromotingRequirements
                 ? "Creating draft…"
-                : "Create Requirements Draft"}
+                : "Create requirements draft"}
             </button>
           ) : null}
           <span>{document.storageMode}</span>

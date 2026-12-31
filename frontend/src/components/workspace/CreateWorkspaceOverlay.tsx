@@ -30,7 +30,7 @@ export function CreateWorkspaceOverlay({
           Create product metadata for a customer graph. Connection profiles, graph profiles,
           requirements, runs, and reports will attach to this workspace.
         </p>
-        <label>
+        <label data-hint="Who the analysis is for. Shown at the top of the page.">
           Customer name
           <input
             value={customerName}
@@ -46,7 +46,7 @@ export function CreateWorkspaceOverlay({
             onChange={(event) => setProjectName(event.target.value)}
           />
         </label>
-        <label>
+        <label data-hint="For example dev or production.">
           Environment
           <input
             value={environment}
@@ -62,7 +62,7 @@ export function CreateWorkspaceOverlay({
             onChange={(event) => setDescription(event.target.value)}
           />
         </label>
-        <label>
+        <label data-hint="Words to find the workspace by, separated by commas.">
           Tags
           <input
             value={tags}
@@ -99,7 +99,7 @@ export function CreateWorkspaceOverlay({
               })
             }
           >
-            {isCreating ? "Creating..." : "Create Workspace"}
+            {isCreating ? "Creating..." : "Create workspace"}
           </button>
         </div>
       </section>

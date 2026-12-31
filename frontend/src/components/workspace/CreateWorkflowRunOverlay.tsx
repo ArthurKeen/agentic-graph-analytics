@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { sentenceCase } from "@/lib/runView";
+import { TERM_HINTS } from "@/lib/hints";
 import type { CreateWorkflowRunInput } from "@/lib/product-api/types";
 
 interface CreateWorkflowRunOverlayProps {
@@ -66,7 +68,7 @@ export function CreateWorkflowRunOverlay({
   return (
     <div className="confirmation-backdrop" role="presentation">
       <section className="confirmation-overlay" aria-label="Create workflow run">
-        <h3>Create Workflow Run</h3>
+        <h3>Create a run</h3>
         <p className="muted">
           {isAgentic
             ? workflowMode === "parallel_agentic"
@@ -74,16 +76,16 @@ export function CreateWorkflowRunOverlay({
               : "Agents run the six steps below, one analysis at a time."
             : "A checklist for work done elsewhere. Creating it runs no analysis, and a step changes status only when someone updates it."}
         </p>
-        <label>
-          Workflow mode
+        <label data-hint={TERM_HINTS.workflowMode}>
+          How it runs
           <select
             value={workflowMode}
             disabled={isCreating}
             onChange={(event) => setWorkflowMode(event.target.value)}
           >
-            <option value="traditional">Traditional</option>
-            <option value="agentic">Agentic</option>
-            <option value="parallel_agentic">Parallel Agentic</option>
+            <option value="traditional">Checklist, no analysis</option>
+            <option value="agentic">One analysis at a time</option>
+            <option value="parallel_agentic">Several analyses at once</option>
           </select>
         </label>
 
@@ -93,12 +95,9 @@ export function CreateWorkflowRunOverlay({
             role="group"
             aria-label="Agentic canonical steps"
           >
-            <p className="muted">
-              These steps are fixed.
-            </p>
             <ol className="agentic-step-list">
               {CANONICAL_AGENTIC_STEP_LABELS.map((label) => (
-                <li key={label}>{label}</li>
+                <li key={label}>{sentenceCase(label)}</li>
               ))}
             </ol>
           </div>
@@ -129,7 +128,7 @@ export function CreateWorkflowRunOverlay({
               })
             }
           >
-            {isCreating ? "Creating..." : "Create Run"}
+            {isCreating ? "Creating" : "Create run"}
           </button>
         </div>
       </section>

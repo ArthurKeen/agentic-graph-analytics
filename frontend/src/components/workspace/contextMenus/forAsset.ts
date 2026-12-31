@@ -93,7 +93,7 @@ export function buildAssetMenuItems(
 
 /** Actions that earn a visible button.
  *
- * Copy-to-clipboard and view-nudge items stay accelerator-only: NFR-23 asks
+ * Copy-to-clipboard items stay accelerator-only: NFR-23 asks
  * for the capabilities a requirement grants to be reachable, and "Copy ID"
  * grants none. Keeping them out is what stops the action bar turning into
  * the same undifferentiated list the canvas menu already is.
@@ -102,9 +102,7 @@ const ACCELERATOR_ONLY = new Set([
   "copy-id",
   "copy-run-id",
   "copy-report-id",
-  "copy-error",
-  "fit-all",
-  "center-view"
+  "copy-error"
 ]);
 
 export function visibleActions(items: ContextMenuItem[]): ContextMenuItem[] {

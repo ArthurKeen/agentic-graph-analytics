@@ -9,41 +9,34 @@ interface WorkspaceHelpOverlayProps {
 export function WorkspaceHelpOverlay({ onClose }: WorkspaceHelpOverlayProps) {
   return (
     <FloatingDetailPanel
-      title="Workspace Help"
+      title="Help"
       placement="viewportTopRight"
       stackIndex={1}
       onClose={onClose}
     >
       <div className="help-content">
-        <p>
-          The workspace keeps you on one stage. Select objects to inspect them;
-          right-click objects or the canvas to act.
-        </p>
         <dl className="detail-list">
           <div>
-            <dt>Left-click</dt>
-            <dd>Selects an asset or pipeline step and opens read-only details.</dd>
+            <dt>Home</dt>
+            <dd>Ask a question about your graph. The answer comes back as a report.</dd>
           </div>
           <div>
-            <dt>Right-click</dt>
-            <dd>Opens actions for the specific asset, step, or canvas.</dd>
+            <dt>Runs</dt>
+            <dd>One run for each analysis you start: what it found and the steps it took.</dd>
           </div>
           <div>
-            <dt>Canvas actions</dt>
+            <dt>Reports</dt>
+            <dd>What the runs wrote. Export one, or publish it to make it final.</dd>
+          </div>
+          <div>
+            <dt>Setup</dt>
+            <dd>Your databases and graphs, and how long results are kept.</dd>
+          </div>
+          <div>
+            <dt>Hints</dt>
             <dd>
-              Use canvas actions to create workflow runs, switch back to the
-              operational DAG, or export/import workspace metadata bundles.
-            </dd>
-          </div>
-          <div>
-            <dt>Esc</dt>
-            <dd>Closes open help and detail overlays.</dd>
-          </div>
-          <div>
-            <dt>Deep links</dt>
-            <dd>
-              Use <code>/workspace?workspaceId=...&amp;runId=...</code> to open a
-              workspace object without leaving the workspace route.
+              Rest the pointer on a control or an underlined word, or move to it with
+              Tab, to see what it does.
             </dd>
           </div>
         </dl>

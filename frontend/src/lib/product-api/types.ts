@@ -47,6 +47,7 @@ export interface WorkspaceAsset {
   status?: string;
   /** Runs: when it started, so a list of them can be told apart. */
   startedAt?: string | null;
+  completedAt?: string | null;
   /** Runs and reports: the graph they are about. */
   target?: string;
 }
@@ -778,6 +779,8 @@ export interface WorkflowRunSummary {
   status: string;
   startedAt?: string | null;
   completedAt?: string | null;
+  /** Holds what started the run, which is what it is named after. */
+  metadata?: Record<string, unknown>;
 }
 
 export interface WorkflowStepUpdateResult {
@@ -788,6 +791,9 @@ export interface WorkflowStepUpdateResult {
 export interface CreateWorkflowRunInput {
   workflowMode: string;
   stepLabels: string[];
+  /** What to analyze. A supervised run without it cannot start. */
+  graphProfileId?: string;
+  requirementVersionId?: string;
 }
 
 /**
@@ -870,6 +876,8 @@ export interface WorkspaceOverview {
      * could not say which database a run or its reports were about. */
     graph_profile_id?: string | null;
     started_at?: string | null;
+    completed_at?: string | null;
+    metadata?: Record<string, unknown>;
   }>;
   latestReports: Array<{
     report_id: string;
@@ -1300,6 +1308,7 @@ export interface RawWorkflowDAGView {
 }
 
 export interface RawWorkflowRunSummary {
+  metadata?: Record<string, unknown>;
   run_id: string;
   workspace_id: string;
   workflow_mode: string;

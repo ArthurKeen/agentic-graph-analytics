@@ -56,11 +56,10 @@ export function StartRequirementsCopilotOverlay({
       >
         <header>
           <div>
-            <p className="muted">Graph Profile</p>
             <h2>
               {basedOnVersion
-                ? `Reopen Requirements Copilot (v${basedOnVersion.version} → v${basedOnVersion.version + 1})`
-                : "Start Requirements Copilot"}
+                ? "Revise the requirements"
+                : "Answer a few questions"}
             </h2>
           </div>
           <button
@@ -75,20 +74,17 @@ export function StartRequirementsCopilotOverlay({
 
         {basedOnVersion ? (
           <p className="warning-text">
-            Your existing Requirements v{basedOnVersion.version} answers will be
-            pre-filled into this interview. On approve, a new
-            Requirements v{basedOnVersion.version + 1} is created and
-            v{basedOnVersion.version} is automatically marked
-            <strong> superseded</strong> (kept for history; it is not deleted).
+            Your answers from version {basedOnVersion.version} are filled in. Approving
+            creates version {basedOnVersion.version + 1} and keeps version{" "}
+            {basedOnVersion.version} for reference.
           </p>
         ) : (
           <p className="muted">
-            Start a schema-aware interview for {graphProfile.label}. The copilot will use
-            discovered collections and graph metadata to generate starter questions.
+            The questions come from what is in {graphProfile.label}.
           </p>
         )}
 
-        <label>
+        <label data-hint="The field you work in. It decides which questions are asked.">
           Domain
           <input
             placeholder="Clinical trials, AdTech, OSINT..."
@@ -96,8 +92,8 @@ export function StartRequirementsCopilotOverlay({
             onChange={(event) => updateField("domain", event.target.value)}
           />
         </label>
-        <label>
-          Created By
+        <label data-hint="Recorded as the author of the requirements.">
+          Your name
           <input
             value={form.createdBy}
             onChange={(event) => updateField("createdBy", event.target.value)}
@@ -116,7 +112,7 @@ export function StartRequirementsCopilotOverlay({
             Cancel
           </button>
           <button className="primary-button" type="submit" disabled={isStarting}>
-            {isStarting ? "Starting..." : "Start Session"}
+            {isStarting ? "Starting" : "Start"}
           </button>
         </div>
       </form>

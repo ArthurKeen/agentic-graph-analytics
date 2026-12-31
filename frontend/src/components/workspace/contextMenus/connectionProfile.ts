@@ -20,22 +20,22 @@ export function buildConnectionProfileContextMenu({
   return [
     {
       id: "open-in-canvas",
-      label: "Open in Canvas",
+      label: "Open",
       onSelect: onOpenInCanvas
     },
     {
       id: "verify-connection",
-      label: "Verify Connection",
+      label: "Verify connection",
       onSelect: onVerifyConnection
     },
     {
       id: "discover-graph",
-      label: "Discover Graph Profile",
+      label: "Discover graph",
       onSelect: onDiscoverGraph
     },
     {
       id: "view-info",
-      label: "View Info",
+      label: "View info",
       onSelect: onViewInfo
     },
     {
@@ -46,7 +46,7 @@ export function buildConnectionProfileContextMenu({
     {
       id: "delete-connection-profile",
       danger: true,
-      label: "Delete Connection Profile",
+      label: "Delete connection profile",
       onSelect: onDelete
     }
   ];

@@ -44,7 +44,7 @@ export function DynamicReportCanvas({ report, onExport }: DynamicReportCanvasPro
         <div className="report-canvas-header-actions">
           {onExport ? (
             <div className="report-export-actions" role="group" aria-label="Export report">
-              <button
+              <button data-hint="Download the report as a web page, charts included."
                 type="button"
                 className="button"
                 disabled={exportingFormat !== null}
@@ -52,7 +52,7 @@ export function DynamicReportCanvas({ report, onExport }: DynamicReportCanvasPro
               >
                 {exportingFormat === "html" ? "Exporting…" : "Export HTML"}
               </button>
-              <button
+              <button data-hint="Download the text, for a wiki or an editor."
                 type="button"
                 className="button"
                 disabled={exportingFormat !== null}

@@ -134,7 +134,9 @@
   --aga-shadow: 0 2px 8px rgb(0 0 0 / 45%);
 }
 
-.theme-toggle {
+/* The two page-level controls, together at the top right. */
+.theme-toggle,
+.help-button {
   position: fixed;
   top: 10px;
   right: 16px;
@@ -144,21 +146,17 @@
   display: grid;
   place-items: center;
   border: 1px solid var(--aga-border);
-  border-radius: 999px;
-  background: var(--aga-panel);
+  border-radius: 8px;
+  background: var(--aga-bg);
   color: var(--aga-text);
-  font-size: 14px;
-  line-height: 1;
+  font-weight: 500;
   cursor: pointer;
-  box-shadow: var(--aga-shadow);
 }
 
+.help-button { right: 56px; }
+
 .theme-toggle:hover,
-.theme-toggle:focus-visible {
-  border-color: var(--aga-accent);
-  background: var(--aga-hover);
-  outline: none;
-}
+.help-button:hover { background: var(--aga-hover); }
 
 * {
   box-sizing: border-box;
@@ -561,22 +559,212 @@ button {
   overflow-wrap: anywhere;
 }
 
-.lens-indicator {
+.breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 4px;
   color: var(--aga-muted);
-  font-size: 14px;
 }
 
-.help-button {
-  width: 32px;
-  height: 32px;
+.text-link {
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: none;
+  background: none;
+  color: var(--aga-accent);
+  cursor: pointer;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.text-link:hover { text-decoration: underline; }
+
+/* Hint bubbles (HintLayer). Dark on light and light on dark, so a bubble never
+ * reads as part of the page under it. */
+.hint-bubble {
+  position: fixed;
+  z-index: 200;
+  width: max-content;
+  max-width: min(280px, calc(100vw - 16px));
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--aga-text);
+  color: var(--aga-bg);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  box-shadow: 0 4px 6px -1px rgb(0 0 0 / 20%);
+}
+
+.term {
+  cursor: help;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+/* The start page */
+.home {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+  max-width: 1120px;
+}
+
+.home h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 28px;
+  letter-spacing: -0.45px;
+}
+
+.home-title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 36px;
+  letter-spacing: -0.75px;
+  overflow-wrap: anywhere;
+}
+
+.home-running {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 16px;
   border: none;
   border-radius: 8px;
-  background: none;
+  background: var(--aga-info-soft);
+  color: var(--aga-info);
+  cursor: pointer;
+  text-align: left;
+}
+
+.home-running + .home-running { margin-top: -24px; }
+
+.home-row-title {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-ask { display: grid; gap: 12px; }
+
+.home-ask textarea {
+  width: 100%;
+  margin-top: 4px;
+  padding: 12px 16px;
+  border: 1px solid var(--aga-border);
+  border-radius: 8px;
+  background: var(--aga-bg);
   color: var(--aga-text);
+  font: inherit;
+  font-size: 16px;
+  line-height: 24px;
+  resize: vertical;
+}
+
+.home-ask-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.home-examples { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.chip {
+  min-height: 28px;
+  padding: 4px 12px;
+  border: 1px solid var(--aga-border);
+  border-radius: 999px;
+  background: var(--aga-panel-raised);
+  color: var(--aga-text);
+  font-size: 13px;
+  line-height: 18px;
   cursor: pointer;
 }
 
-.help-button:hover { background: var(--aga-hover); }
+.chip:hover:not(:disabled) { background: var(--aga-hover); }
+.chip:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.home-typical { margin: 0; font-size: 13px; }
+.home-modes { display: grid; gap: 8px; }
+.report-link.home-mode { grid-template-columns: 112px minmax(0, 1fr) auto; }
+.report-link:disabled { opacity: 0.5; cursor: not-allowed; }
+.report-link.home-run { grid-template-columns: auto minmax(0, 1fr) auto; }
+.home-run > .icon[data-status="completed"] { color: var(--aga-success); }
+.home-run > .icon[data-status="failed"] { color: var(--aga-danger); }
+.home-run > .icon[data-status="running"] { color: var(--aga-info); }
+.home-run-text { display: grid; }
+
+.home-results { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; }
+
+@container (min-width: 800px) {
+  .home-results:has(.finding-list) {
+    grid-template-columns: minmax(0, 1fr) 336px;
+    gap: 40px;
+    align-items: start;
+  }
+}
+
+.setup-steps {
+  display: grid;
+  gap: 8px;
+  max-width: 640px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setup-steps li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--aga-border);
+  border-radius: 8px;
+}
+
+.setup-steps li[data-state="current"] {
+  border-color: var(--aga-accent);
+  background: var(--aga-panel-raised);
+}
+
+.setup-steps li[data-state="later"] strong { color: var(--aga-muted); }
+.setup-steps .icon { color: var(--aga-success); }
+.setup-steps strong { font-weight: 500; }
+.setup-number {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--aga-neutral-soft);
+  font-size: 13px;
+  font-weight: 500;
+}
+.setup-steps li[data-state="current"] .setup-number {
+  background: var(--aga-accent-fill);
+  color: var(--aga-accent-fill-text);
+}
+.setup-text { display: grid; }
+
+.rail-home { margin-bottom: 12px; }
+.rail-home .asset-row-main { grid-column: 1 / -1; }
+.rail-home strong { font-weight: 500; }
+
+.run-note { margin: 0 0 24px; color: var(--aga-muted); }
 
 /* FR-31a: read-only canonical-step preview rendered inside the
    Create Workflow Run overlay when "Agentic" is selected. The
@@ -790,7 +978,8 @@ button {
   white-space: nowrap;
 }
 
-.run-table-error { display: block; color: var(--aga-danger); font-size: 13px; }
+.run-table-sub { display: block; color: var(--aga-muted); font-size: 13px; }
+.run-table-error { display: block; width: fit-content; color: var(--aga-danger); font-size: 13px; }
 
 /* Steps: icon, title, time. The line between icons is the dependency. */
 .step { position: relative; }
@@ -1091,7 +1280,7 @@ button {
   gap: 4px 16px;
   min-height: 52px;
   /* Right: clear of the fixed .theme-toggle. */
-  padding: 8px 64px 8px 24px;
+  padding: 8px 104px 8px 24px;
   font-size: 14px;
   border-bottom: 1px solid var(--aga-border);
 }
@@ -1462,37 +1651,6 @@ button {
   padding: 12px;
 }
 
-.empty-canvas {
-  display: grid;
-  min-height: 60vh;
-  place-items: center;
-  text-align: center;
-}
-
-.empty-canvas-guide {
-  max-width: 560px;
-  text-align: left;
-  border: 1px solid var(--aga-border);
-  border-radius: 16px;
-  background: var(--aga-panel-soft);
-  padding: 24px 28px;
-}
-
-.empty-canvas-steps {
-  display: grid;
-  gap: 12px;
-  margin: 16px 0;
-  padding-left: 20px;
-}
-
-.empty-canvas-steps ul {
-  margin: 6px 0 0;
-  padding-left: 18px;
-  display: grid;
-  gap: 4px;
-  color: var(--aga-muted);
-}
-
 .floating-panel {
   position: absolute;
   top: 88px;
@@ -1773,8 +1931,12 @@ button {
   padding: 20px;
 }
 
-.confirmation-overlay h2 {
-  margin: 0 0 10px;
+.confirmation-overlay h2,
+.confirmation-overlay h3 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 28px;
 }
 
 .confirmation-overlay p {
@@ -1812,6 +1974,9 @@ button {
   margin: 0;
 }
 
+.confirmation-overlay label { margin-bottom: 16px; }
+
+.confirmation-overlay label,
 .connection-profile-overlay label {
   display: grid;
   gap: 6px;
@@ -1819,13 +1984,17 @@ button {
   font-size: 13px;
 }
 
-.connection-profile-overlay input,
-.connection-profile-overlay select {
+.confirmation-overlay :is(input, select, textarea),
+.connection-profile-overlay :is(input, select, textarea) {
+  width: 100%;
+  min-height: 36px;
   border: 1px solid var(--aga-border);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--aga-bg);
   color: var(--aga-text);
-  padding: 10px 12px;
+  font: inherit;
+  font-size: 14px;
+  padding: 8px 12px;
 }
 
 .connection-profile-overlay .checkbox-row {
@@ -2082,12 +2251,14 @@ button {
 
 .button:disabled { opacity: 0.5; cursor: not-allowed; }
 
+.button[data-primary="true"],
 .object-action[data-primary="true"] {
   border-color: var(--aga-accent-fill);
   background: var(--aga-accent-fill);
   color: var(--aga-accent-fill-text);
 }
 
+.button[data-primary="true"]:hover:not(:disabled),
 .object-action[data-primary="true"]:hover {
   border-color: var(--aga-accent-strong);
   background: var(--aga-accent-strong);
@@ -2203,7 +2374,8 @@ button {
   }
 
   /* Scrolls away with the bar it sits in, instead of covering the page. */
-  .theme-toggle { position: absolute; }
+  .theme-toggle,
+  .help-button { position: absolute; }
   .data-source-banner { order: 1; padding-left: 16px; }
   .workspace-canvas { order: 2; height: auto; overflow: visible; padding: 16px; }
   .asset-explorer { order: 3; height: auto; overflow: visible; }

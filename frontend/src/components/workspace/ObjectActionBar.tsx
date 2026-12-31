@@ -1,5 +1,6 @@
 "use client";
 
+import { ACTION_HINTS } from "@/lib/hints";
 import type { ContextMenuItem } from "./contextMenus/types";
 
 interface ObjectActionBarProps {
@@ -32,6 +33,7 @@ export function ObjectActionBar({ items, omitIds = [] }: ObjectActionBarProps) {
           key={item.id}
           type="button"
           className="object-action"
+          data-hint={item.hint ?? ACTION_HINTS[item.id]}
           data-danger={item.danger ? "true" : undefined}
           data-primary={item.primary ? "true" : undefined}
           onClick={(event) => {
