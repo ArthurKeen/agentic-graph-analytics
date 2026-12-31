@@ -1,6 +1,6 @@
 # Product Requirements Document: Agentic Graph Analytics UI
 
-**Version:** 0.8.12  
+**Version:** 0.8.13  
 **Date:** 2026-12-30  
 **Status:** Draft  
 **Target Release:** Product UI MVP  
@@ -14,6 +14,10 @@ annotation rather than rewritten — see the `(Since 0.8.1: ...)` note under 0.8
 the status note under 0.7. Rewriting an entry would falsify the record of what the
 version actually changed.*
 
+- **0.8.13 (2026-12-30)** — From accepted `/prd-sync` patches: FR-31a says cancel
+  also takes effect before each analysis and each retry. NFR-24's note says which
+  database a password-profile run uses, and its open question about the engine
+  address is answered (checked for `root` only). No requirement added.
 - **0.8.12 (2026-12-30)** — From accepted `/prd-sync` patches: FR-40 says a run
   must store its reports, NFR-21 that browsers must check for a new deployment, and
   FR-36's note that step details open in place. Menu names in FR-1, FR-75 and NFR-23,
@@ -1866,18 +1870,21 @@ older requirement, this section wins.
   done: starting a run records who started it (`STARTED_BY_KEY`,
   `graph_analytics_ai/product/service.py:1226`) and the supervisor opens the run's graph as
   that user (`open_as_platform_user`,
-  `graph_analytics_ai/product/agentic_run_supervisor.py:928`). (d) coded, not
-  yet verified on a platform: a platform-login run gets an engine login for its starter
+  `graph_analytics_ai/product/agentic_run_supervisor.py:930`). (d) coded, verified
+  on a platform for `root` only: a platform-login run gets an engine login for its starter
   (`_build_gae_connection`, `graph_analytics_ai/product/agentic_run_supervisor.py:947`;
   `get_platform_gae_connection`, `graph_analytics_ai/gae_connection.py:2208`), and its analyses
   load from, store in and read results from the profile's own database rather than the
-  deployment's `ARANGO_DATABASE`. Open question: nothing the platform documents says whether
-  `ARANGO_DEPLOYMENT_ENDPOINT` serves the engine API (`/gen-ai`, `/gral`) or only the
-  coordinators. Verifying a platform-login connection profile answers it without starting an
-  engine, because it lists the engines as the signed-in user (`_check_gae_access`,
-  `graph_analytics_ai/product/connections.py:470`). A run on a password profile still uses the
-  deployment's engine login. NFR-22's entrypoint check for `ARANGO_PASSWORD` stays until (d)
-  is verified.)*
+  deployment's `ARANGO_DATABASE`. `ARANGO_DEPLOYMENT_ENDPOINT` serves the engine API: a
+  platform-login run by `root` started engines and stored results in its own database on
+  2026-12-30. Not yet checked for a non-root user. Verifying a platform-login connection
+  profile lists the engines as the signed-in user, without starting one (`_check_gae_access`,
+  `graph_analytics_ai/product/connections.py:470`). A run on a password profile uses the
+  deployment's engine login on the profile's own database (`_create_agents`,
+  `graph_analytics_ai/ai/agents/runner.py:166`), and is refused before an engine starts if the
+  profile is for another cluster than `ARANGO_ENDPOINT` (`on_same_cluster`,
+  `graph_analytics_ai/product/agentic_run_supervisor.py:964`). NFR-22's entrypoint
+  check for `ARANGO_PASSWORD` stays until (d) is verified for a non-root user.)*
 - **NFR-24a (AMP access tokens):** In AMP mode the GAE client MUST obtain its access token
   from, in order, `ARANGO_GRAPH_TOKEN`, a per-user on-disk cache, then `oasisctl login` with
   `ARANGO_GRAPH_API_KEY_ID`/`ARANGO_GRAPH_API_KEY_SECRET`, and MUST cache every token it mints.
@@ -3332,8 +3339,10 @@ This mapping table lives in `graph_analytics_ai/product/workflow_layout.py`:
   `{run_id, status: "running"}` immediately. Always returns within
   ~200 ms regardless of LLM latency.
 - `POST /api/runs/{run_id}/cancel` (new): sets the run's
-  `CancelToken`. The runner observes it between steps; cancellation
-  is cooperative (no in-step interrupt).
+  `CancelToken`. The runner observes it between steps and, in the
+  execution step, before each analysis and each retry, because each
+  can start a billable engine. Cancellation is cooperative: the
+  analysis under way finishes and its engine is deleted.
 - `GET /api/runs/{run_id}/status` (new, lightweight): returns
   `{run_status, current_step_id, step_statuses, error_message}` so
   the UI poll is cheap. Existing `GET /api/workspaces/{id}/overview`
@@ -3412,7 +3421,8 @@ status logic is needed for the run itself.
 
 - **Cancel** flips the per-run `threading.Event` and updates the
   current step to `CANCELLED` (new `WorkflowStepStatus`); the
-  orchestrator checks the event between steps and raises a
+  orchestrator checks the event between steps, and the execution
+  agent before each analysis and retry, and raises a
   `WorkflowCancelled` exception, which the executor catches and
   translates to `WorkflowRunStatus.CANCELLED`.
 - **Retry of a failed step.** Out of scope for Phase 1. Today's UI

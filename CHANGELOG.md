@@ -24,7 +24,7 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   values. The deployed bundle now includes `arangodb-schema-analyzer`, which this needs
 - On the Arango platform, a run on a connection that uses the platform login now runs its
   graph analyses as the person who started it, in that connection's database. They used the
-  deployment's own login and database. Not yet verified on a platform
+  deployment's own login and database. Verified on a platform for `root` only
 - The Requirements Copilot shows how many of each entity and relationship type a graph has,
   suggests analyses for specific types ("PageRank on Person via KNOWS"), describes the other
   graphs in the workspace, and marks where every statement in the draft came from. It asks

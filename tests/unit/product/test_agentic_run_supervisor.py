@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import threading
 import time
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 
@@ -32,6 +33,11 @@ import pytest
 
 from graph_analytics_ai.ai.agents.constants import WorkflowSteps
 from graph_analytics_ai.ai.agents.orchestrator import WorkflowCancelled
+from graph_analytics_ai.ai.execution.models import (
+    AnalysisJob,
+    ExecutionResult,
+    ExecutionStatus,
+)
 from graph_analytics_ai.ai.tracing import TraceCollector, TraceEventType
 from graph_analytics_ai.product import (
     ProductService,
@@ -101,8 +107,10 @@ class _FakeRunner:
         events: List[Dict[str, Any]],
         raise_at: Optional[BaseException] = None,
         wait_event: Optional[threading.Event] = None,
+        state: Any = None,
     ) -> None:
         self.events = events
+        self.state = state
         self.raise_at = raise_at
         self.wait_event = wait_event
         self.trace_collector = TraceCollector("workflow-fake")
@@ -148,6 +156,7 @@ class _FakeRunner:
 
         if self.raise_at is not None:
             raise self.raise_at
+        return self.state
 
 
 class _RecordingService:
@@ -478,6 +487,60 @@ def test_runner_failure_marks_run_failed_with_error_recorded():
     assert refreshed.status == WorkflowRunStatus.FAILED
     assert refreshed.metadata["execution"]["last_outcome"] == RUN_OUTCOME_FAILED
     assert any("LLM provider disconnected" in err for err in refreshed.errors)
+
+
+@pytest.mark.parametrize(
+    "successes, status, outcome, errors",
+    [
+        (
+            [False, False],
+            WorkflowRunStatus.FAILED,
+            RUN_OUTCOME_FAILED,
+            ["No analysis succeeded: engine answered 503"],
+        ),
+        ([True, False], WorkflowRunStatus.COMPLETED, RUN_OUTCOME_COMPLETED, []),
+    ],
+)
+def test_run_with_no_successful_analysis_is_failed(successes, status, outcome, errors):
+    """NFR-19: the runner returns normally even when every analysis failed.
+
+    Such a run used to end as COMPLETED with nothing in ``errors``.
+    """
+
+    service, repository, run = _seed_workspace_and_run()
+    results = [
+        ExecutionResult(
+            job=AnalysisJob(
+                job_id=f"job-{index}",
+                template_name=f"Analysis {index}",
+                algorithm="wcc",
+                status=ExecutionStatus.COMPLETED if ok else ExecutionStatus.FAILED,
+                submitted_at=datetime.now(timezone.utc),
+            ),
+            success=ok,
+            error=None if ok else "engine answered 503",
+        )
+        for index, ok in enumerate(successes)
+    ]
+    # Every step ends normally, which on its own completes the run.
+    events = [
+        {"event_type": TraceEventType.STEP_END, "agent_name": phase}
+        for phase in WorkflowSteps.STANDARD_WORKFLOW
+    ]
+    supervisor = AgenticRunSupervisor(
+        service=service,
+        runner_factory=lambda **_: _FakeRunner(
+            events=events, state=SimpleNamespace(execution_results=results)
+        ),
+        llm_provider_factory=LLMProviderFactory(loader=lambda: object()),
+    )
+    supervisor.submit(run.run_id).future.result(timeout=10)
+    supervisor.shutdown(wait=True, timeout_seconds=2)
+
+    stored = repository.get_workflow_run(run.run_id)
+    assert stored.status is status
+    assert stored.metadata["execution"]["last_outcome"] == outcome
+    assert list(stored.errors or []) == errors
 
 
 # ---------------------------------------------------------------------------
