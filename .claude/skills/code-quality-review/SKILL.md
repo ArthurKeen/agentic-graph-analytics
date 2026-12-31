@@ -245,8 +245,8 @@ documents should be one.
 - **Two scripts sit at the repo root** — `run_agentic_workflow.py` and
   `validate_tests.py` — against `AGENTS.md`'s own placement rule ("scripts in
   `scripts/` — not the repo root").
-- Engineering rules live in `AGENTS.md`; `.cursor/rules/` holds the PRD workflow
-  and the workspace UI rules, which `AGENTS.md` does not repeat, so the two-copy
+- Engineering rules live in `AGENTS.md` and the workspace UI rules in
+  `docs/development/UI_RULES.md`. There is no `.cursor/rules/`, so the two-copy
   mirroring the sibling repos have does not apply here. The rules with teeth for
   this audit: `modularity-and-structure`
   (source 1500 lines, tests 2000, config 500, docs 1000),

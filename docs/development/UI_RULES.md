@@ -1,9 +1,6 @@
----
-description: Interaction rules for the workspace UI — where actions live, how objects open, how destructive actions are confirmed
-globs: frontend/src/components/**/*.tsx, frontend/src/components/**/*.ts, frontend/src/app/**/*.tsx
-alwaysApply: false
----
 # Workspace UI rules
+
+How the workspace behaves. Read this before changing `frontend/src/components/`.
 
 The app is one page, `/workspace`. People stay on it and act on objects:
 connections, graph profiles, requirements, documents, runs and reports.

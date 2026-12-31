@@ -91,6 +91,7 @@ Guides for contributors and developers:
 - **[Contributing](../CONTRIBUTING.md)** - How to contribute to the project, including the required CLA
 - **[Agent / Contributor Rules](../AGENTS.md)** - Engineering rules for every change
 - **[Testing Guide](development/TESTING.md)** - Running and writing tests
+- **[Workspace UI Rules](development/UI_RULES.md)** - Where actions live and how the workspace behaves
 - **[Code Quality Standards](development/CODE_QUALITY.md)** - Code quality guidelines
 - **[Roadmap](development/ROADMAP.md)** - Original v1.0 roadmap (historical; open work is tracked in the PRD)
 
