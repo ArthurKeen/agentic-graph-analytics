@@ -1,5 +1,7 @@
 """Tests for GAE orchestrator module."""
 
+import threading
+import time
 from unittest.mock import create_autospec, patch, MagicMock
 from datetime import datetime
 
@@ -216,8 +218,43 @@ class TestOutcomeAfterCleanup:
         assert result.error_message is None
 
         executor = AnalysisExecutor.__new__(AnalysisExecutor)
-        executor._analysis_results = {"job-1": result}
-        assert executor._wait_for_completion(MagicMock(job_id="job-1")) is True
+        assert executor._wait_for_completion(MagicMock(), result) is True
+
+    @pytest.mark.parametrize("stuck", ["load", "run", "store"])
+    def test_a_stuck_job_times_out_after_another_analysis_finishes(
+        self, orchestrator, stuck
+    ):
+        """The limit used to live on the orchestrator, and whichever analysis
+        finished first cleared it. The other then waited on its engine for ever."""
+        gave_up = time.monotonic() + 2
+        beside = []
+
+        def get_job(job_id):
+            in_other = threading.current_thread() is not threading.main_thread()
+            if in_other or job_id != stuck:
+                return {"status": "succeeded"}
+            if not beside:
+                other = threading.Thread(
+                    target=lambda: beside.append(
+                        orchestrator.run_analysis(self._config())
+                    )
+                )
+                other.start()
+                other.join(timeout=10)
+            if time.monotonic() > gave_up:
+                raise RuntimeError("still waiting")
+            return {"status": "running"}
+
+        orchestrator.gae.get_job.side_effect = get_job
+        config = self._config()
+        config.timeout_seconds = 0.05
+        config.retry_on_failure = False
+
+        result = orchestrator.run_analysis(config)
+
+        assert beside[0].status is AnalysisStatus.COMPLETED
+        assert result.status is AnalysisStatus.FAILED
+        assert "timed out" in result.error_message
 
     def test_completed_even_if_the_engine_could_not_be_deleted(
         self, orchestrator, capsys

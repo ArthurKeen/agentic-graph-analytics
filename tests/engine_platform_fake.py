@@ -37,8 +37,8 @@ class EnginePlatform:
         self.fail_loads = 0  # answer this many graph loads with a 503
         self.refuse_start = False
         self.polls_per_job = polls_per_job
-        self._attributes = {}  # graph id -> vertex attributes loaded with it
-        self._errors = {}  # job id -> why it failed
+        self._attributes = {}  # (engine, graph id) -> vertex attributes loaded
+        self._errors = {}  # (engine, job id) -> why it failed
         self._ids = itertools.count(1)
         self._lock = threading.RLock()
 
@@ -132,8 +132,8 @@ class EnginePlatform:
             job_id = call.rsplit("/", 1)[1]
             if job_id not in jobs:
                 return 404, {"error": "no such job"}
-            if job_id in self._errors:
-                message = self._errors[job_id]
+            if (engine_id, job_id) in self._errors:
+                message = self._errors[engine_id, job_id]
                 return 200, {
                     "progress": 100,
                     "total": 100,
@@ -153,14 +153,17 @@ class EnginePlatform:
         graph_id = payload.get("graph_id")
         if graph_id and graph_id[len("graph-") :] not in jobs:
             return 404, {"error": f"graph {graph_id} is not on this engine"}
-        job_id = f"job-{next(self._ids)}"
+        # Every engine numbers its own jobs, so two engines both have a job-1.
+        job_id = f"job-{len(jobs) + 1}"
         jobs[job_id] = self.polls_per_job
         if call == "v1/loaddata":
-            self._attributes[f"graph-{job_id}"] = payload.get("vertex_attributes") or []
+            self._attributes[engine_id, f"graph-{job_id}"] = (
+                payload.get("vertex_attributes") or []
+            )
         if call == "v1/labelpropagation":
             label = payload["start_label_attribute"]
-            if label not in self._attributes[graph_id]:
-                self._errors[job_id] = (
+            if label not in self._attributes[engine_id, graph_id]:
+                self._errors[engine_id, job_id] = (
                     f"Need '{label}' as a column name in column store!"
                 )
         return 200, {"job_id": job_id, "graph_id": f"graph-{job_id}"}

@@ -1,6 +1,6 @@
 # Product Requirements Document: Agentic Graph Analytics UI
 
-**Version:** 0.8.18  
+**Version:** 0.8.19  
 **Date:** 2026-12-31  
 **Status:** Draft  
 **Target Release:** Product UI MVP  
@@ -14,6 +14,9 @@ annotation rather than rewritten — see the `(Since 0.8.1: ...)` note under 0.8
 the status note under 0.7. Rewriting an entry would falsify the record of what the
 version actually changed.*
 
+- **0.8.19 (2026-12-31)** — From an accepted `/prd-sync` patch: the notes under FR-31 and
+  FR-40 say that analyses and reports are told apart by finish time as well (PR #101).
+  Requirement text is unchanged. Line references moved by this change are corrected.
 - **0.8.18 (2026-12-31)** — From an accepted `/prd-sync` patch: FR-18a says that a request
   gets an analysis for each algorithm it names up to the run's limit, and that the report
   lists any the limit left out. Its note says how (PR #100) and what is still open. Line
@@ -912,8 +915,9 @@ version without losing prior context, audit trail, or domain.
   mirrors each GAE result into the workspace-scoped product catalog and
   appends its ID to `WorkflowRun.analysis_execution_ids`
   (`graph_analytics_ai/product/service.py:2015` and `:2020`). A retry
-  records nothing twice: analyses are told apart by engine job ID, algorithm and
-  template, because each engine numbers its own jobs. Analyses missing from runs
+  records nothing twice: analyses are told apart by engine job ID, algorithm, template and
+  finish time (`analysis_job_key`, `graph_analytics_ai/product/run_reports.py:49`), because
+  each engine numbers its own jobs and a run can be started again. Analyses missing from runs
   recorded before this change are not recovered. Catalog-write failures become run
   warnings rather
   than changing a successful analysis into a failed run.)*
@@ -988,7 +992,7 @@ FR-31b/FR-31c and FR-34.
 
 ### Reports
 
-- **FR-40:** The system stores report manifests, sections, insights, recommendations, evidence, and chart specs as structured records. Report text is customer-facing prose: enum-valued fields MUST be rendered as human-readable labels ("Key Finding"), never as a Python enum repr. *(The agentic runner interpolated the enum object directly, so `InsightType.KEY_FINDING` reached every generated report and, through them, the UI. `_display_label` in `graph_analytics_ai/ai/agents/runner.py` now takes `.value` and title-cases it; `graph_analytics_ai/ai/reporting/generator.py` already used `.value`. The manifest summary is authored as markdown and is now rendered through the same markdown renderer the sections use — previously it was emitted as plain text, so its `**Generated:**` preamble surfaced as literal asterisks.)* A run started in the workspace MUST store the reports it produced before its catalog step completes. A failed write is a warning on the run, not a failed run. *(Implemented: `record_workflow_reports`, `graph_analytics_ai/product/run_reports.py:147`, called from `_save_reports`, `graph_analytics_ai/product/agentic_run_supervisor.py:685`. Before this, reports were discarded when the run finished.)*
+- **FR-40:** The system stores report manifests, sections, insights, recommendations, evidence, and chart specs as structured records. Report text is customer-facing prose: enum-valued fields MUST be rendered as human-readable labels ("Key Finding"), never as a Python enum repr. *(The agentic runner interpolated the enum object directly, so `InsightType.KEY_FINDING` reached every generated report and, through them, the UI. `_display_label` in `graph_analytics_ai/ai/agents/runner.py` now takes `.value` and title-cases it; `graph_analytics_ai/ai/reporting/generator.py` already used `.value`. The manifest summary is authored as markdown and is now rendered through the same markdown renderer the sections use — previously it was emitted as plain text, so its `**Generated:**` preamble surfaced as literal asterisks.)* A run started in the workspace MUST store the reports it produced before its catalog step completes. A failed write is a warning on the run, not a failed run. *(Implemented: `record_workflow_reports`, `graph_analytics_ai/product/run_reports.py:147`, called from `_save_reports`, `graph_analytics_ai/product/agentic_run_supervisor.py:685`. Before this, reports were discarded when the run finished. Reports are told apart the way analyses are in FR-31 (`analysis_job_key`), so each one links to its own analysis. Reports saved before PR #101 can link to another analysis of the same run.)*
 - **FR-41:** The UI renders reports dynamically from stored records. *(Implemented: `DynamicReportCanvas` renders manifest, sections and Plotly chart specs from `GET /api/reports/{report_id}`. The workspace overview projection returns **all** report manifests, newest first, rather than a `recent_limit` slice — `graph_analytics_ai/product/service.py`. This is deliberate and must not be re-capped; see the projection rule below.)*
 
 > **Overview projection rule.** The Assets panel is the only entry point that
@@ -1455,7 +1459,7 @@ older requirement, this section wins.
     over unchanged data re-runs as a no-op and reuses the same collection,
     satisfying the "reusable across runs" half of this requirement.
     *(Coded: `_materialize_projections`,
-    `graph_analytics_ai/gae_orchestrator.py:786`; strategy chain resolved from `load_strategy` at `graph_analytics_ai/gae_orchestrator.py:861`. A materialization failure falls through to the
+    `graph_analytics_ai/gae_orchestrator.py:783`; strategy chain resolved from `load_strategy` at `graph_analytics_ai/gae_orchestrator.py:858`. A materialization failure falls through to the
     next tier rather than failing the run. PARTIAL: it cannot succeed as written. Its
     AQL uses `@value`, which is never bound; its `_proj_` names are reserved for system
     collections; and its edges would still point at the source collections' vertices.)*
@@ -1705,7 +1709,7 @@ older requirement, this section wins.
   RUNNING forever; and GAE result rows carrying identifiers with no entity names, so reports
   described distributions without naming them and an LLM filled the gap by citing sectors the
   graph does not contain (closed: `AnalysisExecutor._attach_source_attributes`,
-  `graph_analytics_ai/ai/execution/executor.py:513`).)*
+  `graph_analytics_ai/ai/execution/executor.py:491`).)*
 - **NFR-20 (Identifiable build):** A running instance MUST report which build it
   is, from a single source. The version exposed by `/openapi.json` and
   `/healthz` MUST derive from the package `__version__` — never a literal — and
@@ -1815,7 +1819,7 @@ older requirement, this section wins.
   `OWN_ENGINE_ALGORITHMS` (`graph_analytics_ai/gae_orchestrator.py:67`) get one
   to themselves with `exclusive=True`. Checked on a live engine with 3.1M nodes and 17.5M edges.
   `GAEOrchestrator._check_existing_engines`
-  (`graph_analytics_ai/gae_orchestrator.py:472`) names the engines it did not start.)*
+  (`graph_analytics_ai/gae_orchestrator.py:471`) names the engines it did not start.)*
 
 ### Performance
 

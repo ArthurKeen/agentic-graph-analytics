@@ -106,7 +106,6 @@ def test_executor_treats_error_message_as_failure(status):
     executor = AnalysisExecutor.__new__(AnalysisExecutor)
     result = _failed_result()
     result.status = status
-    executor._analysis_results = {"job-1": result}
 
     class _Job:
         job_id = "job-1"
@@ -114,5 +113,5 @@ def test_executor_treats_error_message_as_failure(status):
         execution_time_seconds = None
 
     job = _Job()
-    assert executor._wait_for_completion(job) is False
+    assert executor._wait_for_completion(job, result) is False
     assert "not found" in job.error_message

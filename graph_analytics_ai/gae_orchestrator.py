@@ -432,7 +432,6 @@ class GAEOrchestrator:
         self._shared_graphs: Dict[tuple, tuple] = {}  # (graph id, projection)
 
         # Analysis tracking
-        self.current_analysis: Optional[AnalysisResult] = None
         self.analysis_history: List[AnalysisResult] = []
 
     def _log(self, message: str, level: str = "INFO"):
@@ -535,7 +534,6 @@ class GAEOrchestrator:
             engine_size=config.engine_size,
             algorithm=config.algorithm,
         )
-        self.current_analysis = result
 
         # Initialize connections and do safety checks ONCE (before retry loop)
         self._initialize_connections()
@@ -637,7 +635,6 @@ class GAEOrchestrator:
 
         # Add to history
         self.analysis_history.append(result)
-        self.current_analysis = None
 
         return result
 
@@ -753,7 +750,7 @@ class GAEOrchestrator:
         # Wait for load to complete
         job_id = graph_info.get("job_id") or graph_info.get("id")
         if job_id:
-            self._wait_for_job(job_id, "Graph loading")
+            self._wait_for_job(job_id, "Graph loading", result.config.timeout_seconds)
 
         result.load_time_seconds = (datetime.now() - load_start).total_seconds()
 
@@ -1034,7 +1031,9 @@ class GAEOrchestrator:
 
         # Wait for completion
         job_result = self._wait_for_job(
-            result.job_id, f"{result.config.algorithm} computation"
+            result.job_id,
+            f"{result.config.algorithm} computation",
+            result.config.timeout_seconds,
         )
 
         result.execution_time_seconds = (datetime.now() - exec_start).total_seconds()
@@ -1113,7 +1112,9 @@ class GAEOrchestrator:
         # Wait for storage to complete
         store_job_id = store_info.get("job_id") or store_info.get("id")
         if store_job_id:
-            self._wait_for_job(store_job_id, "Results storage")
+            self._wait_for_job(
+                store_job_id, "Results storage", result.config.timeout_seconds
+            )
 
         # VERIFY RESULTS ACTUALLY APPEARED (Fix for AMP async storage)
         # store_results returns success but data may not be written yet
@@ -1324,7 +1325,11 @@ class GAEOrchestrator:
             result.status = outcome
 
     def _wait_for_job(
-        self, job_id: str, description: str, poll_interval: int = DEFAULT_POLL_INTERVAL
+        self,
+        job_id: str,
+        description: str,
+        timeout_seconds: float,
+        poll_interval: int = DEFAULT_POLL_INTERVAL,
     ) -> Dict[str, Any]:
         """
         Wait for a job to complete.
@@ -1332,6 +1337,8 @@ class GAEOrchestrator:
         Args:
             job_id: Job ID to monitor
             description: Human-readable description for logging
+            timeout_seconds: The analysis's own limit. Passed in because several
+                analyses can run at once on this orchestrator.
             poll_interval: Seconds between status checks
 
         Returns:
@@ -1441,10 +1448,9 @@ class GAEOrchestrator:
                     last_status = "unknown"
 
             # Check timeout
-            if self.current_analysis:
-                elapsed = time.time() - start_time
-                if elapsed > self.current_analysis.config.timeout_seconds:
-                    raise TimeoutError(f"{description} timed out after {elapsed:.0f}s")
+            elapsed = time.time() - start_time
+            if elapsed > timeout_seconds:
+                raise TimeoutError(f"{description} timed out after {elapsed:.0f}s")
 
             time.sleep(poll_interval)
 

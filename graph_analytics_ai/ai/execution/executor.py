@@ -8,8 +8,14 @@ Provides high-level interface with monitoring and result collection.
 from datetime import datetime
 from typing import Callable, List, Optional, Dict, Any
 import logging
+import uuid
 
-from ...gae_orchestrator import GAEOrchestrator, AnalysisConfig
+from ...gae_orchestrator import (
+    AnalysisConfig,
+    AnalysisResult,
+    AnalysisStatus,
+    GAEOrchestrator,
+)
 from ..templates.models import AnalysisTemplate
 from .models import AnalysisJob, ExecutionResult, ExecutionStatus, ExecutionConfig
 from .result_selector import ResultSelector
@@ -151,8 +157,10 @@ class AnalysisExecutor:
         try:
             # Submit job
             job.status = ExecutionStatus.SUBMITTED
-            job_id = self._submit_job(analysis_config, cancel_requested)
-            job.job_id = job_id
+            # Held here, not looked up by job ID: analyses run side by side, and
+            # each engine numbers its own jobs, so two can both be job "1".
+            analysis_result = self._submit_job(analysis_config, cancel_requested)
+            job.job_id = analysis_result.job_id or str(uuid.uuid4())
 
             if self.config.store_job_history:
                 self.job_history.append(job)
@@ -167,7 +175,7 @@ class AnalysisExecutor:
             job.status = ExecutionStatus.RUNNING
             job.started_at = datetime.now()
 
-            success = self._wait_for_completion(job)
+            success = self._wait_for_completion(job, analysis_result)
 
             if success:
                 job.status = ExecutionStatus.COMPLETED
@@ -181,16 +189,14 @@ class AnalysisExecutor:
                 # Collect results if configured
                 results = []
                 if self.config.auto_collect_results:
-                    results = self._collect_results(job)
+                    results = self._collect_results(job, analysis_result)
                     job.result_count = len(results)
 
                 # Surface typed-projection provenance from the orchestrator
                 # result onto the job so it lands in the catalog execution
                 # row (PRD v0.7 / FR-71, FR-74).
-                analysis_result = getattr(self, "_analysis_results", {}).get(job.job_id)
-                projection = getattr(analysis_result, "projection", None)
-                if projection:
-                    job.metadata["projection"] = projection
+                if analysis_result.projection:
+                    job.metadata["projection"] = analysis_result.projection
 
                 # Track execution in catalog if enabled
                 if self.auto_track and self.catalog:
@@ -354,7 +360,7 @@ class AnalysisExecutor:
         self,
         config: AnalysisConfig,
         cancel_requested: Optional[Callable[[], bool]] = None,
-    ) -> str:
+    ) -> AnalysisResult:
         """
         Submit job to GAE.
 
@@ -363,46 +369,21 @@ class AnalysisExecutor:
             cancel_requested: See :meth:`execute_template`
 
         Returns:
-            Job ID
+            What the orchestrator reported for this analysis
         """
-        # Actually run the analysis using GAEOrchestrator
-        result = self.orchestrator.run_analysis(
-            config, cancel_requested=cancel_requested
-        )
+        return self.orchestrator.run_analysis(config, cancel_requested=cancel_requested)
 
-        # Store the result for later retrieval
-        if not hasattr(self, "_analysis_results"):
-            self._analysis_results = {}
-
-        # Use the result's job_id if available, otherwise generate one
-        job_id = result.job_id if result.job_id else str(__import__("uuid").uuid4())
-        self._analysis_results[job_id] = result
-
-        return job_id
-
-    def _wait_for_completion(self, job: AnalysisJob) -> bool:
+    def _wait_for_completion(self, job: AnalysisJob, result: AnalysisResult) -> bool:
         """
         Wait for job to complete.
 
         Args:
             job: Job to monitor
+            result: What the orchestrator reported for it
 
         Returns:
             True if successful, False if failed
         """
-        # Get the actual analysis result
-        if (
-            not hasattr(self, "_analysis_results")
-            or job.job_id not in self._analysis_results
-        ):
-            job.error_message = "Job result not found"
-            return False
-
-        result = self._analysis_results[job.job_id]
-
-        # Import AnalysisStatus
-        from graph_analytics_ai.gae_orchestrator import AnalysisStatus
-
         # An error_message means the analysis failed, whatever the status says.
         # Belt-and-braces against status clobbering: engine cleanup used to
         # stamp CLEANING_UP over FAILED, and because CLEANING_UP counts as
@@ -427,12 +408,15 @@ class AnalysisExecutor:
             job.error_message = f"Unexpected status: {result.status}"
             return False
 
-    def _collect_results(self, job: AnalysisJob) -> List[Dict[str, Any]]:
+    def _collect_results(
+        self, job: AnalysisJob, result: AnalysisResult
+    ) -> List[Dict[str, Any]]:
         """
         Collect results from completed job.
 
         Args:
             job: Completed job
+            result: What the orchestrator reported for it
 
         Returns:
             List of result records
@@ -441,15 +425,9 @@ class AnalysisExecutor:
             return []
 
         try:
-            # Get the analysis result
-            if (
-                hasattr(self, "_analysis_results")
-                and job.job_id in self._analysis_results
-            ):
-                result = self._analysis_results[job.job_id]
-                # Update job with result count
-                if result.documents_updated:
-                    job.result_count = result.documents_updated
+            # Update job with result count
+            if result.documents_updated:
+                job.result_count = result.documents_updated
 
             # Get database connection
             from ...db_connection import get_db_connection
