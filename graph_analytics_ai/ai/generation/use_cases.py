@@ -22,6 +22,11 @@ from .algorithm_wording import named_algorithms
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_RAN_NOTE = (
+    "The request did not make clear which algorithm to use, so the default ran. "
+    "To choose one, name it in the request."
+)
+
 
 class UseCaseType(Enum):
     """Type of graph analytics use case."""
@@ -271,10 +276,7 @@ class UseCaseGenerator:
         note = ""
         if use_case_type is None:
             use_case_type = UseCaseType.CENTRALITY
-            note = (
-                "The request did not make clear which algorithm to use, so the "
-                "default ran. To choose one, name it in the request."
-            )
+            note = DEFAULT_RAN_NOTE
         elif use_case_type is UseCaseType.PATHFINDING and not names:
             note = (
                 "The Graph Analytics Engine has no algorithm for paths between "
@@ -383,6 +385,7 @@ class UseCaseGenerator:
         # so it may name something the engine does not implement.
         algorithm = resolve_algorithm_name(sug_type)
         requested: List[str] = []
+        note = ""
         if algorithm is None:
             algorithm = USE_CASE_TO_ALGORITHM[use_case_type][0]
             if suggestion.get("type"):
@@ -394,6 +397,8 @@ class UseCaseGenerator:
                     sug_type,
                     algorithm.value,
                 )
+            else:
+                note = DEFAULT_RAN_NOTE
 
         # Infer data needs from schema
         data_needs = []
@@ -415,6 +420,7 @@ class UseCaseGenerator:
             related_requirements=[],
             graph_algorithms=[algorithm.value],
             requested_algorithms=requested,
+            algorithm_note=note,
             data_needs=data_needs,
             expected_outputs=[f"{title} results"],
             success_metrics=[],

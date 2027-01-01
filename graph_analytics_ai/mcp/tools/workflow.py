@@ -55,6 +55,9 @@ def _run_workflow_background(
             "reports": [
                 {
                     "title": r.title,
+                    "algorithm": r.algorithm,
+                    "algorithm_note": ": ".join(r.algorithm_note() or ()),
+                    "analyses_left_out": r.metadata.get("analyses_left_out") or [],
                     "summary": r.summary,
                     "insight_count": len(r.insights),
                     "recommendation_count": len(r.recommendations),
@@ -133,7 +136,9 @@ def get_workflow_status(job_id: str) -> dict:
           - job_id
           - status: 'running' | 'completed' | 'failed'
           - graph_name
-          - result: populated when status == 'completed'
+          - result: populated when status == 'completed'. In each report, tell the
+            user algorithm_note (why an algorithm they did not ask for ran) and
+            analyses_left_out (what the run's limit dropped), when not empty
           - error: populated when status == 'failed'
     """
     if job_id not in _JOBS:

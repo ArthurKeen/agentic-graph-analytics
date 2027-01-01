@@ -7,7 +7,7 @@ Defines data structures for reports, insights, and recommendations.
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Dict, List, Any
+from typing import Dict, List, Any, Optional, Tuple
 
 
 class ReportFormat(Enum):
@@ -196,6 +196,36 @@ class AnalysisReport:
             "metrics": self.metrics,
             "metadata": self.metadata,
         }
+
+    def algorithm_note(self) -> Optional[Tuple[str, str]]:
+        """Why the algorithm is not one the request asked for (FR-18a).
+
+        Returns a label and a sentence in plain text, or None when the request
+        named the algorithm that ran. Everything that shows a report must show it.
+        """
+        selected = self.metadata.get("selected_analysis") or {}
+        # A planned name can be free text; line breaks would split the note.
+        planned = [
+            " ".join(str(name).split())
+            for name in selected.get("algorithm_substituted_from") or []
+        ]
+        if not planned:
+            note = selected.get("algorithm_note")
+            return ("Why this algorithm", note) if note else None
+        unrunnable = [
+            " ".join(str(name).split())
+            for name in selected.get("algorithm_unrunnable_names") or []
+        ]
+        why = (
+            f" The Graph Analytics Engine has no algorithm named "
+            f"{', '.join(unrunnable)}."
+            if unrunnable
+            else ""
+        )
+        return (
+            "Planned algorithm",
+            f"{', '.join(planned)}.{why} {self.algorithm} ran instead.",
+        )
 
     def get_priority_recommendations(
         self, priority: str = "high"

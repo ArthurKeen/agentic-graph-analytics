@@ -290,24 +290,13 @@ class ReportGenerator:
         return "\n".join(lines).strip() or "_No discovery summary available._"
 
     @staticmethod
-    def _substitution_note(report: AnalysisReport) -> str:
-        """Say that the algorithm is not one the request asked for (FR-18a)."""
-        selected = report.metadata.get("selected_analysis") or {}
-        planned = selected.get("algorithm_substituted_from")
-        if not planned:
-            note = selected.get("algorithm_note")
-            return f"**Why this algorithm:** {note}" if note else ""
-        unrunnable = selected.get("algorithm_unrunnable_names")
-        why = (
-            f" The Graph Analytics Engine has no algorithm named "
-            f"{', '.join(unrunnable)}."
-            if unrunnable
-            else ""
-        )
-        return (
-            f"**Planned algorithm:** {', '.join(planned)}.{why} "
-            f"{report.algorithm} ran instead."
-        )
+    def algorithm_lines(report: AnalysisReport) -> List[str]:
+        """The algorithm that ran and, if it was not asked for, why (FR-18a)."""
+        lines = [f"**Algorithm:** {report.algorithm}"]
+        note = report.algorithm_note()
+        if note:
+            lines.append(f"**{note[0]}:** {note[1]}")
+        return lines
 
     @staticmethod
     def left_out_note(report: AnalysisReport) -> List[str]:
@@ -1853,11 +1842,9 @@ Provide ONLY the reformatted insights, nothing else."""
     ) -> str:
         """Create overview section content."""
         job = execution_result.job
-        substitution = self._substitution_note(report)
 
         lines = [
-            f"**Algorithm:** {job.algorithm}",
-            *([substitution] if substitution else []),
+            *self.algorithm_lines(report),
             f"**Job ID:** {job.job_id}",
             (
                 f"**Execution Time:** {job.execution_time_seconds:.2f}s"

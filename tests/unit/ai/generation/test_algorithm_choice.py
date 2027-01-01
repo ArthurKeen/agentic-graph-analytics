@@ -214,6 +214,15 @@ def test_a_suggestion_is_read_the_same_way(suggested, algorithm, replaced):
     assert use_cases[0].requested_algorithms == replaced
 
 
+@pytest.mark.parametrize("suggestion", [{"title": "S"}, {"title": "S", "type": ""}])
+def test_a_suggestion_that_names_no_algorithm_is_reported_as_a_default(suggestion):
+    (use_case,) = _plan([], suggestions=[suggestion])
+
+    assert _runs([use_case]) == ["pagerank"]
+    assert use_case.requested_algorithms == []
+    assert "the default ran" in use_case.algorithm_note
+
+
 def _overview(objective, **kwargs):
     """Request -> use case -> template -> report; only the engine is stubbed."""
     use_cases = _plan([(objective, [])], **kwargs)

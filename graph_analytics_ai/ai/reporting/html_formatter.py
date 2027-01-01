@@ -108,6 +108,12 @@ class HTMLReportFormatter:
         html.append("            <h2>Executive Summary</h2>")
         html.append(f'            <p class="summary-text">{report.summary}</p>')
 
+        note = report.algorithm_note()
+        if note:  # FR-18a, as the Overview says in the other formats
+            html.append(
+                f"            <p><strong>{note[0]}:</strong> {escape(note[1])}</p>"
+            )
+
         left_out = report.metadata.get("analyses_left_out") or []
         if left_out:  # FR-18a, as the Overview says in the other formats
             html.append(

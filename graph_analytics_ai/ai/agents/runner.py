@@ -407,6 +407,8 @@ class AgenticWorkflowRunner:
             with open(filepath, "w") as f:
                 f.write(f"# {report.title}\n\n")
                 f.write(f"**Generated:** {report.generated_at}\n\n")
+                for line in ReportGenerator.algorithm_lines(report):
+                    f.write(f"{line}\n\n")
                 f.write(f"## Summary\n\n{report.summary}\n\n")
                 left_out = "\n".join(ReportGenerator.left_out_note(report)).strip()
                 if left_out:

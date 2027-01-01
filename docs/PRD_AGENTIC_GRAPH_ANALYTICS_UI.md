@@ -782,7 +782,7 @@ version without losing prior context, audit trail, or domain.
   Constraints and non-functional requirements MUST NOT become analyses. The schema analysis's
   own suggestions MUST be used only when the user gave no requirements or none that can be
   analyzed. An autonomous run plans its own analyses first (FR-75). *(Implemented:
-  `UseCaseGenerator.generate` (`graph_analytics_ai/ai/generation/use_cases.py:118`),
+  `UseCaseGenerator.generate` (`graph_analytics_ai/ai/generation/use_cases.py:123`),
   `_requirements_to_analyze` (`:163`) and `_is_covered` (`:180`). Requirements of lower
   priority are used when nothing else was asked for.)*
 - **FR-18a (Planned algorithms are validated where they are generated):** Any
@@ -802,17 +802,17 @@ version without losing prior context, audit trail, or domain.
   before execution; this generalises the rule to the curated and suggestion-derived paths,
   which predate it. *(Implemented, except as noted. Request: `named_algorithms`
   (`graph_analytics_ai/ai/generation/algorithm_wording.py:57`) reads the names in the request,
-  `_choose_algorithm` (`graph_analytics_ai/ai/generation/use_cases.py:227`) runs them, and the
+  `_choose_algorithm` (`graph_analytics_ai/ai/generation/use_cases.py:232`) runs them, and the
   report's Overview gives the reason when a default ran. A named algorithm the engine lacks
   follows the substitution rule above. PageRank, betweenness and label propagation have been
   run on a live engine through the orchestrator, not yet from a request in the workspace. On
   more than 10,000 nodes betweenness is estimated from 1,000 random start nodes. A run
   executes only its first few analyses (three by default): `_within_run_limit`
   (`graph_analytics_ai/ai/agents/specialized.py:972`) records the rest and `left_out_note`
-  (`graph_analytics_ai/ai/reporting/generator.py:313`) lists them. Open: HTML output and
+  (`graph_analytics_ai/ai/reporting/generator.py:302`) lists them. Open: HTML output and
   exported files do not say why an algorithm was chosen or replaced. Generation:
   `UseCaseGenerator._use_case_from_suggestion`
-  (`graph_analytics_ai/ai/generation/use_cases.py:344`) resolves the analyzer's free-form
+  (`graph_analytics_ai/ai/generation/use_cases.py:346`) resolves the analyzer's free-form
   suggestion with `resolve_algorithm_name`. A name the engine does not implement is replaced
   from `USE_CASE_TO_ALGORITHM`, and what was asked for is kept in
   `UseCase.requested_algorithms`. Import: `import_vertical_project` drops an unsupported
@@ -821,8 +821,8 @@ version without losing prior context, audit trail, or domain.
   stored as `algorithm_substituted_from`, `algorithm_unrunnable_names` and a reason, and
   logged (`graph_analytics_ai/ai/templates/generator.py:460`); a use case built by hand with
   an unsupported name is caught here. Report: the Overview, which every report has, names the
-  planned algorithm next to the one that ran (`_substitution_note`,
-  `graph_analytics_ai/ai/reporting/generator.py:293`), and the Discovery Summary renders the
+  planned algorithm next to the one that ran (`algorithm_note`,
+  `graph_analytics_ai/ai/reporting/models.py:200`), and the Discovery Summary renders the
   executed job's algorithm (`_create_discovery_summary_content`,
   `graph_analytics_ai/ai/reporting/generator.py:200`).)*
 - **FR-19:** Users can manually create and edit draft use cases. *(Implemented:
@@ -1642,7 +1642,7 @@ older requirement, this section wins.
   filtered out of the curated list in `get_workspace_overview`
   (`graph_analytics_ai/product/service.py:398`). "Reports what it chose and why": the
   planner's reason is carried on `UseCase.rationale`
-  (`graph_analytics_ai/ai/generation/use_cases.py:57`) rather than folded into the
+  (`graph_analytics_ai/ai/generation/use_cases.py:62`) rather than folded into the
   description, and the Discovery Summary opens with the analysis selected, the algorithm, the
   collections it was scoped to, and the reason (`_create_discovery_summary_content`,
   `graph_analytics_ai/ai/reporting/generator.py:200`). What it reports is what **ran**, not
@@ -1670,7 +1670,7 @@ older requirement, this section wins.
   *(Implemented, PR #69: the runner's `industry` argument
   (`graph_analytics_ai/ai/agents/runner.py:71`) and `gaai run-agentic --industry`
   (`graph_analytics_ai/ai/cli.py:226`); the "Industry Context" prompt section
-  (`graph_analytics_ai/ai/reporting/generator.py:1298`); the error for unknown names
+  (`graph_analytics_ai/ai/reporting/generator.py:1287`); the error for unknown names
   (`graph_analytics_ai/ai/reporting/custom_verticals.py:199`); and the chip-design
   switch, for a schema with a vertex collection named `RTL_*` or `FSM_*`
   (`graph_analytics_ai/ai/agents/specialized.py:1348`, and `:1579` for parallel
