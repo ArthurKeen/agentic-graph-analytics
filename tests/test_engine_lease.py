@@ -34,7 +34,14 @@ def platform(monkeypatch):
     db = MagicMock()
     db.collection.return_value.count.return_value = 1
     db.collection.return_value.all.side_effect = lambda **_: iter(
-        [{"id": "v/1", "rank": 0.5, "centrality": 0.5, "community": "v/1"}]
+        {
+            "id": f"v/{n}",
+            "rank": 0.5,
+            "centrality": 0.5,
+            "community": "v/1",
+            "component": 1,
+        }
+        for n in range(2)
     )
     monkeypatch.setattr(gae_orchestrator, "get_db_connection", lambda: db)
     monkeypatch.delenv("GAE_AUTO_CLEANUP", raising=False)
@@ -198,6 +205,107 @@ class TestAnalysesRunningAtOnce:
         assert len(connections) == 1
         assert len(platform.started) == 1
         assert list(platform.engines) == [theirs]
+
+
+@pytest.mark.usefixtures("deployment")
+class TestGraphsSharedByAnalysesRunningAtOnce:
+    """A copy each ran the engine of a large graph out of memory."""
+
+    def _run(self, orchestrator, configs, workers=2):
+        with ThreadPoolExecutor(workers) as pool:
+            results = list(pool.map(orchestrator.run_analysis, configs))
+        assert [r.status for r in results] == [COMPLETED] * len(configs), [
+            r.error_message for r in results
+        ]
+        return results
+
+    def _hold_until(self, monkeypatch, orchestrator, name, event):
+        """Keep the named analysis, and so its engine, until the event."""
+        run = orchestrator._run_algorithm
+
+        def held(result):
+            if result.config.name == name:
+                assert event.wait(10)
+            run(result)
+
+        monkeypatch.setattr(orchestrator, "_run_algorithm", held)
+
+    def test_three_analyses_of_one_graph_load_it_once(self, platform, monkeypatch):
+        platform.copies_that_fit = 2
+        orchestrator = GAEOrchestrator()
+        others_done = threading.Event()
+        self._hold_until(monkeypatch, orchestrator, "pagerank", others_done)
+        names = ("pagerank", "wcc", "scc")
+        configs = [_config(n, algorithm=n, retry_on_failure=False) for n in names]
+        with ThreadPoolExecutor(2) as pool:
+            first, *others = [
+                pool.submit(orchestrator.run_analysis, c) for c in configs
+            ]
+            results = [f.result(30) for f in others]
+            others_done.set()
+            results.append(first.result(30))
+
+        assert [r.status for r in results] == [COMPLETED] * 3, [
+            r.error_message for r in results
+        ]
+        assert len(platform.loads) == len(platform.started) == 1
+        assert {r.graph_id for r in results} == {results[0].graph_id}
+        assert {(r.vertex_count, r.edge_count) for r in results} == {(3, 4)}
+        assert platform.engines == {}
+
+    def test_no_job_is_started_while_an_algorithm_runs(self, platform):
+        configs = [_config(str(n), retry_on_failure=False) for n in range(6)]
+        self._run(GAEOrchestrator(), configs, workers=6)
+        assert not platform.hung
+
+    def test_no_engine_gets_more_than_two_different_graphs(self, platform, monkeypatch):
+        platform.copies_that_fit = 2
+        configs = []
+        for name in "abcd":
+            configs.append(_config(name, retry_on_failure=False))
+            configs[-1].edge_collections = [name]
+
+        self._run(GAEOrchestrator(), configs, workers=4)
+
+        engines = [engine for engine, _ in platform.loads]
+        assert len(engines) == 4
+        assert max(engines.count(e) for e in platform.started) <= 2
+        assert platform.engines == {}
+
+    def test_shared_engine_mode_replaces_a_full_engine(self, platform):
+        platform.copies_that_fit = 2
+        orchestrator = GAEOrchestrator(reuse_engine=True)
+        for name in ("a", "b", "a", "c"):
+            config = _config(name, retry_on_failure=False)
+            config.edge_collections = [name]
+            assert orchestrator.run_analysis(config).status is COMPLETED
+        first, second = platform.started
+        assert platform.loads == [(first, ("a",)), (first, ("b",)), (second, ("c",))]
+        assert platform.deleted == [first]
+        orchestrator.shutdown()
+
+    def test_after_a_failed_load_both_retry_on_one_new_engine(
+        self, platform, monkeypatch
+    ):
+        platform.fail_loads = 1
+        orchestrator = GAEOrchestrator()
+        load, other_is_waiting = orchestrator._load_new_graph, threading.Semaphore(0)
+
+        def log(message, *_):
+            if "waiting for it" in message:
+                other_is_waiting.release()
+
+        def load_when_the_other_waits(result):
+            assert other_is_waiting.acquire(timeout=10)
+            return load(result)
+
+        monkeypatch.setattr(orchestrator._engine, "_log", log)
+        monkeypatch.setattr(orchestrator, "_load_new_graph", load_when_the_other_waits)
+        results = self._run(orchestrator, [_config("a"), _config("b")])
+        assert len(platform.started) == 2
+        assert results[0].engine_id == results[1].engine_id == platform.started[-1]
+        assert platform.loads == [(platform.started[-1], ("e",))]
+        assert platform.engines == {}
 
 
 @pytest.mark.usefixtures("deployment")
@@ -382,3 +490,67 @@ class TestEngineLease:
         assert lease.acquire(gae, "e16", "gral") == ("eng-2", True)
         assert "MUST manually delete engine eng-1" in self.messages[-1]
         assert "gae_cleanup" in self.messages[-1]
+
+    def test_a_graph_is_loaded_once_and_the_others_wait_for_it(self, lease):
+        may_finish = threading.Event()
+        loads = []
+
+        def load():
+            loads.append(1)
+            assert may_finish.wait(5)
+            return "g1"
+
+        with ThreadPoolExecutor(3) as pool:
+            futures = [pool.submit(lease.load_once, "graph", load, 5) for _ in range(3)]
+            while sum("waiting for it" in m for m in self.messages) < 2:
+                time.sleep(0.001)
+            may_finish.set()
+            assert [f.result(5) for f in futures] == ["g1"] * 3
+        assert len(loads) == 1
+
+    def test_a_failed_load_fails_those_waiting_and_the_next_tries_again(self, lease):
+        may_fail = threading.Event()
+
+        def fail():
+            assert may_fail.wait(5)
+            raise RuntimeError("503")
+
+        never = MagicMock()
+        with ThreadPoolExecutor(2) as pool:
+            first = pool.submit(lease.load_once, "graph", fail, 5)
+            while "graph" not in lease._graphs:
+                time.sleep(0.001)
+            second = pool.submit(lease.load_once, "graph", never, 5)
+            while not self.messages:
+                time.sleep(0.001)
+            may_fail.set()
+            for future in (first, second):
+                with pytest.raises(RuntimeError, match="503"):
+                    future.result(5)
+        never.assert_not_called()
+        assert lease.load_once("graph", lambda: "g2", 5) == "g2"
+
+    def test_one_that_waited_too_long_does_not_disturb_the_load(self, lease):
+        may_finish = threading.Event()
+        with ThreadPoolExecutor(1) as pool:
+            first = pool.submit(
+                lease.load_once, "graph", lambda: may_finish.wait(5) and "g1", 5
+            )
+            while "graph" not in lease._graphs:
+                time.sleep(0.001)
+            with pytest.raises(TimeoutError, match="timed out after 0.01s"):
+                lease.load_once("graph", MagicMock(), 0.01)
+            may_finish.set()
+            assert first.result(5) == "g1"
+        assert lease.load_once("graph", MagicMock(), 5) == "g1"
+
+    def test_the_place_of_a_graph_is_taken_before_it_is_loaded(self, lease):
+        gae = _Connection()
+        engine, _ = lease.acquire(gae, "e16", "gral", graph="a")
+        assert lease.acquire(gae, "e16", "gral", graph="b") == (engine, False)
+        assert lease.acquire(gae, "e16", "gral", graph="a") == (engine, False)
+        thread, got = self._acquire_waits(lease, gae, graph="c")
+        for _ in range(3):
+            lease.release(gae, engine)
+        thread.join(5)
+        assert got.value == ("eng-2", True)

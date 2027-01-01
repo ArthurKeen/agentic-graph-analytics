@@ -37,6 +37,10 @@ class EnginePlatform:
         self.fail_loads = 0  # answer this many graph loads with a 503
         self.refuse_start = False
         self.polls_per_job = polls_per_job
+        self.copies_that_fit = None  # an engine given more restarts on the next job
+        self.loads = []  # (engine, edge collections) of each graph loaded
+        self.hung = False  # asked to start a job while an algorithm ran
+        self._algorithms = set()  # (engine, job id) of those started
         self._attributes = {}  # (engine, graph id) -> vertex attributes loaded
         self._errors = {}  # (engine, job id) -> why it failed
         self._ids = itertools.count(1)
@@ -127,7 +131,7 @@ class EnginePlatform:
         if call == "v1/version":
             return 200, {"version": "1.0"}
         if call.startswith("v1/graphs/"):
-            return 200, {"vertex_count": 3, "edge_count": 4}
+            return 200, {"graph": {"number_of_vertices": 3, "number_of_edges": 4}}
         if call.startswith("v1/jobs/"):
             job_id = call.rsplit("/", 1)[1]
             if job_id not in jobs:
@@ -153,10 +157,23 @@ class EnginePlatform:
         graph_id = payload.get("graph_id")
         if graph_id and graph_id[len("graph-") :] not in jobs:
             return 404, {"error": f"graph {graph_id} is not on this engine"}
+        copies = [engine for engine, _ in self.loads].count(engine_id)
+        if graph_id and self.copies_that_fit and copies > self.copies_that_fit:
+            jobs.clear()  # out of memory: it restarts, and nothing on it survives
+            return 503, {"error": "upstream connect error"}
+        # Engine 0.2.0 can stop answering when two algorithms start close together.
+        if any(
+            left > 0 and (engine_id, job_id) in self._algorithms
+            for job_id, left in jobs.items()
+        ):
+            self.hung = True
         # Every engine numbers its own jobs, so two engines both have a job-1.
         job_id = f"job-{len(jobs) + 1}"
         jobs[job_id] = self.polls_per_job
+        if call not in ("v1/loaddata", "v1/loaddataaql", "v1/storeresults"):
+            self._algorithms.add((engine_id, job_id))
         if call == "v1/loaddata":
+            self.loads.append((engine_id, tuple(payload["edge_collections"])))
             self._attributes[engine_id, f"graph-{job_id}"] = (
                 payload.get("vertex_attributes") or []
             )

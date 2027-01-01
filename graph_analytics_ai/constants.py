@@ -28,6 +28,11 @@ DEFAULT_MAX_SUPERSTEPS = 100  # Maximum iterations for iterative algorithms
 # attribute must be loaded with the graph. `_id`, not `_key`: a key can repeat in
 # another collection, and nodes that start with the same label share a community.
 DEFAULT_START_LABEL_ATTRIBUTE = "_id"
+# Different graphs an engine is given before it is replaced. With 3.1M nodes and 17.5M
+# edges, two fit with the algorithms on them; an engine given a third restarted, which
+# loses every analysis on it. Unloading one of the two first did not prevent that.
+MAX_GRAPHS_PER_ENGINE = 2
+
 # Betweenness start nodes, picked at random (0 = every node, the exact score).
 # 1,000 take about 36 s on 3.1M nodes and 17.5M edges; every node would take over a day.
 DEFAULT_BETWEENNESS_START_NODES = 1000

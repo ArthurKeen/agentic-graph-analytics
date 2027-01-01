@@ -18,7 +18,7 @@ import threading
 import time
 import json
 from dataclasses import dataclass, field, asdict
-from typing import Optional, Callable, Dict, List, Any, Sequence, Set
+from typing import Optional, Callable, Dict, List, Any, Sequence, Set, Tuple
 from datetime import datetime
 from enum import Enum
 
@@ -299,6 +299,35 @@ class AnalysisConfig:
             attributes.append(label)
         return attributes
 
+    def graph_key(self) -> Tuple[Any, ...]:
+        """Equal for two analyses only if one loaded graph can serve both."""
+        return (
+            self.database,
+            self.graph_name,
+            tuple(sorted(self.vertex_collections or [])),
+            tuple(sorted(self.edge_collections or [])),
+            tuple(sorted(self.attributes_to_load())),
+            self.load_strategy,
+            # Without these, "Person only" would be answered from a graph loaded
+            # for "Company only": both read the same collections.
+            tuple(
+                sorted(
+                    json.dumps(p, sort_keys=True, default=str)
+                    for p in self.lpg_projections or []
+                )
+            ),
+        )
+
+
+@dataclass
+class _LoadedGraph:
+    """A graph on the engine, as every analysis that uses it needs to know it."""
+
+    graph_id: Optional[str]
+    projection: Optional[Dict[str, Any]] = None
+    vertex_count: int = 0
+    edge_count: int = 0
+
 
 @dataclass
 class AnalysisResult:
@@ -417,10 +446,10 @@ class GAEOrchestrator:
         # Opt-in engine/graph reuse across run_analysis() calls.
         #
         # Default False: every existing caller keeps deploy-per-analysis and
-        # cleanup-per-analysis, sharing an engine only with analyses that run at
-        # the same time (see EngineLease). With it on, one engine and one
-        # loaded graph are shared by every analysis that needs the same
-        # collections, and the caller must call shutdown().
+        # cleanup-per-analysis, sharing an engine and its loaded graphs only with
+        # analyses that run at the same time (see EngineLease). With it on, they
+        # are shared with every later analysis that needs the same graph too, and
+        # the caller must call shutdown().
         #
         # Why it matters: a FinReflect demo run deployed 34 engines at ~55s each
         # for analyses that all read the same two collections, and the platform
@@ -429,7 +458,6 @@ class GAEOrchestrator:
         # same saving where the agents actually call.
         self.reuse_engine = reuse_engine
         self._engine = EngineLease(self._log)
-        self._shared_graphs: Dict[tuple, tuple] = {}  # (graph id, projection)
 
         # Analysis tracking
         self.analysis_history: List[AnalysisResult] = []
@@ -650,7 +678,6 @@ class GAEOrchestrator:
         must not mask the error that caused the caller to shut down.
         """
 
-        self._shared_graphs.clear()
         try:
             self._engine.close(self.gae)
             return True
@@ -675,10 +702,10 @@ class GAEOrchestrator:
             result.config.engine_type,
             reuse_idle=self.reuse_engine,
             exclusive=result.config.needs_own_engine,
+            graph=result.config.graph_key(),
         )
         result.deploy_time_seconds = (datetime.now() - deploy_start).total_seconds()
         if started:
-            self._shared_graphs.clear()  # they were loaded into another engine
             self._log(
                 f"✓ Engine deployed: {result.engine_id} ({result.deploy_time_seconds:.1f}s)"
             )
@@ -686,38 +713,29 @@ class GAEOrchestrator:
             self._log(f"✓ Sharing engine: {result.engine_id} (no deploy)")
 
     def _load_graph(self, result: AnalysisResult):
-        """Load graph data into engine, or reuse an identical prior load."""
+        """Load graph data into engine, or use the copy it already holds."""
         result.status = AnalysisStatus.GRAPH_LOADING
+        load_start = datetime.now()
 
-        # Keyed by what actually determines the loaded graph. Two analyses over
-        # the same collections of the same database produce the same projection,
-        # so the second can run against the first's graph_id. FinReflect is the
-        # extreme case: every analysis reads Node/relations, so one load serves
-        # all of them.
-        reuse_key = (
-            result.config.database,
-            result.config.graph_name,
-            tuple(result.config.vertex_collections or []),
-            tuple(result.config.edge_collections or []),
-            # Without these, "Person only" would be answered from a graph loaded
-            # for "Company only": both read the same collections.
-            tuple(
-                (
-                    p.get("kind"),
-                    p.get("source_collection"),
-                    p.get("discriminator_field"),
-                    p.get("discriminator_value"),
-                )
-                for p in result.config.lpg_projections or []
-            ),
+        loaded = self._engine.load_once(
+            result.config.graph_key(),
+            lambda: self._load_new_graph(result),
+            result.config.timeout_seconds,
         )
-        share = self.reuse_engine and not result.config.needs_own_engine
-        if share and reuse_key in self._shared_graphs:
-            result.graph_id, result.projection = self._shared_graphs[reuse_key]
-            self._log(f"✓ Reusing loaded graph: {result.graph_id} (no reload)")
-            return
-        self._pending_graph_reuse_key = reuse_key
 
+        result.load_time_seconds = (datetime.now() - load_start).total_seconds()
+        result.graph_id = loaded.graph_id
+        result.projection = loaded.projection
+        result.vertex_count = loaded.vertex_count
+        result.edge_count = loaded.edge_count
+        self._log(f"✓ Graph ready: {result.graph_id} ({result.load_time_seconds:.1f}s)")
+        if result.vertex_count:
+            self._log(f"  Vertices: {result.vertex_count:,}")
+        if result.edge_count:
+            self._log(f"  Edges: {result.edge_count:,}")
+
+    def _load_new_graph(self, result: AnalysisResult) -> _LoadedGraph:
+        """Load the analysis's graph into the engine and wait until it is there."""
         # DEBUG LOGGING - Track what we're about to load
         self._log("\n[ORCHESTRATOR DEBUG] About to load graph:")
         self._log(f"  Config name: {result.config.name}")
@@ -738,47 +756,27 @@ class GAEOrchestrator:
         if attributes:
             self._log(f"  Attributes: {attributes}")
 
-        load_start = datetime.now()
-
-        graph_info = self._load_graph_data(result)
-
-        result.graph_id = graph_info.get("graph_id") or graph_info.get("id")
+        with self._engine.algorithm_turn:
+            graph_info = self._load_graph_data(result)
+        graph_id = graph_info.get("graph_id") or graph_info.get("id")
 
         # DEBUG LOGGING - Confirm what was loaded
-        self._log(f"[ORCHESTRATOR DEBUG] GAE returned graph_id: {result.graph_id}")
+        self._log(f"[ORCHESTRATOR DEBUG] GAE returned graph_id: {graph_id}")
 
         # Wait for load to complete
         job_id = graph_info.get("job_id") or graph_info.get("id")
         if job_id:
             self._wait_for_job(job_id, "Graph loading", result.config.timeout_seconds)
 
-        result.load_time_seconds = (datetime.now() - load_start).total_seconds()
-
-        # Get graph details
+        loaded = _LoadedGraph(graph_id=graph_id, projection=result.projection)
         try:
-            graph_details = self.gae.get_graph(result.graph_id)
-            result.vertex_count = graph_details.get("vertex_count", 0)
-            result.edge_count = graph_details.get("edge_count", 0)
-            self._log(
-                f"[ORCHESTRATOR DEBUG] Graph details from GAE: {result.vertex_count:,} vertices, {result.edge_count:,} edges"
-            )
-        except Exception:
-            # Graph details may not be available immediately
-            pass
-
-        self._log(
-            f"✓ Graph loaded: {result.graph_id} ({result.load_time_seconds:.1f}s)"
-        )
-        if share and getattr(self, "_pending_graph_reuse_key", None):
-            self._shared_graphs[self._pending_graph_reuse_key] = (
-                result.graph_id,
-                result.projection,
-            )
-            self._pending_graph_reuse_key = None
-        if result.vertex_count:
-            self._log(f"  Vertices: {result.vertex_count:,}")
-        if result.edge_count:
-            self._log(f"  Edges: {result.edge_count:,}")
+            details = self.gae.get_graph(graph_id)
+            size = details.get("graph") or details
+            loaded.vertex_count = size.get("number_of_vertices", 0)
+            loaded.edge_count = size.get("number_of_edges", 0)
+        except Exception as exc:  # noqa: BLE001 - only the counts are missing
+            self._log(f"No size reported for graph {graph_id}: {exc}", "WARN")
+        return loaded
 
     def _materialize_projections(
         self, projections: List[Dict[str, Any]]
@@ -978,8 +976,32 @@ class GAEOrchestrator:
 
         self._log(f"Running {result.config.algorithm}...")
 
-        exec_start = datetime.now()
+        with self._engine.algorithm_turn:
+            exec_start = datetime.now()
+            job_info = self._start_algorithm(result)
+            result.job_id = job_info.get("job_id") or job_info.get("id")
+            self._log(f"[ORCHESTRATOR DEBUG] Algorithm job started: {result.job_id}")
+            job_result = self._wait_for_job(
+                result.job_id,
+                f"{result.config.algorithm} computation",
+                result.config.timeout_seconds,
+            )
 
+        result.execution_time_seconds = (datetime.now() - exec_start).total_seconds()
+
+        # Also get execution time from job statistics if available
+        job_exec_time = (
+            job_result.get("statistics", {}).get("execution_time_ms", 0) / 1000
+        )
+        if job_exec_time > 0:
+            self._log(
+                f"✓ Algorithm completed in {result.execution_time_seconds:.1f}s (job exec: {job_exec_time:.3f}s)"
+            )
+        else:
+            self._log(f"✓ Algorithm completed in {result.execution_time_seconds:.1f}s")
+
+    def _start_algorithm(self, result: AnalysisResult) -> Dict[str, Any]:
+        """Submit the algorithm's job to the engine."""
         # Build algorithm parameters (graph_id + any custom params), then drop
         # anything the target engine method does not accept (NFR-19).
         #
@@ -998,19 +1020,19 @@ class GAEOrchestrator:
         # Only algorithms supported by GAEConnectionBase are available
         if result.config.algorithm == "pagerank":
             self._log("[ORCHESTRATOR DEBUG] Calling gae.run_pagerank()")
-            job_info = self.gae.run_pagerank(**params)
+            return self.gae.run_pagerank(**params)
         elif result.config.algorithm == "label_propagation":
             self._log("[ORCHESTRATOR DEBUG] Calling gae.run_label_propagation()")
-            job_info = self.gae.run_label_propagation(**params)
+            return self.gae.run_label_propagation(**params)
         elif result.config.algorithm == "betweenness":
             self._log("[ORCHESTRATOR DEBUG] Calling gae.run_betweenness()")
-            job_info = self.gae.run_betweenness(**params)
+            return self.gae.run_betweenness(**params)
         elif result.config.algorithm == "scc":
             self._log("[ORCHESTRATOR DEBUG] Calling gae.run_scc()")
-            job_info = self.gae.run_scc(**params)
+            return self.gae.run_scc(**params)
         elif result.config.algorithm == "wcc":
             self._log("[ORCHESTRATOR DEBUG] Calling gae.run_wcc()")
-            job_info = self.gae.run_wcc(**params)
+            return self.gae.run_wcc(**params)
         else:
             # Provide helpful error message with supported algorithms
             supported_algorithms = [
@@ -1025,29 +1047,6 @@ class GAEOrchestrator:
                 f"GAE only supports: {', '.join(supported_algorithms)}. "
                 f"Please use one of the supported algorithms."
             )
-
-        result.job_id = job_info.get("job_id") or job_info.get("id")
-        self._log(f"[ORCHESTRATOR DEBUG] Algorithm job started: {result.job_id}")
-
-        # Wait for completion
-        job_result = self._wait_for_job(
-            result.job_id,
-            f"{result.config.algorithm} computation",
-            result.config.timeout_seconds,
-        )
-
-        result.execution_time_seconds = (datetime.now() - exec_start).total_seconds()
-
-        # Also get execution time from job statistics if available
-        job_exec_time = (
-            job_result.get("statistics", {}).get("execution_time_ms", 0) / 1000
-        )
-        if job_exec_time > 0:
-            self._log(
-                f"✓ Algorithm completed in {result.execution_time_seconds:.1f}s (job exec: {job_exec_time:.3f}s)"
-            )
-        else:
-            self._log(f"✓ Algorithm completed in {result.execution_time_seconds:.1f}s")
 
     def _store_results(self, result: AnalysisResult):
         """Store algorithm results back to database."""
@@ -1102,12 +1101,13 @@ class GAEOrchestrator:
                     f"'{result.config.target_collection}': {e}"
                 ) from e
 
-        store_info = self.gae.store_results(
-            target_collection=result.config.target_collection,
-            job_ids=[result.job_id],
-            attribute_names=[result.config.result_field],
-            database=result.config.database,
-        )
+        with self._engine.algorithm_turn:
+            store_info = self.gae.store_results(
+                target_collection=result.config.target_collection,
+                job_ids=[result.job_id],
+                attribute_names=[result.config.result_field],
+                database=result.config.database,
+            )
 
         # Wait for storage to complete
         store_job_id = store_info.get("job_id") or store_info.get("id")

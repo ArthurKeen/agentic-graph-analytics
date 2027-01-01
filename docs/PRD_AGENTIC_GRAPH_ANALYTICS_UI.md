@@ -1,7 +1,7 @@
 # Product Requirements Document: Agentic Graph Analytics UI
 
-**Version:** 0.8.19  
-**Date:** 2026-12-31  
+**Version:** 0.8.20  
+**Date:** 2027-01-01  
 **Status:** Draft  
 **Target Release:** Product UI MVP  
 **Related Document:** [Agentic Graph Analytics UI Vision](UI_PRODUCT_VISION.md)
@@ -14,6 +14,10 @@ annotation rather than rewritten — see the `(Since 0.8.1: ...)` note under 0.8
 the status note under 0.7. Rewriting an entry would falsify the record of what the
 version actually changed.*
 
+- **0.8.20 (2027-01-01)** — From an accepted `/prd-sync` patch: NFR-26 says that analyses
+  on the same graph share one loaded copy, that an engine gets at most two graphs, and
+  that its algorithms run one at a time. Its note says how (PR #104). Line references
+  moved by that change are corrected.
 - **0.8.19 (2026-12-31)** — From an accepted `/prd-sync` patch: the notes under FR-31 and
   FR-40 say that analyses and reports are told apart by finish time as well (PR #101).
   Requirement text is unchanged. Line references moved by this change are corrected.
@@ -1459,7 +1463,7 @@ older requirement, this section wins.
     over unchanged data re-runs as a no-op and reuses the same collection,
     satisfying the "reusable across runs" half of this requirement.
     *(Coded: `_materialize_projections`,
-    `graph_analytics_ai/gae_orchestrator.py:783`; strategy chain resolved from `load_strategy` at `graph_analytics_ai/gae_orchestrator.py:858`. A materialization failure falls through to the
+    `graph_analytics_ai/gae_orchestrator.py:781`; strategy chain resolved from `load_strategy` at `graph_analytics_ai/gae_orchestrator.py:856`. A materialization failure falls through to the
     next tier rather than failing the run. PARTIAL: it cannot succeed as written. Its
     AQL uses `@value`, which is never bound; its `_proj_` names are reserved for system
     collections; and its edges would still point at the source collections' vertices.)*
@@ -1809,17 +1813,25 @@ older requirement, this section wins.
   and MUST NOT delete one while any of its own analyses is still using it.
   Betweenness and label propagation MUST run on an engine that holds nothing else, and
   the run's other analyses wait for it: next to a second copy of a large graph they
-  exhaust the engine's memory, and it restarts and loses every analysis on it. An
+  exhaust the engine's memory, and it restarts and loses every analysis on it.
+  Analyses that run at once on the same graph MUST share one loaded copy, an engine
+  MUST be given at most two different graphs, and algorithms on one engine MUST run
+  one at a time. An
   engine that was already up MUST be left alone, because the platform does not
   report whether it is in use; the run MUST name it in the log and say how to
   delete it, since a leftover engine keeps billing.
-  *(Implemented: `EngineLease.acquire` (`graph_analytics_ai/engine_lease.py:58`) and
-  `EngineLease.release` (`graph_analytics_ai/engine_lease.py:106`) let analyses that
+  *(Implemented: `EngineLease.acquire` (`graph_analytics_ai/engine_lease.py:74`) and
+  `EngineLease.release` (`graph_analytics_ai/engine_lease.py:190`) let analyses that
   run at once share one engine, which the last to finish deletes. The algorithms in
   `OWN_ENGINE_ALGORITHMS` (`graph_analytics_ai/gae_orchestrator.py:67`) get one
-  to themselves with `exclusive=True`. Checked on a live engine with 3.1M nodes and 17.5M edges.
+  to themselves with `exclusive=True`. `EngineLease.load_once`
+  (`graph_analytics_ai/engine_lease.py:145`) shares a loaded graph,
+  `MAX_GRAPHS_PER_ENGINE` (`graph_analytics_ai/constants.py:34`) limits how many
+  different ones an engine gets, and `EngineLease.algorithm_turn`
+  (`graph_analytics_ai/engine_lease.py:72`) lets one algorithm run at a time.
+  Checked on a live engine with 3.1M nodes and 17.5M edges.
   `GAEOrchestrator._check_existing_engines`
-  (`graph_analytics_ai/gae_orchestrator.py:471`) names the engines it did not start.)*
+  (`graph_analytics_ai/gae_orchestrator.py:499`) names the engines it did not start.)*
 
 ### Performance
 

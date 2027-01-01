@@ -333,9 +333,7 @@ def test_executor_surfaces_projection_into_job_metadata():
 
 def test_a_shared_engine_reuses_a_graph_only_for_the_same_types():
     gae = _FakeGAE(supports=True)
-    orch = _orchestrator_with(gae)
-    orch.reuse_engine = True
-    orch._shared_graphs = {}
+    orch = GAEOrchestrator(gae_connection=gae, verbose=False)
     company = [{**_PROJ[0], "discriminator_value": "Company"}]
     gae.get_graph = lambda _graph_id: {}
 

@@ -135,11 +135,12 @@ def test_other_algorithms_load_only_the_topology(orchestrator):
     assert orchestrator.gae.load_graph.call_args.kwargs["vertex_attributes"] is None
 
 
-@pytest.mark.parametrize("heavy", ["betweenness", "label_propagation"])
-def test_a_heavy_algorithm_does_not_use_the_shared_graph(orchestrator, heavy):
+def test_a_graph_without_the_label_is_not_used_for_label_propagation(orchestrator):
     assert _load(orchestrator, _config("pagerank")).graph_id == "g1"
-    assert _load(orchestrator, _config(heavy)).graph_id == "g2"
-    assert _load(orchestrator, _config("wcc")).graph_id == "g1"
+    assert _load(orchestrator, _config("label_propagation")).graph_id == "g2"
+    shared = _load(orchestrator, _config("wcc"))
+    assert shared.graph_id == "g1"
+    assert (shared.vertex_count, shared.edge_count) == (11, 22)
 
 
 @pytest.mark.parametrize(

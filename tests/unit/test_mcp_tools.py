@@ -227,7 +227,9 @@ def _shop_db(result_count=3):
 def _engine_calls(gae):
     """Make a connection mock behave like one whose every job succeeds."""
     gae.load_graph.return_value = {"graph_id": "g1", "job_id": "load"}
-    gae.get_graph.return_value = {"vertex_count": 3, "edge_count": 4}
+    gae.get_graph.return_value = {
+        "graph": {"number_of_vertices": 3, "number_of_edges": 4}
+    }
     gae.supports_aql_load.return_value = False
     for name in ("pagerank", "wcc", "betweenness"):
         getattr(gae, f"run_{name}").return_value = {"job_id": "run"}

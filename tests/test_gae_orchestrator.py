@@ -221,26 +221,30 @@ class TestOutcomeAfterCleanup:
         assert executor._wait_for_completion(MagicMock(), result) is True
 
     @pytest.mark.parametrize("stuck", ["load", "run", "store"])
-    def test_a_stuck_job_times_out_after_another_analysis_finishes(
+    def test_a_stuck_job_times_out_whatever_another_analysis_does(
         self, orchestrator, stuck
     ):
         """The limit used to live on the orchestrator, and whichever analysis
-        finished first cleared it. The other then waited on its engine for ever."""
+        finished first cleared it. The other then waited on its engine for ever.
+
+        The other finishes first, except when an algorithm is stuck: then it waits
+        for its turn, and gets it.
+        """
         gave_up = time.monotonic() + 2
         beside = []
+        other_config = self._config()
+        other_config.edge_collections = ["f"]  # the same graph would be one load
+        other = threading.Thread(
+            target=lambda: beside.append(orchestrator.run_analysis(other_config))
+        )
 
         def get_job(job_id):
-            in_other = threading.current_thread() is not threading.main_thread()
+            in_other = threading.current_thread() is other
             if in_other or job_id != stuck:
                 return {"status": "succeeded"}
-            if not beside:
-                other = threading.Thread(
-                    target=lambda: beside.append(
-                        orchestrator.run_analysis(self._config())
-                    )
-                )
+            if other.ident is None:
                 other.start()
-                other.join(timeout=10)
+                other.join(timeout=0 if stuck == "run" else 10)
             if time.monotonic() > gave_up:
                 raise RuntimeError("still waiting")
             return {"status": "running"}
@@ -251,8 +255,9 @@ class TestOutcomeAfterCleanup:
         config.retry_on_failure = False
 
         result = orchestrator.run_analysis(config)
+        other.join(timeout=10)
 
-        assert beside[0].status is AnalysisStatus.COMPLETED
+        assert beside[0].status is AnalysisStatus.COMPLETED, beside[0].error_message
         assert result.status is AnalysisStatus.FAILED
         assert "timed out" in result.error_message
 
