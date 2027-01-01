@@ -46,6 +46,9 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   `.graph-analytics/industry_vertical.json`
 
 ### Changed
+- The app's address on the Arango platform ends in `graph-analytics` instead of `aga`.
+  Browsers kept showing a stored page from before 3.1.0-8 at the old address. Open the app
+  from the platform's app list; bookmarks of the old address stop working
 - A run analyzes what you asked for first: your objectives, then the high-priority
   requirements they do not cover. The system's own suggestions used to be queued ahead of
   requirements, so a run limited to three analyses could skip them. Suggestions are now used

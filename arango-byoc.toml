@@ -2,7 +2,7 @@
 # (https://github.com/ArthurKeen/arango-byoc-deploy). Run: scripts/byoc-deploy <command>
 
 app-name     = "agentic-graph-analytics"
-instance     = "aga"
+instance     = "graph-analytics"  # its address. Was "aga", where browsers kept the old UI
 display-name = "Agentic Graph Analytics"
 description  = "Transform business requirements into actionable graph analytics insights with AI-powered automation."
 base-image   = "py12base"    # this cluster offers no py13base

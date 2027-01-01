@@ -24,7 +24,8 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 OUT="${REPO_ROOT}/aga-service.tar.gz"
-INSTANCE="${INSTANCE:-aga}"
+# The deploy tool serves the app under the name in arango-byoc.toml, so build for it.
+INSTANCE="${INSTANCE:-$(sed -n 's/^instance *= *"\([^"]*\)".*/\1/p' "${REPO_ROOT}/arango-byoc.toml")}"
 DB="${DB:-}"
 GLOBAL=1          # the live deployment is global-scoped; --db switches it
 SKIP_FRONTEND=0
@@ -66,6 +67,8 @@ case "${ENDPOINT}" in
     exit 1 ;;
 esac
 
+[[ -n "${INSTANCE}" ]] || {
+  echo "error: no instance name in arango-byoc.toml; pass --instance NAME" >&2; exit 1; }
 if [[ "${GLOBAL}" -eq 1 ]]; then
   PREFIX="/_service/uds/_global/${INSTANCE}"
 else
