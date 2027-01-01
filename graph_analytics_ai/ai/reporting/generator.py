@@ -121,6 +121,8 @@ class ReportGenerator:
                     job.completed_at.isoformat() if job.completed_at else None
                 ),
             },
+            # With the job ID, tells this report from the run's others.
+            metadata={"template_name": job.template_name},
         )
 
         # Carry workflow flags into report metadata (used for Discovery Summary).

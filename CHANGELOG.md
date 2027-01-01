@@ -98,6 +98,12 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   start while other engines are up, on Arango Managed Platform
 
 ### Fixed
+- A run keeps every report it wrote. Each engine numbers its own jobs, and a second report
+  with the same number was dropped without a warning. This could happen when a run used
+  several engines, as betweenness and label propagation do, or when a finished run was
+  started again. The report that was kept could be linked to another analysis's results.
+  Each report now links to its own. Reports already saved keep the link they have, and lost
+  ones cannot be recovered; run the analysis again
 - A report lists the analyses that were planned but left out because the run reached its
   limit (three by default). A request naming four algorithms used to run three without
   saying so

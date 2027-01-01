@@ -92,7 +92,7 @@ from .requirements_copilot import (
     describe_relationship_types,
 )
 from .retention import RetentionMixin
-from .run_reports import RunReportMixin
+from .run_reports import RunReportMixin, analysis_job_key
 from .secrets import EnvironmentSecretResolver, SecretResolver
 from .use_cases import UseCaseMixin
 from .views import (  # noqa: F401  (re-exported for API/test callers)
@@ -2043,19 +2043,18 @@ class ProductService(
     ) -> List[AnalysisExecution]:
         """Mirror an agent runner's execution results into the product catalog.
 
-        The method is idempotent by GAE job ID, algorithm and template, so a
-        supervisor retry cannot duplicate catalog rows. The job ID alone is not
-        enough: every engine numbers its own jobs, and a run can use several
-        engines, so two analyses of one run can both be job "2".
+        The method is idempotent by :func:`analysis_job_key`, so a supervisor
+        retry cannot duplicate catalog rows.
         """
 
         run = self.repository.get_workflow_run(run_id)
         existing = self.repository.list_analysis_executions(run.workspace_id)
         known_jobs = {
-            (
-                str(item.metadata.get("gae_job_id")),
+            analysis_job_key(
+                item.metadata.get("gae_job_id"),
                 item.algorithm,
-                item.template_name or "",
+                item.template_name,
+                item.completed_at,
             )
             for item in existing
             if item.run_id == run_id and item.metadata.get("gae_job_id")
@@ -2072,7 +2071,9 @@ class ProductService(
             job_id = str(getattr(job, "job_id", "") or "")
             algorithm = str(getattr(job, "algorithm", "unknown") or "unknown")
             template_name = str(getattr(job, "template_name", "") or "")
-            job_key = (job_id, algorithm, template_name)
+            job_key = analysis_job_key(
+                job_id, algorithm, template_name, getattr(job, "completed_at", None)
+            )
             if job_id and job_key in known_jobs:
                 continue
 

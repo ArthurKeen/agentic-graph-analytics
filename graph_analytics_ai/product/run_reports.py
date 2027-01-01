@@ -9,7 +9,8 @@ seed scripts.
 """
 
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from datetime import datetime
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 from .models import (
     AnalysisExecution,
@@ -43,6 +44,37 @@ def _text(value: Any) -> str:
     """An enum-or-string field as plain text."""
 
     return str(getattr(value, "value", value) or "").strip()
+
+
+def analysis_job_key(
+    job_id: Any,
+    algorithm: Any,
+    template_name: Any,
+    completed_at: Union[datetime, str, None],
+) -> Tuple[str, str, str, str]:
+    """What tells one analysis of a run from another.
+
+    The job ID alone does not: every engine numbers its own jobs, and a run can
+    use several engines, so two of its analyses can both be job "1". A run that
+    is started again repeats the names too, on a new engine, and only the time
+    each analysis finished separates the attempts.
+    """
+
+    finished = (
+        completed_at.isoformat() if isinstance(completed_at, datetime) else completed_at
+    )
+    return (_text(job_id), _text(algorithm), _text(template_name), _text(finished))
+
+
+def _report_job_key(report: Any) -> Tuple[str, str, str, str]:
+    dataset = getattr(report, "dataset_info", None) or {}
+    metadata = getattr(report, "metadata", None) or {}
+    return analysis_job_key(
+        dataset.get("job_id"),
+        getattr(report, "algorithm", ""),
+        metadata.get("template_name"),
+        dataset.get("completed_at"),
+    )
 
 
 def _insight_content(insight: Any) -> Dict[str, Any]:
@@ -115,9 +147,10 @@ class RunReportMixin:
     def record_workflow_reports(self, run_id: str, state: Any) -> List[ReportManifest]:
         """Store ``state.reports`` as product reports linked to the run.
 
-        Idempotent by GAE job ID, as ``record_workflow_analysis_executions``
-        is, so a supervisor retry cannot duplicate a report. Call it after
-        that method: the reports link to the executions it creates.
+        Idempotent by :func:`analysis_job_key`, as
+        ``record_workflow_analysis_executions`` is, so a supervisor retry cannot
+        duplicate a report. Call it after that method: the reports link to the
+        executions it creates.
         """
 
         reports = list(getattr(state, "reports", None) or [])
@@ -125,24 +158,35 @@ class RunReportMixin:
             return []
 
         run = self.repository.get_workflow_run(run_id)
-        saved_job_ids = {
-            manifest.metadata.get("gae_job_id")
+        saved_jobs = {
+            analysis_job_key(
+                manifest.metadata.get("gae_job_id"),
+                manifest.metadata.get("algorithm"),
+                manifest.metadata.get("template_name"),
+                manifest.metadata.get("completed_at"),
+            )
             for manifest in self.repository.list_report_manifests(run.workspace_id)
-            if manifest.run_id == run_id
+            if manifest.run_id == run_id and manifest.metadata.get("gae_job_id")
         }
-        executions: Dict[Optional[str], AnalysisExecution] = {
-            execution.metadata.get("gae_job_id"): execution
+        executions: Dict[Tuple[str, str, str, str], AnalysisExecution] = {
+            analysis_job_key(
+                execution.metadata.get("gae_job_id"),
+                execution.algorithm,
+                execution.template_name,
+                execution.completed_at,
+            ): execution
             for execution in self.repository.list_analysis_executions(run.workspace_id)
             if execution.run_id == run_id and execution.metadata.get("gae_job_id")
         }
 
         recorded: List[ReportManifest] = []
         for report in reports:
-            job_id = (getattr(report, "dataset_info", None) or {}).get("job_id")
-            if job_id and job_id in saved_job_ids:
+            job_key = _report_job_key(report)
+            if job_key in saved_jobs:
                 continue
-            recorded.append(self._store_report(run, report, executions.get(job_id)))
-            saved_job_ids.add(job_id)
+            recorded.append(self._store_report(run, report, executions.get(job_key)))
+            if job_key[0]:
+                saved_jobs.add(job_key)
 
         if recorded:
             # Re-read: the executions step writes the same row.
@@ -182,6 +226,8 @@ class RunReportMixin:
                 "source": "agentic_run",
                 "gae_job_id": dataset.get("job_id"),
                 "algorithm": _text(getattr(report, "algorithm", "")),
+                "template_name": metadata.get("template_name"),
+                "completed_at": dataset.get("completed_at"),
                 "risk_level": metadata.get("risk_level"),
             },
         )

@@ -1,6 +1,6 @@
 # Product Requirements Document: Agentic Graph Analytics UI
 
-**Version:** 0.8.17  
+**Version:** 0.8.18  
 **Date:** 2026-12-31  
 **Status:** Draft  
 **Target Release:** Product UI MVP  
@@ -14,6 +14,10 @@ annotation rather than rewritten — see the `(Since 0.8.1: ...)` note under 0.8
 the status note under 0.7. Rewriting an entry would falsify the record of what the
 version actually changed.*
 
+- **0.8.18 (2026-12-31)** — From an accepted `/prd-sync` patch: FR-18a says that a request
+  gets an analysis for each algorithm it names up to the run's limit, and that the report
+  lists any the limit left out. Its note says how (PR #100) and what is still open. Line
+  references moved by PR #100 and by this change are corrected.
 - **0.8.17 (2026-12-31)** — From an accepted `/prd-sync` patch: NFR-26 says that
   betweenness and label propagation run on an engine of their own. FR-18a's note says
   what has run on a live engine. Line references moved by this change (PR #99) are
@@ -686,7 +690,7 @@ version without losing prior context, audit trail, or domain.
 
 - **FR-13:** Users can upload Markdown, PDF, DOCX, and TXT documents. *(Implemented:
   `POST /api/workspaces/{workspace_id}/documents` → `ProductService.upload_source_document` in
-  `graph_analytics_ai/product/service.py:2710`. Content is base64-encoded in a JSON body
+  `graph_analytics_ai/product/service.py:2711`. Content is base64-encoded in a JSON body
   rather than multipart — every other route in this API is JSON-only
   (`fastapi_app._request_json`), so multipart would fork the dispatcher for one endpoint. UI:
   `frontend/src/components/workspace/UploadSourceDocumentOverlay.tsx`, reached from the
@@ -701,7 +705,7 @@ version without losing prior context, audit trail, or domain.
   the extracted text is persisted; the raw upload is staged in a temp file for parsing and
   deleted immediately, since ArangoDB is product-metadata storage, not a blob store. Parse
   failures are recorded on `metadata.extraction_errors` rather than losing the row.)*
-- **FR-15:** The system extracts structured requirements using existing document extraction logic, and those requirements can be promoted into an approvable `RequirementVersion`. *(Implemented. Extraction ran on upload and was persisted, but only as `ExtractedRequirements.to_summary_dict()` — a shape built for LLM prompting that reports **counts** (`requirements_by_type`, `success_criteria_count`) and drops requirement text entirely. Nothing read it, and it could not have seeded a requirement version even if something had: the content was gone. `_extracted_requirements_payload` (`graph_analytics_ai/product/service.py:2873`) now also stores a lossless payload under `metadata.extracted_requirements_draft`, in the same `{id, text, source}`-cored item shape the Copilot path emits, so both origins yield versions the rest of the product reads identically. `promote_extracted_requirements` (`graph_analytics_ai/product/service.py:2928`; `POST /api/documents/{document_id}/promote-requirements`, routed at `graph_analytics_ai/product/api.py:138`) turns that into a **DRAFT** version — deliberately not APPROVED, because machine extraction is a proposal and the workspace's single active version should only change once a human accepts it. `approve_requirement_version` (`graph_analytics_ai/product/service.py:2991`; `POST /api/requirement-versions/{requirement_version_id}/approve`, routed at `graph_analytics_ai/product/api.py:146`) then activates it and supersedes the prior approved set; the Copilot's approval path works *from an interview*, so without this an extraction-sourced version could be created but never activated. Both approval paths now share `_supersede_prior_approved_versions` (`graph_analytics_ai/product/service.py:3039`), which keeps the one-active-version invariant in a single place. The UI surfaces "Create requirements draft" (`frontend/src/components/workspace/SourceDocumentCanvas.tsx:57`) on the source-document canvas only when a promotable payload exists — extraction needs an LLM provider at upload time, so absence is legitimate and an always-failing button would be worse than none. Extraction is best-effort throughout: `_extract_requirements` (`graph_analytics_ai/product/service.py:2848`) catches every exception and returns `None`, so a missing provider or a failed extraction never blocks the upload — the document is still stored with its extracted text.)*
+- **FR-15:** The system extracts structured requirements using existing document extraction logic, and those requirements can be promoted into an approvable `RequirementVersion`. *(Implemented. Extraction ran on upload and was persisted, but only as `ExtractedRequirements.to_summary_dict()` — a shape built for LLM prompting that reports **counts** (`requirements_by_type`, `success_criteria_count`) and drops requirement text entirely. Nothing read it, and it could not have seeded a requirement version even if something had: the content was gone. `_extracted_requirements_payload` (`graph_analytics_ai/product/service.py:2874`) now also stores a lossless payload under `metadata.extracted_requirements_draft`, in the same `{id, text, source}`-cored item shape the Copilot path emits, so both origins yield versions the rest of the product reads identically. `promote_extracted_requirements` (`graph_analytics_ai/product/service.py:2929`; `POST /api/documents/{document_id}/promote-requirements`, routed at `graph_analytics_ai/product/api.py:138`) turns that into a **DRAFT** version — deliberately not APPROVED, because machine extraction is a proposal and the workspace's single active version should only change once a human accepts it. `approve_requirement_version` (`graph_analytics_ai/product/service.py:2992`; `POST /api/requirement-versions/{requirement_version_id}/approve`, routed at `graph_analytics_ai/product/api.py:146`) then activates it and supersedes the prior approved set; the Copilot's approval path works *from an interview*, so without this an extraction-sourced version could be created but never activated. Both approval paths now share `_supersede_prior_approved_versions` (`graph_analytics_ai/product/service.py:3040`), which keeps the one-active-version invariant in a single place. The UI surfaces "Create requirements draft" (`frontend/src/components/workspace/SourceDocumentCanvas.tsx:57`) on the source-document canvas only when a promotable payload exists — extraction needs an LLM provider at upload time, so absence is legitimate and an always-failing button would be worse than none. Extraction is best-effort throughout: `_extract_requirements` (`graph_analytics_ai/product/service.py:2849`) catches every exception and returns `None`, so a missing provider or a failed extraction never blocks the upload — the document is still stored with its extracted text.)*
 - **FR-16:** Users can approve requirement versions.
 - **FR-17:** Approved requirement versions are immutable. *(Implemented:
   `ProductRepository.update_requirement_version` in
@@ -778,7 +782,8 @@ version without losing prior context, audit trail, or domain.
   MUST discard the use case or record the substitution it made; it MUST NOT silently run an
   algorithm other than the one the use case names. An algorithm the request names MUST be the
   one that runs, and one it rules out MUST NOT run because it was named. A request that names
-  several gets an analysis for each. Where the request does not settle the choice, the default
+  several gets an analysis for each, up to the run's limit, and the report MUST list any the
+  limit left out. Where the request does not settle the choice, the default
   MAY run, and the report MUST say that it is a default. A report MUST state the algorithm that
   *executed* rather than the one that was planned, and where the two differ the substitution
   MUST be visible to the reader. A template MUST NOT store a planned algorithm that
@@ -792,10 +797,12 @@ version without losing prior context, audit trail, or domain.
   report's Overview gives the reason when a default ran. A named algorithm the engine lacks
   follows the substitution rule above. PageRank, betweenness and label propagation have been
   run on a live engine through the orchestrator, not yet from a request in the workspace. On
-  more than 10,000 nodes betweenness is estimated from 1,000 random start nodes. Open: every
-  named algorithm is planned, but a run executes only its first few (three by default,
-  `graph_analytics_ai/ai/agents/specialized.py:984` and `:1040`) and does not say which it
-  left out. Generation: `UseCaseGenerator._use_case_from_suggestion`
+  more than 10,000 nodes betweenness is estimated from 1,000 random start nodes. A run
+  executes only its first few analyses (three by default): `_within_run_limit`
+  (`graph_analytics_ai/ai/agents/specialized.py:972`) records the rest and `left_out_note`
+  (`graph_analytics_ai/ai/reporting/generator.py:313`) lists them. Open: HTML output and
+  exported files do not say why an algorithm was chosen or replaced. Generation:
+  `UseCaseGenerator._use_case_from_suggestion`
   (`graph_analytics_ai/ai/generation/use_cases.py:344`) resolves the analyzer's free-form
   suggestion with `resolve_algorithm_name`. A name the engine does not implement is replaced
   from `USE_CASE_TO_ALGORITHM`, and what was asked for is kept in
@@ -806,9 +813,9 @@ version without losing prior context, audit trail, or domain.
   logged (`graph_analytics_ai/ai/templates/generator.py:460`); a use case built by hand with
   an unsupported name is caught here. Report: the Overview, which every report has, names the
   planned algorithm next to the one that ran (`_substitution_note`,
-  `graph_analytics_ai/ai/reporting/generator.py:287`), and the Discovery Summary renders the
+  `graph_analytics_ai/ai/reporting/generator.py:293`), and the Discovery Summary renders the
   executed job's algorithm (`_create_discovery_summary_content`,
-  `graph_analytics_ai/ai/reporting/generator.py:194`).)*
+  `graph_analytics_ai/ai/reporting/generator.py:200`).)*
 - **FR-19:** Users can manually create and edit draft use cases. *(Implemented:
   `ProductService.create_use_case` / `update_use_case`
   (`graph_analytics_ai/product/use_cases.py:111`) back the authoring form — the "New Use Case"
@@ -888,7 +895,7 @@ version without losing prior context, audit trail, or domain.
   outputs, so the existing step-detail panel renders them with no UI change.)*
 - **FR-30:** Users can cancel, retry, or resume runs where supported. *(Implemented:
   cancel via `ProductService.cancel_workflow_run`; retry and resume both go through
-  `update_workflow_step` (`graph_analytics_ai/product/service.py:2331`), which already
+  `update_workflow_step` (`graph_analytics_ai/product/service.py:2332`), which already
   handled `PAUSED → RUNNING` identically to `FAILED → RUNNING` (without the retry_count
   bump). The gap was purely presentational — the UI labelled every action "Retry Run"
   regardless of step status, so resume looked unimplemented.
@@ -981,7 +988,7 @@ FR-31b/FR-31c and FR-34.
 
 ### Reports
 
-- **FR-40:** The system stores report manifests, sections, insights, recommendations, evidence, and chart specs as structured records. Report text is customer-facing prose: enum-valued fields MUST be rendered as human-readable labels ("Key Finding"), never as a Python enum repr. *(The agentic runner interpolated the enum object directly, so `InsightType.KEY_FINDING` reached every generated report and, through them, the UI. `_display_label` in `graph_analytics_ai/ai/agents/runner.py` now takes `.value` and title-cases it; `graph_analytics_ai/ai/reporting/generator.py` already used `.value`. The manifest summary is authored as markdown and is now rendered through the same markdown renderer the sections use — previously it was emitted as plain text, so its `**Generated:**` preamble surfaced as literal asterisks.)* A run started in the workspace MUST store the reports it produced before its catalog step completes. A failed write is a warning on the run, not a failed run. *(Implemented: `record_workflow_reports`, `graph_analytics_ai/product/run_reports.py:115`, called from `_save_reports`, `graph_analytics_ai/product/agentic_run_supervisor.py:685`. Before this, reports were discarded when the run finished.)*
+- **FR-40:** The system stores report manifests, sections, insights, recommendations, evidence, and chart specs as structured records. Report text is customer-facing prose: enum-valued fields MUST be rendered as human-readable labels ("Key Finding"), never as a Python enum repr. *(The agentic runner interpolated the enum object directly, so `InsightType.KEY_FINDING` reached every generated report and, through them, the UI. `_display_label` in `graph_analytics_ai/ai/agents/runner.py` now takes `.value` and title-cases it; `graph_analytics_ai/ai/reporting/generator.py` already used `.value`. The manifest summary is authored as markdown and is now rendered through the same markdown renderer the sections use — previously it was emitted as plain text, so its `**Generated:**` preamble surfaced as literal asterisks.)* A run started in the workspace MUST store the reports it produced before its catalog step completes. A failed write is a warning on the run, not a failed run. *(Implemented: `record_workflow_reports`, `graph_analytics_ai/product/run_reports.py:147`, called from `_save_reports`, `graph_analytics_ai/product/agentic_run_supervisor.py:685`. Before this, reports were discarded when the run finished.)*
 - **FR-41:** The UI renders reports dynamically from stored records. *(Implemented: `DynamicReportCanvas` renders manifest, sections and Plotly chart specs from `GET /api/reports/{report_id}`. The workspace overview projection returns **all** report manifests, newest first, rather than a `recent_limit` slice — `graph_analytics_ai/product/service.py`. This is deliberate and must not be re-capped; see the projection rule below.)*
 
 > **Overview projection rule.** The Assets panel is the only entry point that
@@ -1022,7 +1029,7 @@ FR-31b/FR-31c and FR-34.
 
 - **FR-45:** Users can browse epochs, executions, templates, use cases, and
   requirements. *(Implemented: `ProductService.browse_analysis_catalog`
-  (`graph_analytics_ai/product/service.py:2192`) returns all five as records — templates and
+  (`graph_analytics_ai/product/service.py:2193`) returns all five as records — templates and
   use cases became real entities with FR-19..FR-26, replacing the bare ID strings this
   requirement was previously held Partial for. The "Epochs" and "Executions" cards render in
   `AnalysisCatalogCanvas` (`frontend/src/components/workspace/AnalysisCatalogCanvas.tsx:147`
@@ -1034,7 +1041,7 @@ FR-31b/FR-31c and FR-34.
   looking complete.)*
 - **FR-46:** Users can search executions by algorithm, status, epoch, date,
   graph, and workspace. *(Implemented: `ProductService.list_analysis_executions`
-  (`graph_analytics_ai/product/service.py:2161`) applies all six filters to workspace-scoped
+  (`graph_analytics_ai/product/service.py:2162`) applies all six filters to workspace-scoped
   rows, backed by the workspace/status/algorithm/epoch/graph/ date index
   (`ensure_persistent_indexes`, `graph_analytics_ai/product/storage/arangodb.py:208`). The
   filter bar above "Executions" in
@@ -1046,13 +1053,13 @@ FR-31b/FR-31c and FR-34.
   1.)*
 - **FR-47:** Users can view lineage from report to execution to template to use
   case to requirement. *(Implemented: `ProductService.get_analysis_lineage`
-  (`graph_analytics_ai/product/service.py:2312`) returns the ID chain plus the matching report
+  (`graph_analytics_ai/product/service.py:2313`) returns the ID chain plus the matching report
   and execution records; the "Trace" action per execution row renders it as an ordered
   "Lineage" trail in `frontend/src/components/workspace/AnalysisCatalogCanvas.tsx:379` via
   `getAnalysisLineage` (`frontend/src/lib/product-api/client.ts:418`). Template and use case
   render as IDs — the trail states this inline — until their product entities ship.)*
 - **FR-48:** Users can compare executions across epochs. *(Implemented:
-  `ProductService.compare_analysis_executions` (`graph_analytics_ai/product/service.py:2269`)
+  `ProductService.compare_analysis_executions` (`graph_analytics_ai/product/service.py:2270`)
   validates workspace scope and returns result-count and numeric performance-metric deltas
   against the first selected execution. Users pick executions with per-row checkboxes and
   compare from the "Comparison" card
@@ -1341,7 +1348,7 @@ older requirement, this section wins.
   tenant-scoped, and MUST warn when an analysis would span tenants rather than
   silently aggregating across them. An analysis that silently spans tenants is a
   wrong answer, not a slow one.
-  *(Implemented: `_validate_workspace_id` (`graph_analytics_ai/product/service.py:3808`). FR-65b is
+  *(Implemented: `_validate_workspace_id` (`graph_analytics_ai/product/service.py:3809`). FR-65b is
   unassigned; the lettering skips it.)*
 - **FR-66 (Per-named-graph profiles):** A connection profile may have
   zero or more `GraphProfile` rows per database — one per named graph
@@ -1628,7 +1635,7 @@ older requirement, this section wins.
   (`graph_analytics_ai/ai/generation/use_cases.py:57`) rather than folded into the
   description, and the Discovery Summary opens with the analysis selected, the algorithm, the
   collections it was scoped to, and the reason (`_create_discovery_summary_content`,
-  `graph_analytics_ai/ai/reporting/generator.py:194`). What it reports is what **ran**, not
+  `graph_analytics_ai/ai/reporting/generator.py:200`). What it reports is what **ran**, not
   what was planned: the algorithm comes from the executed job, because a use case can carry an
   algorithm string the template generator cannot parse and silently falls back from, and the
   collections come from the template's own config, because targets that do not resolve against
@@ -1636,7 +1643,7 @@ older requirement, this section wins.
   applied is named as such rather than passed off as the scope, and where the scope cannot be
   determined it is left unstated (NFR-19). Each report is matched to its use case through the
   template that produced it (`_use_case_for_result`,
-  `graph_analytics_ai/ai/agents/specialized.py:1437`) rather than by position in the results
+  `graph_analytics_ai/ai/agents/specialized.py:1456`) rather than by position in the results
   list: a failed execution used to shift every later report onto the previous analysis's
   reason, which was invisible while the context held only a title and becomes a false
   statement once it carries the reason. Where no sound match exists, nothing is claimed.)*
@@ -1653,10 +1660,10 @@ older requirement, this section wins.
   *(Implemented, PR #69: the runner's `industry` argument
   (`graph_analytics_ai/ai/agents/runner.py:71`) and `gaai run-agentic --industry`
   (`graph_analytics_ai/ai/cli.py:226`); the "Industry Context" prompt section
-  (`graph_analytics_ai/ai/reporting/generator.py:1278`); the error for unknown names
+  (`graph_analytics_ai/ai/reporting/generator.py:1298`); the error for unknown names
   (`graph_analytics_ai/ai/reporting/custom_verticals.py:199`); and the chip-design
   switch, for a schema with a vertex collection named `RTL_*` or `FSM_*`
-  (`graph_analytics_ai/ai/agents/specialized.py:1332`, and `:1560` for parallel
+  (`graph_analytics_ai/ai/agents/specialized.py:1348`, and `:1579` for parallel
   runs). The switch also applies when `generic` is passed explicitly. Runs started
   from the product UI do not offer the choice, so they use the default.)*
 
