@@ -1,6 +1,6 @@
 # Product Requirements Document: Agentic Graph Analytics UI
 
-**Version:** 0.8.20  
+**Version:** 0.8.21  
 **Date:** 2027-01-01  
 **Status:** Draft  
 **Target Release:** Product UI MVP  
@@ -14,6 +14,8 @@ annotation rather than rewritten — see the `(Since 0.8.1: ...)` note under 0.8
 the status note under 0.7. Rewriting an entry would falsify the record of what the
 version actually changed.*
 
+- **0.8.21 (2027-01-01)** — From an accepted `/prd-sync` patch: NFR-21's note says that the
+  app moved to a new address (PR #102). Requirement text is unchanged.
 - **0.8.20 (2027-01-01)** — From an accepted `/prd-sync` patch: NFR-26 says that analyses
   on the same graph share one loaded copy, that an engine gets at most two graphs, and
   that its algorithms run one at a time. Its note says how (PR #104). Line references
@@ -1756,7 +1758,8 @@ older requirement, this section wins.
   kept being shown, so `_evict_stale_pages`
   (`graph_analytics_ai/product/byoc_app.py:92`) answers requests from them with
   `Clear-Site-Data: "cache"`; the new page then appears on the second visit. That
-  reply is not yet verified through the gateway.)*
+  reply is not yet verified through the gateway. The app therefore moved to a new
+  address (`instance` in `arango-byoc.toml`), where no browser holds an old page.)*
 - **NFR-22 (Fail to start, not to serve):** A deployed instance that cannot
   reach its configuration MUST refuse to start, naming what is missing, rather
   than starting and answering errors. The platform supplies no configuration

@@ -6,6 +6,7 @@ setting missing here is missing in production.
 """
 
 import os
+import re
 import runpy
 import shutil
 import subprocess
@@ -36,6 +37,7 @@ def bundle(tmp_path_factory):
     """An unpacked bundle, built from a tree with a stub package and frontend."""
     tree = tmp_path_factory.mktemp("tree")
     shutil.copytree(REPO / "scripts" / "platform", tree / "scripts" / "platform")
+    shutil.copy(REPO / "arango-byoc.toml", tree)
     (tree / "graph_analytics_ai").mkdir()
     (tree / "graph_analytics_ai" / "__init__.py").touch()
     out = tree / "frontend" / "out"
@@ -82,6 +84,13 @@ def container_env(bundle, monkeypatch):
     monkeypatch.setattr("graph_analytics_ai.config.load_env_vars", lambda: None)
     entrypoint = runpy.run_path(str(bundle / "entrypoint"), run_name="entrypoint")
     entrypoint["_load_dotenv_into_environ"]()
+
+
+def test_it_is_built_for_the_address_it_is_deployed_to(bundle):
+    settings = (REPO / "arango-byoc.toml").read_text()
+    name = re.search(r'^instance\s*=\s*"([^"]+)"', settings, re.M).group(1)
+    prefix = f"SERVICE_URL_PATH_PREFIX=/_service/uds/_global/{name}"
+    assert prefix in (bundle / ".env").read_text().splitlines()
 
 
 def test_runs_are_executed(container_env):
