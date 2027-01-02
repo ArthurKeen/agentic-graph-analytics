@@ -3,6 +3,8 @@
 import pytest
 from datetime import datetime
 from unittest.mock import Mock, MagicMock
+from graph_analytics_ai.ai.execution.totals import totals_of_rows
+from graph_analytics_ai.ai.reporting.whole_graph import whole_graph_findings
 from graph_analytics_ai.ai.reporting.generator import ReportGenerator
 from graph_analytics_ai.ai.reporting.models import Insight, InsightType
 from graph_analytics_ai.ai.execution.models import (
@@ -268,31 +270,33 @@ class TestHeuristicInsights:
             llm_provider=self.mock_llm, use_llm_interpretation=False
         )
 
+    @staticmethod
+    def _findings(algorithm, results):
+        return whole_graph_findings(
+            algorithm, results, totals_of_rows(results, algorithm)
+        )
+
     def test_wcc_insights_with_singletons(self):
         """Test WCC insights detect isolated nodes."""
         results = [{"_key": f"N{i}", "component": 0} for i in range(50)] + [
             {"_key": f"S{i}", "component": i + 1} for i in range(10)
         ]
 
-        insights = self.generator._wcc_insights(results)
+        insights = self._findings("wcc", results)
 
         assert len(insights) >= 1
-        # Should mention singleton detection
-        assert any(
-            "isolated" in i.description.lower() or "singleton" in i.description.lower()
-            for i in insights
-        )
+        assert any("10 Isolated Nodes" in i.title for i in insights)
 
     def test_betweenness_insights_identifies_bridges(self):
         """Test betweenness insights identify bridge nodes."""
         results = [
-            {"_key": "Bridge1", "betweenness": 0.15},
-            {"_key": "Bridge2", "betweenness": 0.12},
-            {"_key": "Normal1", "betweenness": 0.02},
-            {"_key": "Normal2", "betweenness": 0.01},
+            {"_key": "Bridge1", "centrality": 0.15},
+            {"_key": "Bridge2", "centrality": 0.12},
+            {"_key": "Normal1", "centrality": 0.02},
+            {"_key": "Normal2", "centrality": 0.01},
         ]
 
-        insights = self.generator._betweenness_insights(results)
+        insights = self._findings("betweenness", results)
 
         assert len(insights) >= 1
         assert any(
@@ -307,11 +311,9 @@ class TestHeuristicInsights:
             *({"_key": f"n%2F{i}", "id": f"n/{i}", "centrality": 0} for i in range(9)),
         ]
 
-        finding = self.generator._betweenness_insights(results)[0]
+        finding = self._findings("betweenness", results)[0]
 
-        assert finding.supporting_data["critical_count"] == 1
-        assert finding.supporting_data["top_score"] == 0.5
-        assert finding.supporting_data["top_bridge_nodes"][0] == "n/bridge"
+        assert finding.supporting_data["top_5_pct"] == 100
 
     def test_label_propagation_insights_read_the_stored_field(self):
         """Stored rows hold `community`; reading `label` made one big community."""
@@ -319,9 +321,9 @@ class TestHeuristicInsights:
             {"id": f"n/{s}{i}", "community": f"n/{s}0"} for s in "ab" for i in range(5)
         ]
 
-        finding = self.generator._label_propagation_insights(results)[0]
+        finding = self._findings("label_propagation", results)[0]
 
-        assert finding.supporting_data["community_count"] == 2
+        assert finding.supporting_data["groups"] == 2
 
 
 class TestReasoningChain:

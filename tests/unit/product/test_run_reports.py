@@ -370,7 +370,7 @@ def test_a_downloaded_report_says_why_its_algorithm_ran(export_format, expected)
         # No section of a generated report shows its Markdown marks.
         assert "**" not in content
         assert "|--" not in content
-        assert "<th>Rank</th><th>Key</th><th>Score</th>" in content
+        assert "<th>Rank</th><th>Node</th><th>Score</th>" in content
 
 
 def test_starting_a_finished_run_again_clears_the_last_attempt():

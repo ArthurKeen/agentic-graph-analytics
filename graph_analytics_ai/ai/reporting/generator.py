@@ -7,10 +7,10 @@ Generates actionable intelligence reports with insights and recommendations.
 from datetime import datetime
 from typing import List, Optional, Dict, Any
 
-from ...gae_orchestrator import ALGORITHM_RESULT_FIELDS
 from ..llm.base import LLMProvider
 from ..llm.factory import create_llm_provider
-from ..execution.models import ExecutionResult, AnalysisJob, ScoreTotals
+from ..execution.models import ExecutionResult, AnalysisJob
+from ..execution.totals import GroupTotals, ScoreTotals, Totals, totals_of_rows
 from .models import (
     AnalysisReport,
     ReportSection,
@@ -21,6 +21,13 @@ from .models import (
     ReportFormat,
 )
 from .algorithm_insights import detect_patterns
+from .whole_graph import (
+    percent,
+    prompt_figures,
+    results_table,
+    rows_for_prompt,
+    whole_graph_findings,
+)
 
 
 class ReportGenerator:
@@ -402,6 +409,18 @@ class ReportGenerator:
         else:
             raise ValueError(f"Unsupported format: {format}")
 
+    @staticmethod
+    def _has_all_results(execution_result: ExecutionResult) -> bool:
+        """Whether the rows at hand are all the results the analysis stored."""
+        rows = len(execution_result.results)
+        return (execution_result.job.result_count or rows) <= rows
+
+    def _totals(self, execution_result: ExecutionResult) -> Optional[Totals]:
+        """Figures about all results. None means the report must not state any."""
+        if execution_result.totals or not self._has_all_results(execution_result):
+            return execution_result.totals
+        return totals_of_rows(execution_result.results, execution_result.job.algorithm)
+
     def _extract_metrics(self, execution_result: ExecutionResult) -> Dict[str, Any]:
         """Extract key metrics from results."""
         results = execution_result.results
@@ -409,7 +428,7 @@ class ReportGenerator:
         if not results:
             return {}
 
-        totals = execution_result.score_totals
+        totals = self._totals(execution_result)
         total_results = execution_result.job.result_count or len(results)
         metrics = {
             "total_results": total_results,
@@ -438,7 +457,12 @@ class ReportGenerator:
 
         # The rows are the highest-ranked ones: their lowest and average are not
         # those of the graph.
-        if totals:
+        if isinstance(totals, GroupTotals):
+            metrics["groups"] = totals.groups
+            metrics["groups_of_one_node"] = totals.groups_of_one
+            metrics["largest_group"] = totals.largest_size
+            metrics["largest_group_share"] = percent(totals.share(totals.largest_size))
+        elif isinstance(totals, ScoreTotals):
             metrics["min_score"] = totals.lowest
             metrics["avg_score"] = totals.average
         elif metrics["has_scores"] and total_results > len(results):
@@ -466,19 +490,13 @@ class ReportGenerator:
             )
             return insights
 
-        # Algorithm-specific insights
-        if job.algorithm == "pagerank":
-            insights.extend(
-                self._pagerank_insights(results, execution_result.score_totals)
-            )
-        elif job.algorithm == "label_propagation":
-            insights.extend(self._label_propagation_insights(results))
-        elif job.algorithm == "wcc":
-            insights.extend(self._wcc_insights(results))
-        elif job.algorithm == "scc":
-            insights.extend(self._scc_insights(results))
-        elif job.algorithm == "betweenness":
-            insights.extend(self._betweenness_insights(results))
+        insights.extend(
+            whole_graph_findings(job.algorithm, results, self._totals(execution_result))
+        )
+
+        # The detectors below count and average the rows they get
+        if not self._has_all_results(execution_result):
+            return insights
 
         # Domain-specific structured pattern detectors (best-effort)
         try:
@@ -514,10 +532,10 @@ class ReportGenerator:
         try:
             # Prepare data for LLM
             job = execution_result.job
-            results_sample = execution_result.results[:10]  # Top 10 for context
+            totals = self._totals(execution_result)
 
             prompt = self._create_insight_prompt(
-                job, results_sample, context, execution_result.score_totals
+                job, execution_result.results, context, totals
             )
 
             # Get LLM interpretation
@@ -846,311 +864,12 @@ class ReportGenerator:
             f"Generated {len(report.insights)} insights and {len(report.recommendations)} recommendations."
         )
 
-    def _pagerank_insights(
-        self, results: List[Dict[str, Any]], totals: Optional[ScoreTotals]
-    ) -> List[Insight]:
-        """Findings about PageRank, from the scores of all nodes.
-
-        ``results`` holds only the highest-ranked nodes, so without ``totals``
-        nothing can be said about the whole graph.
-        """
-        field = ALGORITHM_RESULT_FIELDS["pagerank"]
-        ranked = [r for r in results if isinstance(r.get(field), (int, float))]
-        if not ranked or totals is None:
-            return []
-
-        insights = []
-        if totals.nodes >= 5:
-            share = totals.share_of_highest(5)
-            if share > 50:
-                reading = "A few nodes dominate"
-                impact = "Focus on the top 5 nodes. They hold most of the influence."
-            else:
-                reading = "Influence is spread over many nodes"
-                impact = "Look beyond the top 5 nodes. Most influence is elsewhere."
-            insights.append(
-                Insight(
-                    title=f"Top 5 Nodes Hold {share:.1f}% of Total Influence",
-                    description=(
-                        f"Of all {totals.nodes:,} nodes, the 5 highest-ranked hold "
-                        f"{share:.1f}% of the total PageRank score. {reading}."
-                    ),
-                    insight_type=InsightType.PATTERN,
-                    confidence=0.90,
-                    supporting_data={
-                        "top_5_pct": share,
-                        "total_score": totals.total,
-                        "nodes": totals.nodes,
-                    },
-                    business_impact=impact,
-                )
-            )
-
-        top_node = max(ranked, key=lambda r: r[field])
-        name = top_node.get("source_name") or top_node.get("id") or top_node.get("_key")
-        multiplier = top_node[field] / totals.average
-        insights.append(
-            Insight(
-                title=f"Leading Node Has {multiplier:,.1f}x the Average Influence",
-                description=(
-                    f"'{name or 'unknown'}' has a PageRank score of "
-                    f"{top_node[field]:.6f}. The average over all {totals.nodes:,} "
-                    f"nodes is {totals.average:.3g}."
-                ),
-                insight_type=InsightType.KEY_FINDING,
-                confidence=0.95,
-                supporting_data={"top_node": top_node, "multiplier": multiplier},
-                business_impact="Check what depends on this node first. A change to it reaches more of the graph than a change to any other.",
-            )
-        )
-        return insights
-
-    def _label_propagation_insights(
-        self, results: List[Dict[str, Any]]
-    ) -> List[Insight]:
-        """Generate insights for Label Propagation community detection."""
-        insights = []
-
-        if not results:
-            return insights
-
-        # Count communities/labels and sizes
-        from collections import Counter
-
-        field = ALGORITHM_RESULT_FIELDS["label_propagation"]
-        labels = [r.get(field, r.get("label", 0)) for r in results]
-        label_counts = Counter(labels)
-
-        num_communities = len(label_counts)
-        total_nodes = len(results)
-
-        insights.append(
-            Insight(
-                title=f"Discovered {num_communities} Communities in Network of {total_nodes} Nodes",
-                description=f"Graph contains {num_communities} distinct communities via label propagation across {total_nodes} nodes. Average community size: {total_nodes/num_communities:.1f} nodes.",
-                insight_type=InsightType.PATTERN,
-                confidence=0.9,
-                supporting_data={
-                    "community_count": num_communities,
-                    "total_nodes": total_nodes,
-                },
-                business_impact="Target strategies per community segment. Develop community-specific engagement approaches.",
-            )
-        )
-
-        # Analyze community size distribution
-        if num_communities > 1:
-            sizes = sorted(label_counts.values(), reverse=True)
-            largest_community = sizes[0]
-            largest_pct = (
-                (largest_community / total_nodes * 100) if total_nodes > 0 else 0
-            )
-
-            insights.append(
-                Insight(
-                    title=f"Largest Community Contains {largest_pct:.1f}% of All Nodes",
-                    description=f"The dominant community has {largest_community} nodes ({largest_pct:.1f}% of network). This {'indicates a core group with peripheral communities' if largest_pct > 50 else 'suggests relatively balanced community structure'}.",
-                    insight_type=InsightType.PATTERN,
-                    confidence=0.88,
-                    supporting_data={
-                        "largest_size": largest_community,
-                        "largest_pct": largest_pct,
-                    },
-                    business_impact=f"{'Focus primary engagement on dominant community while nurturing smaller groups' if largest_pct > 50 else 'Balanced communities allow diverse segmentation strategies'}",
-                )
-            )
-
-        return insights
-
-    def _wcc_insights(self, results: List[Dict[str, Any]]) -> List[Insight]:
-        """Generate insights for Weakly Connected Components."""
-        insights = []
-
-        if not results:
-            return insights
-
-        # Count components and analyze sizes
-        from collections import Counter
-
-        components = [r.get("component", 0) for r in results]
-        component_counts = Counter(components)
-
-        num_components = len(component_counts)
-        total_nodes = len(results)
-
-        insights.append(
-            Insight(
-                title=f"Found {num_components} Connected Components Across {total_nodes} Nodes",
-                description=f"Graph has {num_components} separate weakly connected components. {'Network is highly fragmented' if num_components > total_nodes * 0.1 else 'Network has good overall connectivity' if num_components < 5 else 'Network has moderate fragmentation'}.",
-                insight_type=InsightType.PATTERN,
-                confidence=0.95,
-                supporting_data={
-                    "component_count": num_components,
-                    "total_nodes": total_nodes,
-                },
-                business_impact="Identify isolated clusters and network structure. Consider strategies to bridge disconnected components.",
-            )
-        )
-
-        # Analyze component size distribution
-        if num_components > 1:
-            sizes = sorted(component_counts.values(), reverse=True)
-            largest_component = sizes[0]
-            largest_pct = (
-                (largest_component / total_nodes * 100) if total_nodes > 0 else 0
-            )
-            singletons = sum(1 for size in sizes if size == 1)
-
-            if singletons > 0:
-                insights.append(
-                    Insight(
-                        title=f"{singletons} Isolated Nodes Detected ({singletons/total_nodes*100:.1f}% of Network)",
-                        description=f"Found {singletons} completely isolated singleton nodes with no connections. Main component contains {largest_component} nodes ({largest_pct:.1f}%). Isolated nodes may indicate data quality issues or new additions.",
-                        insight_type=(
-                            InsightType.ANOMALY
-                            if singletons > total_nodes * 0.05
-                            else InsightType.PATTERN
-                        ),
-                        confidence=0.92,
-                        supporting_data={
-                            "singletons": singletons,
-                            "largest_component": largest_component,
-                        },
-                        business_impact="Investigate why nodes are isolated - likely onboarding issues or data quality problems. Connect isolated nodes to improve network health.",
-                    )
-                )
-
-        return insights
-
-    def _scc_insights(self, results: List[Dict[str, Any]]) -> List[Insight]:
-        """Generate insights for Strongly Connected Components."""
-        insights = []
-
-        if not results:
-            return insights
-
-        # Count components and analyze sizes
-        from collections import Counter
-
-        components = [r.get("component", 0) for r in results]
-        component_counts = Counter(components)
-
-        num_components = len(component_counts)
-        total_nodes = len(results)
-
-        insights.append(
-            Insight(
-                title=f"Found {num_components} Strongly Connected Components with Bidirectional Paths",
-                description=f"Graph has {num_components} strongly connected components where all nodes can reach each other via directed paths. Average component size: {total_nodes/num_components:.1f} nodes.",
-                insight_type=InsightType.PATTERN,
-                confidence=0.95,
-                supporting_data={
-                    "scc_count": num_components,
-                    "total_nodes": total_nodes,
-                },
-                business_impact="Understand reciprocal relationships and cycles. SCCs indicate mutual dependencies and feedback loops.",
-            )
-        )
-
-        # Analyze SCC size distribution
-        if num_components > 1:
-            sizes = sorted(component_counts.values(), reverse=True)
-            largest_scc = sizes[0]
-            largest_pct = (largest_scc / total_nodes * 100) if total_nodes > 0 else 0
-            singletons = sum(1 for size in sizes if size == 1)
-
-            if largest_pct > 30:
-                insights.append(
-                    Insight(
-                        title=f"Dominant SCC Contains {largest_pct:.1f}% of Nodes with Cyclic Dependencies",
-                        description=f"The largest strongly connected component has {largest_scc} nodes ({largest_pct:.1f}%). This indicates a core group with strong mutual dependencies and potential feedback loops. {singletons} nodes have no bidirectional connections.",
-                        insight_type=InsightType.PATTERN,
-                        confidence=0.88,
-                        supporting_data={
-                            "largest_scc": largest_scc,
-                            "largest_pct": largest_pct,
-                            "singletons": singletons,
-                        },
-                        business_impact="Core SCC represents tightly coupled system components. Changes propagate throughout this group. Consider resilience to cascading failures.",
-                    )
-                )
-
-        return insights
-
-    def _betweenness_insights(self, results: List[Dict[str, Any]]) -> List[Insight]:
-        """Generate insights for Betweenness Centrality."""
-        insights = []
-
-        if not results:
-            return insights
-
-        # Extract betweenness scores
-        field = ALGORITHM_RESULT_FIELDS["betweenness"]
-        betweenness_scores = [
-            (r.get("id") or r.get("_key"), r.get(field, r.get("betweenness", 0)))
-            for r in results
-        ]
-        betweenness_scores.sort(key=lambda x: x[1], reverse=True)
-
-        if betweenness_scores:
-            # Find highest betweenness nodes
-            top_nodes = betweenness_scores[:5]
-            top_score = top_nodes[0][1]
-
-            # Calculate statistics
-            all_scores = [score for _, score in betweenness_scores]
-            avg_score = sum(all_scores) / len(all_scores) if all_scores else 0
-            median_score = all_scores[len(all_scores) // 2] if all_scores else 0
-
-            # Count critical bridges (significantly above average)
-            critical_bridges = sum(1 for score in all_scores if score > avg_score * 3)
-
-            insights.append(
-                Insight(
-                    title=f"{critical_bridges} Critical Bridge Nodes Control Network Flow",
-                    description=f"Found {critical_bridges} nodes with exceptionally high betweenness centrality (>3x average). Top bridge node '{top_nodes[0][0]}' has betweenness of {top_score:.6f}, compared to median of {median_score:.6f}. These nodes are critical for connectivity between different network regions.",
-                    insight_type=InsightType.KEY_FINDING,
-                    confidence=0.9,
-                    supporting_data={
-                        "top_bridge_nodes": [n[0] for n in top_nodes],
-                        "critical_count": critical_bridges,
-                        "top_score": top_score,
-                        "median_score": median_score,
-                    },
-                    business_impact="These bridge nodes are organizational bottlenecks. Network flow depends on them. Ensure redundancy, document their role, and plan for succession. If they fail, connectivity breaks.",
-                )
-            )
-
-            # Analyze concentration
-            if len(all_scores) >= 10:
-                top_5_betweenness = sum([score for _, score in top_nodes])
-                total_betweenness = sum(all_scores)
-                top_5_pct = (
-                    (top_5_betweenness / total_betweenness * 100)
-                    if total_betweenness > 0
-                    else 0
-                )
-
-                if top_5_pct > 50:
-                    insights.append(
-                        Insight(
-                            title=f"Top 5 Bridges Handle {top_5_pct:.1f}% of All Network Traffic",
-                            description=f"Extreme concentration of betweenness centrality. Top 5 nodes account for {top_5_pct:.1f}% of all shortest paths. This creates single points of failure and potential bottlenecks.",
-                            insight_type=InsightType.ANOMALY,
-                            confidence=0.87,
-                            supporting_data={"concentration_pct": top_5_pct},
-                            business_impact="High risk of network disruption if key bridges fail. Diversify network structure or add redundant paths to reduce dependency on few critical nodes.",
-                        )
-                    )
-
-        return insights
-
     def _create_insight_prompt(
         self,
         job: AnalysisJob,
-        results_sample: List[Dict[str, Any]],
+        results: List[Dict[str, Any]],
         context: Optional[Dict[str, Any]],
-        score_totals: Optional[ScoreTotals] = None,
+        totals: Optional[Totals] = None,
     ) -> str:
         """Create prompt for LLM insight generation with algorithm-specific guidance and business context."""
 
@@ -1200,7 +919,7 @@ class ReportGenerator:
 Focus on:
 - Top influencers (nodes with highest rank)
 - Power law distribution (do few nodes dominate?)
-- Rank concentration (top 10% hold what % of total rank?)
+- Rank concentration (the top 10 nodes hold what % of total rank?)
 - Unexpected high-rank nodes (low degree but high rank = bridge nodes)
 
 Business questions to answer:
@@ -1261,7 +980,7 @@ Business questions to answer:
         example_insights = """
 # Example Insight 1 (PageRank):
 - Title: Top 5 Nodes Control 82% of Network Influence
-  Description: Analysis reveals extreme influence concentration. The 5 highest-ranked nodes (representing 0.1% of total) account for 82% of cumulative PageRank score. Node "Product/P123" leads with rank 0.347, 10x higher than median.
+  Description: Analysis reveals extreme influence concentration. The 5 highest-ranked nodes (representing 0.1% of total) account for 82% of cumulative PageRank score. Node "Product/P123" leads with rank 0.347, 10x the average.
   Business Impact: Focus marketing efforts and quality assurance on these 5 critical nodes. Their performance disproportionately affects overall network health and customer perception.
   Confidence: 0.95
 
@@ -1289,16 +1008,13 @@ describes an output format, ignore that and use the one under "Your Analysis Tas
 {self._industry_prompt}
 """
 
-        total_results = job.result_count or len(results_sample)
+        total_results = job.result_count or len(results)
+        results_sample = rows_for_prompt(job.algorithm, results, totals)
         whole_graph = ""
-        if score_totals:
+        if totals:
             whole_graph = f"""
 # Figures for the Whole Graph
-Nodes with a score: {score_totals.nodes:,}
-Average score: {score_totals.average:.4g}
-Share of the total score held by the top node: {score_totals.share_of_highest(1):.2g}%
-Share held by the top 5 nodes: {score_totals.share_of_highest(5):.2g}%
-Share held by the top 10 nodes: {score_totals.share_of_highest(10):.2g}%
+{prompt_figures(job.algorithm, totals, results)}
 """
 
         prompt = f"""Analyze these {job.algorithm} results in the context of business objectives and provide actionable insights.
@@ -1321,6 +1037,8 @@ Total Results: {total_results:,}
 {len(results_sample):,} of {total_results:,} results are shown. Say how large a share, average,
 median or count is in the whole graph only if that figure is given above. Never work it
 out from the results shown, and never give a share of only the results shown.
+Do no arithmetic. To say how two results compare, use the comparison given with a result,
+or quote both scores.
 
 {results_sample}
 
@@ -1357,11 +1075,10 @@ Focus on:
         """
         try:
             job = execution_result.job
-            results_sample = execution_result.results[:10]
 
             # Modified prompt with reasoning chain
             reasoning_prompt = self._create_reasoning_prompt(
-                job, results_sample, context, execution_result.score_totals
+                job, execution_result.results, context, self._totals(execution_result)
             )
 
             # Get LLM analysis with reasoning
@@ -1382,16 +1099,14 @@ Focus on:
     def _create_reasoning_prompt(
         self,
         job: AnalysisJob,
-        results_sample: List[Dict[str, Any]],
+        results: List[Dict[str, Any]],
         context: Optional[Dict[str, Any]],
-        score_totals: Optional[ScoreTotals] = None,
+        totals: Optional[Totals] = None,
     ) -> str:
         """Create prompt that requests chain-of-thought reasoning."""
 
         # Get base prompt components
-        base_prompt = self._create_insight_prompt(
-            job, results_sample, context, score_totals
-        )
+        base_prompt = self._create_insight_prompt(job, results, context, totals)
 
         # Add reasoning instructions
         reasoning_instructions = """
@@ -1746,19 +1461,27 @@ Provide ONLY the reformatted insights, nothing else."""
         algorithm = execution_result.job.algorithm
         results = execution_result.results
 
+        totals = self._totals(execution_result)
+
         try:
             if algorithm == "pagerank":
                 return self.chart_generator.generate_pagerank_charts(
-                    results, totals=execution_result.score_totals
+                    results, totals=totals
                 )
-            elif algorithm == "wcc":
-                return self.chart_generator.generate_wcc_charts(results)
-            elif algorithm == "scc":
-                return self.chart_generator.generate_scc_charts(results)
             elif algorithm == "betweenness":
-                return self.chart_generator.generate_betweenness_charts(results)
+                return self.chart_generator.generate_betweenness_charts(
+                    results, totals=totals
+                )
+            elif totals is None:
+                return {}  # Some rows cannot show how large the groups are
+            elif algorithm == "wcc":
+                return self.chart_generator.generate_wcc_charts(results, totals=totals)
+            elif algorithm == "scc":
+                return self.chart_generator.generate_scc_charts(results, totals=totals)
             elif algorithm == "label_propagation":
-                return self.chart_generator.generate_label_propagation_charts(results)
+                return self.chart_generator.generate_label_propagation_charts(
+                    results, totals=totals
+                )
             else:
                 # No specific chart generator for this algorithm
                 return {}
@@ -1818,16 +1541,14 @@ Provide ONLY the reformatted insights, nothing else."""
                 )
             )
 
-        # Top Results section
+        # Results section
         if execution_result.results:
-            sections.append(
-                ReportSection(
-                    title="5. Top Results",
-                    content=self._create_top_results_content(
-                        execution_result.results[:20]
-                    ),
-                )
+            title, table = results_table(
+                execution_result.job.algorithm,
+                execution_result.results,
+                self._totals(execution_result),
             )
+            sections.append(ReportSection(title=f"5. {title}", content=table))
 
         return sections
 
@@ -1942,34 +1663,6 @@ Provide ONLY the reformatted insights, nothing else."""
             for rec in medium[:5]:  # Limit medium priority
                 lines.append(f"- **{rec.title}**")
             lines.append("")
-
-        return "\n".join(lines)
-
-    def _create_top_results_content(self, results: List[Dict[str, Any]]) -> str:
-        """Create top results section content."""
-        lines = []
-
-        lines.append("| Rank | Key | Score |")
-        lines.append("|------|-----|-------|")
-
-        score_fields = ["score", "rank", "centrality", "pagerank", "result", "value"]
-        score_field = None
-
-        for field in score_fields:
-            if results and field in results[0]:
-                score_field = field
-                break
-
-        for i, result in enumerate(results[:20], 1):
-            key = result.get("_key", result.get("vertex", "N/A"))
-            score = result.get(score_field, "N/A") if score_field else "N/A"
-
-            if isinstance(score, float):
-                score_str = f"{score:.6f}"
-            else:
-                score_str = str(score)
-
-            lines.append(f"| {i} | {key} | {score_str} |")
 
         return "\n".join(lines)
 

@@ -129,7 +129,7 @@ class HTMLReportFormatter:
 
         # Key stats
         result_count = report.dataset_info.get("result_count", 0)
-        execution_time = report.dataset_info.get("execution_time", 0)
+        execution_time = report.dataset_info.get("execution_time") or 0
 
         html.append('            <div class="key-stats">')
         html.append('                <div class="stat-card">')

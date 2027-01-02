@@ -1,4 +1,4 @@
-"""Database-backed tests for graph_analytics_ai.queries.
+"""Database-backed tests for graph_analytics_ai.queries and for reading results.
 
 The mocked tests in ``test_queries.py`` cannot catch invalid AQL: the mock
 never parses the query, so a ``LIMIT`` placed after the top-level ``RETURN``
@@ -15,6 +15,8 @@ import uuid
 import pytest
 from arango import ArangoClient
 
+from graph_analytics_ai.ai.execution.result_selector import ResultSelector
+from graph_analytics_ai.ai.execution.totals import read_totals, totals_of_rows
 from graph_analytics_ai.gae_orchestrator import ALGORITHM_RESULT_FIELDS
 from graph_analytics_ai.queries import (
     cross_reference_results,
@@ -208,3 +210,55 @@ class TestGetTopInfluentialConnectedFields:
         for name in names.values():
             arango_db.collection(name).truncate()
         assert get_top_influential_connected(arango_db, **names) == []
+
+
+class TestReadingStoredResults:
+    """What a report is given: some rows, and the figures about all of them."""
+
+    SIZES = {"a": 40, "b": 30, "c": 3, "d": 2, "e": 1, "f": 1}
+
+    @pytest.fixture
+    def stored(self, arango_db):
+        name = f"qt_stored_{uuid.uuid4().hex[:8]}"
+        rows = [
+            {"id": f"n/{group}{i}", "component": group, "rank": (i + 1) / 100}
+            for group, size in self.SIZES.items()
+            for i in range(size)
+        ]
+        arango_db.create_collection(name).insert_many(rows)
+        yield name, rows
+        arango_db.delete_collection(name, ignore_missing=True)
+
+    def test_rows_come_from_every_large_group(self, arango_db, stored):
+        """The limit per group was applied to all groups together."""
+        rows, _ = ResultSelector.select_results(
+            arango_db,
+            collection_name=stored[0],
+            algorithm="wcc",
+            limit=100,
+            selection=None,
+        )
+        # 100 rows over 10 groups is 10 a group
+        assert [r["component"] for r in rows] == [*"a" * 10, *"b" * 10, *"cccddef"]
+
+    @pytest.mark.parametrize("algorithm", ["wcc", "pagerank"])
+    def test_the_database_and_the_rows_give_the_same_figures(
+        self, arango_db, stored, algorithm
+    ):
+        name, rows = stored
+        read = read_totals(arango_db, name, algorithm)
+        counted = totals_of_rows(rows, algorithm)
+        assert read.nodes == counted.nodes == 77
+        if algorithm == "wcc":
+            assert read.sizes == counted.sizes
+            assert sorted(read.largest) == sorted(counted.largest)
+            assert read.groups_of_one == 2
+        else:
+            assert read.total == pytest.approx(counted.total)
+            assert (read.lowest, read.highest) == (counted.lowest, counted.highest)
+
+    def test_rows_without_a_value_are_not_counted(self, arango_db, stored):
+        name, _ = stored
+        arango_db.collection(name).insert({"id": "n/other", "rank": None})
+        assert read_totals(arango_db, name, "wcc").nodes == 77
+        assert read_totals(arango_db, name, "betweenness") is None

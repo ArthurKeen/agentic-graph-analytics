@@ -16,40 +16,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from arango.database import StandardDatabase
 
 from ...gae_orchestrator import ALGORITHM_RESULT_FIELDS
-from .models import ResultSelectionConfig, ResultSelectionStrategy, ScoreTotals
-
-
-def read_score_totals(
-    db: StandardDatabase, collection_name: str, algorithm: str
-) -> Optional[ScoreTotals]:
-    """Add up a PageRank result over all its nodes. None for other algorithms.
-
-    Takes about 3 s on 3.1M nodes.
-    """
-    if (algorithm or "").lower().strip() != "pagerank":
-        return None
-    query = """
-        LET sums = FIRST(
-            FOR doc IN @@coll
-                FILTER IS_NUMBER(doc[@field])
-                COLLECT AGGREGATE nodes = COUNT(1), total = SUM(doc[@field]),
-                    lowest = MIN(doc[@field])
-                RETURN {nodes, total, lowest}
-        )
-        LET highest = (
-            FOR doc IN @@coll
-                FILTER IS_NUMBER(doc[@field])
-                SORT doc[@field] DESC
-                LIMIT 10
-                RETURN doc[@field]
-        )
-        RETURN MERGE(sums, {highest})
-    """
-    bind_vars = {"@coll": collection_name, "field": ALGORITHM_RESULT_FIELDS["pagerank"]}
-    row = next(iter(db.aql.execute(query, bind_vars=bind_vars)))
-    if not row["nodes"] or not row["total"]:
-        return None
-    return ScoreTotals(**row)
+from .models import ResultSelectionConfig, ResultSelectionStrategy
 
 
 class ResultSelector:
@@ -106,28 +73,42 @@ class ResultSelector:
 
     @staticmethod
     def _aql_for_largest_groups() -> str:
-        # Fetch top groups by count, then take up to per_group from each group.
-        # Overall cap is applied by (a) per_group derived from limit and (b) a final
-        # LIMIT @limit to protect against over-fetch and to keep bind-vars aligned.
-        return (
-            "LET topGroups = ("
-            "  FOR doc IN @@coll "
-            "    COLLECT g = doc[@group_field] WITH COUNT INTO c "
-            "    SORT c DESC "
-            "    LIMIT @groups "
-            "    RETURN g"
-            ") "
-            "LET selected = ("
-            "  FOR g IN topGroups "
-            "    FOR doc IN @@coll "
-            "      FILTER doc[@group_field] == g "
-            "      LIMIT @per_group "
-            "      RETURN doc"
-            ") "
-            "FOR doc IN selected "
-            "LIMIT @limit "
-            "RETURN doc"
-        )
+        # Up to per_group rows of each of the largest groups, largest first. A LIMIT
+        # directly inside nested loops counts rows of all groups together, so each
+        # large group needs a subquery of its own. The small ones are returned whole
+        # and share one pass over the collection.
+        return """
+            LET top = (
+                FOR doc IN @@coll
+                    FILTER doc[@group_field] != null
+                    COLLECT group = doc[@group_field] WITH COUNT INTO size
+                    SORT size DESC, group
+                    LIMIT @groups
+                    RETURN {group, size}
+            )
+            LET order = top[*].group
+            LET small = top[* FILTER CURRENT.size <= @per_group RETURN CURRENT.group]
+            LET of_large = FLATTEN(
+                FOR t IN top
+                    FILTER t.size > @per_group
+                    RETURN (
+                        FOR doc IN @@coll
+                            FILTER doc[@group_field] == t.group
+                            LIMIT @per_group
+                            RETURN doc
+                    )
+            )
+            LET of_small = (
+                FOR doc IN @@coll
+                    FILTER LENGTH(small) > 0
+                    FILTER doc[@group_field] IN small
+                    RETURN doc
+            )
+            FOR doc IN APPEND(of_large, of_small)
+                SORT POSITION(order, doc[@group_field], true)
+                LIMIT @limit
+                RETURN doc
+        """
 
     @classmethod
     def select_results(

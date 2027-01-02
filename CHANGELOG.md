@@ -101,6 +101,19 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   start while other engines are up, on Arango Managed Platform
 
 ### Fixed
+- Reports count components and communities over all results. They counted the rows they were
+  given, all from the largest component, so a report on a graph of 3,322 components said
+  there was one. Findings, charts, metrics and the LLM's prompt now give the real number of
+  groups, the largest ones and the nodes that are alone. SCC reports say how many groups
+  are circular. Betweenness shares and averages cover all nodes. When the figures cannot be
+  read, a report says nothing about the whole graph, and the findings made for an industry
+  without an LLM are left out unless the report has all the results
+- The rows given to a report come from each of the 10 largest components or communities
+- The LLM is given the comparisons between scores, worked out, and told to do no arithmetic.
+  A report called a score 2.2 times as high "45% higher"
+- A report's execution time is that of the analysis. It was always 0.00s
+- Reports on components and communities end with a table of the largest ones, in place of
+  scores they do not have. The table of top results gives the names of nodes, not their keys
 - Each run started in the workspace stores its results in collections of its own, such as
   `uc_001_results_b454e34e3eb0`. All runs shared `uc_001_results`, so a new run replaced the
   results of earlier ones, and a report could quote a score another run had left there.

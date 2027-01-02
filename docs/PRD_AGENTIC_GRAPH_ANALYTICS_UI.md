@@ -1,6 +1,6 @@
 # Product Requirements Document: Agentic Graph Analytics UI
 
-**Version:** 0.8.23  
+**Version:** 0.8.24  
 **Date:** 2027-01-02  
 **Status:** Draft  
 **Target Release:** Product UI MVP  
@@ -14,6 +14,9 @@ annotation rather than rewritten — see the `(Since 0.8.1: ...)` note under 0.8
 the status note under 0.7. Rewriting an entry would falsify the record of what the
 version actually changed.*
 
+- **0.8.24 (2027-01-02)** — From an accepted `/prd-sync` patch: NFR-19 says that a figure
+  a report states about the whole graph is computed from all results. Its note says how.
+  Line references moved by this change are corrected.
 - **0.8.23 (2027-01-02)** — From an accepted `/prd-sync` patch: FR-18a's note says that
   PageRank has been run from a workspace request on a live engine. Requirement text is
   unchanged.
@@ -816,7 +819,7 @@ version without losing prior context, audit trail, or domain.
   ran. On more than 10,000 nodes betweenness is estimated from 1,000 random start nodes. A run
   executes only its first few analyses (three by default): `_within_run_limit`
   (`graph_analytics_ai/ai/agents/specialized.py:974`) records the rest and `left_out_note`
-  (`graph_analytics_ai/ai/reporting/generator.py:302`) lists them. Generation:
+  (`graph_analytics_ai/ai/reporting/generator.py:309`) lists them. Generation:
   `UseCaseGenerator._use_case_from_suggestion`
   (`graph_analytics_ai/ai/generation/use_cases.py:346`) resolves the analyzer's free-form
   suggestion with `resolve_algorithm_name`. A name the engine does not implement is replaced
@@ -830,7 +833,7 @@ version without losing prior context, audit trail, or domain.
   exported files and the MCP result) names the planned algorithm next to the one that ran
   (`algorithm_note`, `graph_analytics_ai/ai/reporting/models.py:200`), and the Discovery
   Summary renders the executed job's algorithm (`_create_discovery_summary_content`,
-  `graph_analytics_ai/ai/reporting/generator.py:200`).)*
+  `graph_analytics_ai/ai/reporting/generator.py:207`).)*
 - **FR-19:** Users can manually create and edit draft use cases. *(Implemented:
   `ProductService.create_use_case` / `update_use_case`
   (`graph_analytics_ai/product/use_cases.py:111`) back the authoring form — the "New Use Case"
@@ -1651,7 +1654,7 @@ older requirement, this section wins.
   (`graph_analytics_ai/ai/generation/use_cases.py:62`) rather than folded into the
   description, and the Discovery Summary opens with the analysis selected, the algorithm, the
   collections it was scoped to, and the reason (`_create_discovery_summary_content`,
-  `graph_analytics_ai/ai/reporting/generator.py:200`). What it reports is what **ran**, not
+  `graph_analytics_ai/ai/reporting/generator.py:207`). What it reports is what **ran**, not
   what was planned: the algorithm comes from the executed job, because a use case can carry an
   algorithm string the template generator cannot parse and silently falls back from, and the
   collections come from the template's own config, because targets that do not resolve against
@@ -1676,7 +1679,7 @@ older requirement, this section wins.
   *(Implemented, PR #69: the runner's `industry` argument
   (`graph_analytics_ai/ai/agents/runner.py:71`) and `gaai run-agentic --industry`
   (`graph_analytics_ai/ai/cli.py:226`); the "Industry Context" prompt section
-  (`graph_analytics_ai/ai/reporting/generator.py:1284`); the error for unknown names
+  (`graph_analytics_ai/ai/reporting/generator.py:1003`); the error for unknown names
   (`graph_analytics_ai/ai/reporting/custom_verticals.py:199`); and the chip-design
   switch, for a schema with a vertex collection named `RTL_*` or `FSM_*`
   (`graph_analytics_ai/ai/agents/specialized.py:1350`, and `:1581` for parallel
@@ -1708,7 +1711,9 @@ older requirement, this section wins.
   self-healing mechanism that cannot run MUST fail loudly rather than silently doing nothing.
   Where an outcome cannot be determined, the ambiguous case MUST resolve to the reading that
   is safe to act on: an unconfirmed deletion reports as *not* deleted, an unconfirmed success
-  as *not* succeeded. *(Six instances motivated this: GAE cleanup stamping `CLEANING_UP` over
+  as *not* succeeded. A share, average or count that a report states about the whole graph
+  MUST be computed from all results, not from the rows the report was given. *(Six instances
+  motivated this: GAE cleanup stamping `CLEANING_UP` over
   `FAILED` so ten reports claimed completion with zero results (`gae_orchestrator.py`,
   `ai/execution/executor.py`); "Delete Run", which hid a row locally while claiming an
   irreversible action (closed: `delete_workflow_run`,
@@ -1721,7 +1726,14 @@ older requirement, this section wins.
   RUNNING forever; and GAE result rows carrying identifiers with no entity names, so reports
   described distributions without naming them and an LLM filled the gap by citing sectors the
   graph does not contain (closed: `AnalysisExecutor._attach_source_attributes`,
-  `graph_analytics_ai/ai/execution/executor.py:531`).)*
+  `graph_analytics_ai/ai/execution/executor.py:534`). Figures about the whole graph: a report
+  gets 1,000 rows at most, so `read_totals`
+  (`graph_analytics_ai/ai/execution/totals.py:142`) reads them from all stored results. The
+  LLM is given them with the comparisons between scores worked out (`prompt_figures`,
+  `graph_analytics_ai/ai/reporting/whole_graph.py:57`) and told to do no arithmetic.
+  Without an LLM they are the findings (`whole_graph_findings`,
+  `graph_analytics_ai/ai/reporting/whole_graph.py:154`). Nothing checks the LLM's text
+  against them, so it can still state a wrong figure.)*
 - **NFR-20 (Identifiable build):** A running instance MUST report which build it
   is, from a single source. The version exposed by `/openapi.json` and
   `/healthz` MUST derive from the package `__version__` — never a literal — and

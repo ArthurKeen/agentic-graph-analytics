@@ -101,7 +101,7 @@ Top 10 nodes control 82% of network influence
  - Identifies main cluster
 
 2. **Component Size Distribution**
- - Histogram of all component sizes
+ - Number of components of each size
  - Log-scale for skewed distributions
  - Reveals fragmentation patterns
 
@@ -143,7 +143,7 @@ Main cluster: 155,131 nodes (97.43%)
  - Community distribution
 
 2. **Community Size Distribution**
- - Histogram of all community sizes
+ - Number of communities of each size
  - Reveals clustering patterns
  - Identifies dominant communities
 
@@ -156,7 +156,7 @@ Largest community: 45,000 members
 ### SCC (Strongly Connected Components)
 
 **Charts Generated:**
-- Same charts as WCC (`generate_scc_charts` delegates to `generate_wcc_charts`)
+- Same charts as WCC
 
 ---
 
@@ -432,12 +432,16 @@ class ReportGenerator:
 
 ```python
 class ChartGenerator:
- def generate_pagerank_charts(results, top_n=20) -> Dict[str, str]
- def generate_wcc_charts(results, top_n=10) -> Dict[str, str]
- def generate_betweenness_charts(results, top_n=20) -> Dict[str, str]
- def generate_label_propagation_charts(results, top_n=10) -> Dict[str, str]
- def generate_scc_charts(results, top_n=10) -> Dict[str, str]
+ def generate_pagerank_charts(results, top_n=20, totals=None) -> Dict[str, str]
+ def generate_wcc_charts(results, top_n=10, totals=None) -> Dict[str, str]
+ def generate_betweenness_charts(results, top_n=20, totals=None) -> Dict[str, str]
+ def generate_label_propagation_charts(results, top_n=10, totals=None) -> Dict[str, str]
+ def generate_scc_charts(results, top_n=10, totals=None) -> Dict[str, str]
 ```
+
+If `results` holds only some of the results, pass `totals` for all of them, from
+`read_totals(db, collection_name, algorithm)` in `graph_analytics_ai.ai.execution.totals`.
+Reports do this themselves.
 
 ### HTMLReportFormatter
 

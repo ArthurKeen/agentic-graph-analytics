@@ -15,8 +15,8 @@ from graph_analytics_ai.ai.execution.models import (
     AnalysisJob,
     ExecutionResult,
     ExecutionStatus,
-    ScoreTotals,
 )
+from graph_analytics_ai.ai.execution.totals import ScoreTotals
 
 
 class TestAdTechIntegration:
@@ -107,7 +107,7 @@ class TestAdTechIntegration:
             job=job,
             success=True,
             results=results,
-            score_totals=ScoreTotals(
+            totals=ScoreTotals(
                 nodes=500, total=sum(scores), lowest=0.001, highest=scores[:10]
             ),
         )

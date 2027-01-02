@@ -23,9 +23,9 @@ from .models import (
     ExecutionConfig,
     ExecutionResult,
     ExecutionStatus,
-    ScoreTotals,
 )
-from .result_selector import ResultSelector, read_score_totals
+from .result_selector import ResultSelector
+from .totals import Totals, read_totals
 
 # Optional catalog imports - catalog is optional dependency
 try:
@@ -164,6 +164,8 @@ class AnalysisExecutor:
         try:
             # Submit job
             job.status = ExecutionStatus.SUBMITTED
+            # The next call runs the whole analysis and returns when it is done
+            job.started_at = datetime.now()
             # Held here, not looked up by job ID: analyses run side by side, and
             # each engine numbers its own jobs, so two can both be job "1".
             analysis_result = self._submit_job(analysis_config, cancel_requested)
@@ -180,7 +182,6 @@ class AnalysisExecutor:
 
             # Wait for completion
             job.status = ExecutionStatus.RUNNING
-            job.started_at = datetime.now()
 
             success = self._wait_for_completion(job, analysis_result)
 
@@ -195,13 +196,13 @@ class AnalysisExecutor:
 
                 # Collect results if configured
                 results = []
-                score_totals = None
+                totals = None
                 if self.config.auto_collect_results:
                     results = self._collect_results(job, analysis_result)
                     # Only some rows are fetched; the count is of all of them
                     job.result_count = job.result_count or len(results)
                     if results:
-                        score_totals = self._read_score_totals(job)
+                        totals = self._read_totals(job)
 
                 # Surface typed-projection provenance from the orchestrator
                 # result onto the job so it lands in the catalog execution
@@ -227,7 +228,7 @@ class AnalysisExecutor:
                     job=job,
                     success=True,
                     results=results,
-                    score_totals=score_totals,
+                    totals=totals,
                     metrics={
                         "execution_time": job.execution_time_seconds,
                         "result_count": job.result_count,
@@ -458,6 +459,8 @@ class AnalysisExecutor:
             if count == 0:
                 print(f"Warning: Result collection {job.result_collection} is empty")
                 return []
+            # Without a count, 1,000 fetched rows would pass for all the results
+            job.result_count = job.result_count or count
 
             # Get up to max_results using an algorithm-aware selection strategy
             results, effective_selection = ResultSelector.select_results(
@@ -505,8 +508,8 @@ class AnalysisExecutor:
             print(f"Warning: Could not collect results: {e}")
             return []
 
-    def _read_score_totals(self, job: AnalysisJob) -> Optional[ScoreTotals]:
-        """Read the score over all results, or None when that fails.
+    def _read_totals(self, job: AnalysisJob) -> Optional[Totals]:
+        """Read the figures about all results, or None when that fails.
 
         Without it a report leaves out what it would say about the whole graph, which
         is better than losing the report.
@@ -515,11 +518,11 @@ class AnalysisExecutor:
             from ...db_connection import get_db_connection
 
             db = self.db if self.db is not None else get_db_connection()
-            return read_score_totals(db, job.result_collection, job.algorithm)
+            return read_totals(db, job.result_collection, job.algorithm)
         except Exception as e:  # noqa: BLE001 - must never fail a finished analysis
             logger.warning(
-                "Could not add up the scores in %s, so the report says nothing "
-                "about shares of the whole graph: %s",
+                "Could not count all results in %s, so the report says nothing "
+                "about the whole graph: %s",
                 job.result_collection,
                 e,
             )

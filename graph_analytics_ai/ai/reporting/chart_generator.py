@@ -6,10 +6,9 @@ Creates interactive visualizations using Plotly for different graph algorithms.
 
 from itertools import accumulate
 from typing import List, Dict, Any, Optional
-from collections import Counter
 import logging
 
-from ..execution.models import ScoreTotals
+from ..execution.totals import GroupTotals, ScoreTotals, totals_of_rows
 
 try:
     import plotly.graph_objects as go
@@ -187,132 +186,133 @@ class ChartGenerator:
         return charts
 
     def generate_wcc_charts(
-        self, results: List[Dict[str, Any]], top_n: int = 10
+        self,
+        results: List[Dict[str, Any]],
+        top_n: int = 10,
+        totals: Optional[GroupTotals] = None,
     ) -> Dict[str, str]:
         """
         Generate charts for Weakly Connected Components results.
 
         Creates:
-        - Component size distribution
         - Top N largest components
-        - Connectivity overview (pie chart)
+        - Component size distribution
+        - Share of the nodes in the largest components
 
         Args:
             results: List of WCC results with 'component' field
-            top_n: Number of top components to show
+            top_n: Number of top components to show, 20 at most
+            totals: How all nodes divide into components. Without it, ``results``
+                must be all there are
 
         Returns:
             Dictionary with chart HTML strings
         """
-        charts = {}
+        return self._component_charts("wcc", results, top_n, totals)
 
-        # Calculate component sizes
-        components = [r.get("component", "") for r in results if "component" in r]
-        if not components:
+    def _component_charts(
+        self,
+        algorithm: str,
+        results: List[Dict[str, Any]],
+        top_n: int,
+        totals: Optional[GroupTotals],
+    ) -> Dict[str, str]:
+        totals = totals or totals_of_rows(results, algorithm)
+        if not isinstance(totals, GroupTotals):
             self.logger.warning("No component data found in results")
-            return charts
+            return {}
+        return {
+            "top_components": self._largest_groups_chart(
+                totals, top_n, "Component", "steelblue", f"{algorithm}-top"
+            ),
+            "size_distribution": self._group_sizes_chart(
+                totals, "Component", "rgb(26, 118, 255)", f"{algorithm}-dist"
+            ),
+            "connectivity": self._group_shares_chart(
+                totals, f"{algorithm}-connectivity"
+            ),
+        }
 
-        component_sizes = Counter(components)
-        sorted_components = component_sizes.most_common()
-
-        # Chart 1: Top N Largest Components
-        top_components = sorted_components[:top_n]
-
-        fig1 = go.Figure()
-        fig1.add_trace(
+    def _largest_groups_chart(
+        self, totals: GroupTotals, top_n: int, name: str, color: str, div_id: str
+    ) -> str:
+        """Bar chart of the largest components or communities."""
+        largest = totals.largest[:top_n]
+        fig = go.Figure(
             go.Bar(
-                x=[f"Component {i+1}" for i in range(len(top_components))],
-                y=[size for _, size in top_components],
-                text=[f"{size:,}" for _, size in top_components],
+                x=[f"{name} {i}" for i in range(1, len(largest) + 1)],
+                y=[size for _, size in largest],
+                text=[f"{size:,}" for _, size in largest],
                 textposition="auto",
-                marker_color="steelblue",
-                hovertemplate="<b>%{x}</b><br>Size: %{y:,} nodes<br>ID: "
-                + "<br>".join(
-                    [f"{self._format_node_id(comp)}" for comp, _ in top_components]
-                )
-                + "<extra></extra>",
-                customdata=[self._format_node_id(comp) for comp, _ in top_components],
+                marker_color=color,
+                customdata=[self._format_node_id(str(group)) for group, _ in largest],
+                hovertemplate="<b>%{x}</b><br>Size: %{y:,} nodes<br>"
+                "ID: %{customdata}<extra></extra>",
             )
         )
-
-        fig1.update_layout(
-            title=f"Top {top_n} Largest Components",
-            xaxis_title="Component Rank",
+        plural = self._plural(name)
+        fig.update_layout(
+            title=(
+                f"{len(largest)} Largest of {totals.groups:,} {plural}"
+                if totals.groups > len(largest)
+                else f"{plural} by Size"
+            ),
+            xaxis_title=f"{name} Rank",
             yaxis_title="Number of Nodes",
             template=self.theme,
             height=500,
             showlegend=False,
         )
+        return fig.to_html(include_plotlyjs="cdn", div_id=div_id)
 
-        charts["top_components"] = fig1.to_html(
-            include_plotlyjs="cdn", div_id="wcc-top"
-        )
-
-        # Chart 2: Size Distribution (histogram)
-        sizes = [size for _, size in sorted_components]
-
-        fig2 = go.Figure()
-        fig2.add_trace(
-            go.Histogram(
-                x=sizes,
-                nbinsx=min(50, len(set(sizes))),
-                marker_color="rgb(26, 118, 255)",
-                hovertemplate="Component Size: %{x}<br>Count: %{y}<extra></extra>",
+    def _group_sizes_chart(
+        self, totals: GroupTotals, name: str, color: str, div_id: str
+    ) -> str:
+        """How many components or communities there are of each size."""
+        plural = self._plural(name)
+        fig = go.Figure(
+            go.Scatter(
+                x=[size for size, _ in totals.sizes],
+                y=[groups for _, groups in totals.sizes],
+                mode="markers",
+                marker=dict(color=color, size=9),
+                hovertemplate="Size: %{x:,} nodes<br>"
+                f"{plural}: %{{y:,}}<extra></extra>",
             )
         )
-
-        fig2.update_layout(
-            title="Component Size Distribution",
-            xaxis_title="Component Size (nodes)",
-            yaxis_title="Number of Components",
+        fig.update_layout(
+            title=f"{name} Size Distribution",
+            xaxis_title=f"{name} Size (nodes)",
+            yaxis_title=f"Number of {plural}",
             template=self.theme,
             height=400,
             showlegend=False,
         )
+        # Sizes often run from 1 to millions
+        if totals.largest_size > 100 * totals.sizes[-1][0]:
+            fig.update_xaxes(type="log")
+            fig.update_yaxes(type="log")
+        return fig.to_html(include_plotlyjs=False, div_id=div_id)
 
-        # Use log scale for both axes if highly skewed
-        if (
-            len(sorted_components) > 100
-            and sorted_components[0][1] > sorted_components[-1][1] * 100
-        ):
-            fig2.update_xaxes(type="log")
-            fig2.update_yaxes(type="log")
-
-        charts["size_distribution"] = fig2.to_html(
-            include_plotlyjs=False, div_id="wcc-dist"
-        )
-
-        # Chart 3: Connectivity Overview (pie/donut chart)
-        sorted_components[0][1] if sorted_components else 0
-        len(results)
-
-        # Group smaller components
-        if len(sorted_components) > 5:
-            top_5_sizes = [size for _, size in sorted_components[:5]]
-            top_5_labels = [
-                f"Component {i+1}<br>({size:,} nodes)"
-                for i, (_, size) in enumerate(sorted_components[:5])
-            ]
-
-            other_size = sum(size for _, size in sorted_components[5:])
-            if other_size > 0:
-                top_5_sizes.append(other_size)
-                top_5_labels.append(
-                    f"Other {len(sorted_components) - 5}<br>Components<br>({other_size:,} nodes)"
-                )
-        else:
-            top_5_sizes = [size for _, size in sorted_components]
-            top_5_labels = [
-                f"Component {i+1}<br>({size:,} nodes)"
-                for i, (_, size) in enumerate(sorted_components)
-            ]
-
-        fig3 = go.Figure()
-        fig3.add_trace(
+    def _group_shares_chart(self, totals: GroupTotals, div_id: str) -> str:
+        """Donut chart of the nodes in the 5 largest components and in the rest."""
+        largest = totals.largest[:5]
+        sizes = [size for _, size in largest]
+        labels = [
+            f"Component {i}<br>({size:,} nodes)" for i, size in enumerate(sizes, 1)
+        ]
+        rest = totals.nodes - sum(sizes)
+        if rest:
+            sizes.append(rest)
+            labels.append(
+                f"Other {totals.groups - len(largest):,}<br>Components"
+                f"<br>({rest:,} nodes)"
+            )
+        fig = go.Figure(
             go.Pie(
-                labels=top_5_labels,
-                values=top_5_sizes,
-                hole=0.3,
+                labels=labels,
+                values=sizes,
+                hole=0.6,
                 marker=dict(
                     colors=[
                         "rgb(55, 83, 109)",
@@ -323,35 +323,40 @@ class ChartGenerator:
                         "rgb(148, 103, 189)",
                     ]
                 ),
-                textinfo="label+percent",
+                # The labels of slices too thin to see would cover each other. The
+                # legend names them.
+                texttemplate=[
+                    "%{percent}" if totals.share(size) >= 1 else "" for size in sizes
+                ],
                 hovertemplate="<b>%{label}</b><br>%{value:,} nodes<br>%{percent}<extra></extra>",
             )
         )
-
-        fig3.update_layout(
+        fig.update_layout(
             title="Network Connectivity Overview",
             template=self.theme,
             height=500,
             showlegend=True,
             annotations=[
                 dict(
-                    text=f"{len(sorted_components)}<br>Components",
+                    text=f"{totals.groups:,}<br>Components",
                     x=0.5,
                     y=0.5,
-                    font_size=20,
+                    font_size=16,
                     showarrow=False,
                 )
             ],
         )
+        return fig.to_html(include_plotlyjs=False, div_id=div_id)
 
-        charts["connectivity"] = fig3.to_html(
-            include_plotlyjs=False, div_id="wcc-connectivity"
-        )
-
-        return charts
+    @staticmethod
+    def _plural(name: str) -> str:
+        return {"Component": "Components", "Community": "Communities"}[name]
 
     def generate_betweenness_charts(
-        self, results: List[Dict[str, Any]], top_n: int = 20
+        self,
+        results: List[Dict[str, Any]],
+        top_n: int = 20,
+        totals: Optional[ScoreTotals] = None,
     ) -> Dict[str, str]:
         """
         Generate charts for Betweenness Centrality results.
@@ -363,6 +368,7 @@ class ChartGenerator:
         Args:
             results: List of betweenness results with 'centrality' or 'betweenness' field
             top_n: Number of top nodes to show
+            totals: The score over all nodes
 
         Returns:
             Dictionary with chart HTML strings
@@ -429,7 +435,12 @@ class ChartGenerator:
         )
 
         fig2.update_layout(
-            title="Betweenness Centrality Distribution",
+            title=(
+                "Betweenness Centrality Distribution of the Top "
+                f"{len(betweenness_values):,} Nodes"
+                if totals and totals.nodes > len(betweenness_values)
+                else "Betweenness Centrality Distribution"
+            ),
             xaxis_title="Betweenness Score",
             yaxis_title="Number of Nodes",
             template=self.theme,
@@ -450,108 +461,52 @@ class ChartGenerator:
         return charts
 
     def generate_label_propagation_charts(
-        self, results: List[Dict[str, Any]], top_n: int = 10
+        self,
+        results: List[Dict[str, Any]],
+        top_n: int = 10,
+        totals: Optional[GroupTotals] = None,
     ) -> Dict[str, str]:
         """
         Generate charts for Label Propagation (community detection) results.
 
         Creates:
-        - Community size distribution
         - Top N communities
+        - Community size distribution
 
         Args:
             results: List of results with 'community' field
-            top_n: Number of top communities to show
+            top_n: Number of top communities to show, 20 at most
+            totals: How all nodes divide into communities. Without it, ``results``
+                must be all there are
 
         Returns:
             Dictionary with chart HTML strings
         """
-        charts = {}
-
-        # Calculate community sizes
-        communities = [r.get("community", "") for r in results if "community" in r]
-        if not communities:
+        totals = totals or totals_of_rows(results, "label_propagation")
+        if not isinstance(totals, GroupTotals):
             self.logger.warning("No community data found in results")
-            return charts
-
-        community_sizes = Counter(communities)
-        sorted_communities = community_sizes.most_common()
-
-        # Chart 1: Top N Communities
-        top_communities = sorted_communities[:top_n]
-
-        fig1 = go.Figure()
-        fig1.add_trace(
-            go.Bar(
-                x=[f"Community {i+1}" for i in range(len(top_communities))],
-                y=[size for _, size in top_communities],
-                text=[f"{size:,}" for _, size in top_communities],
-                textposition="auto",
-                marker_color="rgb(44, 160, 44)",
-                hovertemplate="<b>%{x}</b><br>Size: %{y:,} members<extra></extra>",
-            )
-        )
-
-        fig1.update_layout(
-            title=f"Top {top_n} Largest Communities",
-            xaxis_title="Community Rank",
-            yaxis_title="Number of Members",
-            template=self.theme,
-            height=500,
-            showlegend=False,
-        )
-
-        charts["top_communities"] = fig1.to_html(
-            include_plotlyjs="cdn", div_id="community-top"
-        )
-
-        # Chart 2: Size Distribution
-        sizes = [size for _, size in sorted_communities]
-
-        fig2 = go.Figure()
-        fig2.add_trace(
-            go.Histogram(
-                x=sizes,
-                nbinsx=min(50, len(set(sizes))),
-                marker_color="rgb(148, 103, 189)",
-                hovertemplate="Community Size: %{x}<br>Count: %{y}<extra></extra>",
-            )
-        )
-
-        fig2.update_layout(
-            title="Community Size Distribution",
-            xaxis_title="Community Size (members)",
-            yaxis_title="Number of Communities",
-            template=self.theme,
-            height=400,
-            showlegend=False,
-        )
-
-        charts["size_distribution"] = fig2.to_html(
-            include_plotlyjs=False, div_id="community-dist"
-        )
-
-        return charts
+            return {}
+        return {
+            "top_communities": self._largest_groups_chart(
+                totals, top_n, "Community", "rgb(44, 160, 44)", "community-top"
+            ),
+            "size_distribution": self._group_sizes_chart(
+                totals, "Community", "rgb(148, 103, 189)", "community-dist"
+            ),
+        }
 
     def generate_scc_charts(
-        self, results: List[Dict[str, Any]], top_n: int = 10
+        self,
+        results: List[Dict[str, Any]],
+        top_n: int = 10,
+        totals: Optional[GroupTotals] = None,
     ) -> Dict[str, str]:
         """
         Generate charts for Strongly Connected Components results.
 
-        Creates:
-        - SCC size distribution
-        - Top N largest SCCs
-
-        Args:
-            results: List of SCC results with 'component' field
-            top_n: Number of top SCCs to show
-
-        Returns:
-            Dictionary with chart HTML strings
+        The same charts as ``generate_wcc_charts``, with the same arguments.
         """
-        # SCC uses same visualization as WCC but with different context
-        return self.generate_wcc_charts(results, top_n)
+        return self._component_charts("scc", results, top_n, totals)
 
     def generate_combined_summary(
         self, algorithm: str, total_nodes: int, key_metrics: Dict[str, Any]

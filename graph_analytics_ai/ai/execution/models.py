@@ -9,6 +9,8 @@ from datetime import datetime
 from enum import Enum
 from typing import Dict, List, Optional, Any
 
+from .totals import Totals
+
 
 class ExecutionStatus(Enum):
     """Status of analysis execution."""
@@ -198,35 +200,6 @@ class ExecutionConfig:
         }
 
 
-@dataclass(frozen=True)
-class ScoreTotals:
-    """A score over every node, where ``ExecutionResult.results`` holds only some rows.
-
-    Anything a report says about the whole graph comes from here: the 1,000 highest of
-    3.1M PageRank scores add up to 2.7% of the total, not to 100%.
-    """
-
-    nodes: int
-    """Nodes that have a score."""
-
-    total: float
-    """All scores added up."""
-
-    lowest: float
-    """The lowest score."""
-
-    highest: List[float]
-    """The highest scores, highest first."""
-
-    @property
-    def average(self) -> float:
-        return self.total / self.nodes
-
-    def share_of_highest(self, count: int) -> float:
-        """Percentage of the total that the ``count`` highest scores hold."""
-        return sum(self.highest[:count]) / self.total * 100
-
-
 @dataclass
 class ExecutionResult:
     """
@@ -245,8 +218,8 @@ class ExecutionResult:
     """Analysis results (if collected). Often only part of them, see
     ``ExecutionConfig.max_results_to_fetch``."""
 
-    score_totals: Optional[ScoreTotals] = None
-    """The score over all results, for PageRank. None if it could not be read."""
+    totals: Optional[Totals] = None
+    """Figures about all results. None if they could not be read."""
 
     error: Optional[str] = None
     """Error message if failed."""
@@ -267,7 +240,7 @@ class ExecutionResult:
             "job": self.job.to_dict(),
             "success": self.success,
             "results": self.results,
-            "score_totals": asdict(self.score_totals) if self.score_totals else None,
+            "totals": asdict(self.totals) if self.totals else None,
             "error": self.error,
             "warnings": self.warnings,
             "metrics": self.metrics,
