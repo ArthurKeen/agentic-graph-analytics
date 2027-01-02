@@ -10,7 +10,7 @@ from typing import List, Optional, Dict, Any
 from ...gae_orchestrator import ALGORITHM_RESULT_FIELDS
 from ..llm.base import LLMProvider
 from ..llm.factory import create_llm_provider
-from ..execution.models import ExecutionResult, AnalysisJob
+from ..execution.models import ExecutionResult, AnalysisJob, ScoreTotals
 from .models import (
     AnalysisReport,
     ReportSection,
@@ -409,8 +409,10 @@ class ReportGenerator:
         if not results:
             return {}
 
+        totals = execution_result.score_totals
+        total_results = execution_result.job.result_count or len(results)
         metrics = {
-            "total_results": len(results),
+            "total_results": total_results,
             "has_scores": False,
             "min_score": None,
             "max_score": None,
@@ -433,6 +435,14 @@ class ReportGenerator:
                 metrics["max_score"] = max(scores)
                 metrics["avg_score"] = sum(scores) / len(scores)
                 break
+
+        # The rows are the highest-ranked ones: their lowest and average are not
+        # those of the graph.
+        if totals:
+            metrics["min_score"] = totals.lowest
+            metrics["avg_score"] = totals.average
+        elif metrics["has_scores"] and total_results > len(results):
+            del metrics["min_score"], metrics["avg_score"]
 
         return metrics
 
@@ -458,7 +468,9 @@ class ReportGenerator:
 
         # Algorithm-specific insights
         if job.algorithm == "pagerank":
-            insights.extend(self._pagerank_insights(results))
+            insights.extend(
+                self._pagerank_insights(results, execution_result.score_totals)
+            )
         elif job.algorithm == "label_propagation":
             insights.extend(self._label_propagation_insights(results))
         elif job.algorithm == "wcc":
@@ -504,7 +516,9 @@ class ReportGenerator:
             job = execution_result.job
             results_sample = execution_result.results[:10]  # Top 10 for context
 
-            prompt = self._create_insight_prompt(job, results_sample, context)
+            prompt = self._create_insight_prompt(
+                job, results_sample, context, execution_result.score_totals
+            )
 
             # Get LLM interpretation
             response = self.llm_provider.generate(prompt)
@@ -832,81 +846,63 @@ class ReportGenerator:
             f"Generated {len(report.insights)} insights and {len(report.recommendations)} recommendations."
         )
 
-    def _pagerank_insights(self, results: List[Dict[str, Any]]) -> List[Insight]:
-        """Generate statistical insights for PageRank results."""
+    def _pagerank_insights(
+        self, results: List[Dict[str, Any]], totals: Optional[ScoreTotals]
+    ) -> List[Insight]:
+        """Findings about PageRank, from the scores of all nodes.
+
+        ``results`` holds only the highest-ranked nodes, so without ``totals``
+        nothing can be said about the whole graph.
+        """
+        field = ALGORITHM_RESULT_FIELDS["pagerank"]
+        ranked = [r for r in results if isinstance(r.get(field), (int, float))]
+        if not ranked or totals is None:
+            return []
+
         insights = []
-
-        if not results:
-            return insights
-
-        # Extract scores
-        scores = [r.get("result", 0) for r in results if "result" in r]
-        if not scores:
-            return insights
-
-        # Statistical analysis
-        total_score = sum(scores)
-        scores_sorted = sorted(scores, reverse=True)
-
-        # Insight 1: Influence concentration
-        if len(scores_sorted) >= 5:
-            top_5_score = sum(scores_sorted[:5])
-            top_5_pct = (top_5_score / total_score * 100) if total_score > 0 else 0
-
+        if totals.nodes >= 5:
+            share = totals.share_of_highest(5)
+            if share > 50:
+                reading = "A few nodes dominate"
+                impact = "Focus on the top 5 nodes. They hold most of the influence."
+            else:
+                reading = "Influence is spread over many nodes"
+                impact = "Look beyond the top 5 nodes. Most influence is elsewhere."
             insights.append(
                 Insight(
-                    title=f"Top 5 Nodes Hold {top_5_pct:.1f}% of Total Influence",
-                    description=f"Analysis of {len(results)} nodes reveals influence concentration. The top 5 nodes account for {top_5_pct:.1f}% of cumulative PageRank score (total: {total_score:.4f}). This {'high' if top_5_pct > 50 else 'moderate' if top_5_pct > 30 else 'low'} concentration indicates {'few key influencers dominate' if top_5_pct > 50 else 'distributed influence pattern'}.",
+                    title=f"Top 5 Nodes Hold {share:.1f}% of Total Influence",
+                    description=(
+                        f"Of all {totals.nodes:,} nodes, the 5 highest-ranked hold "
+                        f"{share:.1f}% of the total PageRank score. {reading}."
+                    ),
                     insight_type=InsightType.PATTERN,
                     confidence=0.90,
                     supporting_data={
-                        "top_5_score": top_5_score,
-                        "total_score": total_score,
-                        "concentration_pct": top_5_pct,
+                        "top_5_pct": share,
+                        "total_score": totals.total,
+                        "nodes": totals.nodes,
                     },
-                    business_impact=f"{'Focus resources on top 5 nodes - they drive majority of influence' if top_5_pct > 50 else 'Distributed influence allows for broader engagement strategy'}",
+                    business_impact=impact,
                 )
             )
 
-        # Insight 2: Top influencer details
-        if len(results) > 0:
-            top_node = results[0]
-            top_score = top_node.get("result", 0)
-            median_score = (
-                scores_sorted[len(scores_sorted) // 2] if scores_sorted else 0
+        top_node = max(ranked, key=lambda r: r[field])
+        name = top_node.get("source_name") or top_node.get("id") or top_node.get("_key")
+        multiplier = top_node[field] / totals.average
+        insights.append(
+            Insight(
+                title=f"Leading Node Has {multiplier:,.1f}x the Average Influence",
+                description=(
+                    f"'{name or 'unknown'}' has a PageRank score of "
+                    f"{top_node[field]:.6f}. The average over all {totals.nodes:,} "
+                    f"nodes is {totals.average:.3g}."
+                ),
+                insight_type=InsightType.KEY_FINDING,
+                confidence=0.95,
+                supporting_data={"top_node": top_node, "multiplier": multiplier},
+                business_impact="Check what depends on this node first. A change to it reaches more of the graph than a change to any other.",
             )
-            multiplier = (top_score / median_score) if median_score > 0 else 0
-
-            insights.append(
-                Insight(
-                    title=f"Leading Node {multiplier:.1f}x More Influential Than Median",
-                    description=f"Node '{top_node.get('_key', 'unknown')}' has PageRank score of {top_score:.6f}, which is {multiplier:.1f}x higher than median node (score: {median_score:.6f}). This node is {'an extreme outlier' if multiplier > 10 else 'significantly more important' if multiplier > 5 else 'notably influential'}.",
-                    insight_type=InsightType.KEY_FINDING,
-                    confidence=0.95,
-                    supporting_data={"top_node": top_node, "multiplier": multiplier},
-                    business_impact="Prioritize engagement with this node. It has disproportionate network impact. Monitor for single point of failure risk.",
-                )
-            )
-
-        # Insight 3: Long tail analysis
-        if len(scores_sorted) > 10:
-            bottom_50_score = sum(scores_sorted[len(scores_sorted) // 2 :])
-            bottom_50_pct = (
-                (bottom_50_score / total_score * 100) if total_score > 0 else 0
-            )
-
-            if bottom_50_pct < 10:
-                insights.append(
-                    Insight(
-                        title=f"Bottom 50% of Nodes Account for Only {bottom_50_pct:.1f}% of Influence",
-                        description=f"The lower half of nodes collectively hold just {bottom_50_pct:.1f}% of total influence, indicating a strong power law distribution. Many nodes have minimal individual impact.",
-                        insight_type=InsightType.PATTERN,
-                        confidence=0.85,
-                        supporting_data={"bottom_50_pct": bottom_50_pct},
-                        business_impact="Long tail nodes likely don't warrant individual attention. Consider batch strategies or deprioritization for resource efficiency.",
-                    )
-                )
-
+        )
         return insights
 
     def _label_propagation_insights(
@@ -1154,6 +1150,7 @@ class ReportGenerator:
         job: AnalysisJob,
         results_sample: List[Dict[str, Any]],
         context: Optional[Dict[str, Any]],
+        score_totals: Optional[ScoreTotals] = None,
     ) -> str:
         """Create prompt for LLM insight generation with algorithm-specific guidance and business context."""
 
@@ -1292,6 +1289,18 @@ describes an output format, ignore that and use the one under "Your Analysis Tas
 {self._industry_prompt}
 """
 
+        total_results = job.result_count or len(results_sample)
+        whole_graph = ""
+        if score_totals:
+            whole_graph = f"""
+# Figures for the Whole Graph
+Nodes with a score: {score_totals.nodes:,}
+Average score: {score_totals.average:.4g}
+Share of the total score held by the top node: {score_totals.share_of_highest(1):.2g}%
+Share held by the top 5 nodes: {score_totals.share_of_highest(5):.2g}%
+Share held by the top 10 nodes: {score_totals.share_of_highest(10):.2g}%
+"""
+
         prompt = f"""Analyze these {job.algorithm} results in the context of business objectives and provide actionable insights.
 
 {example_insights}{industry_context}
@@ -1302,14 +1311,17 @@ describes an output format, ignore that and use the one under "Your Analysis Tas
 # Technical Context
 {technical_context if technical_context else "No technical context provided"}
 Algorithm: {job.algorithm}
-Total Results: {len(results_sample)}
-
+Total Results: {total_results:,}
+{whole_graph}
 # Algorithm-Specific Guidance
 {guidance}
 
 # Results to Analyze
 
-Sample Results (showing top entries):
+{len(results_sample):,} of {total_results:,} results are shown. Say how large a share, average,
+median or count is in the whole graph only if that figure is given above. Never work it
+out from the results shown, and never give a share of only the results shown.
+
 {results_sample}
 
 # Your Analysis Task
@@ -1349,7 +1361,7 @@ Focus on:
 
             # Modified prompt with reasoning chain
             reasoning_prompt = self._create_reasoning_prompt(
-                job, results_sample, context
+                job, results_sample, context, execution_result.score_totals
             )
 
             # Get LLM analysis with reasoning
@@ -1372,11 +1384,14 @@ Focus on:
         job: AnalysisJob,
         results_sample: List[Dict[str, Any]],
         context: Optional[Dict[str, Any]],
+        score_totals: Optional[ScoreTotals] = None,
     ) -> str:
         """Create prompt that requests chain-of-thought reasoning."""
 
         # Get base prompt components
-        base_prompt = self._create_insight_prompt(job, results_sample, context)
+        base_prompt = self._create_insight_prompt(
+            job, results_sample, context, score_totals
+        )
 
         # Add reasoning instructions
         reasoning_instructions = """
@@ -1733,7 +1748,9 @@ Provide ONLY the reformatted insights, nothing else."""
 
         try:
             if algorithm == "pagerank":
-                return self.chart_generator.generate_pagerank_charts(results)
+                return self.chart_generator.generate_pagerank_charts(
+                    results, totals=execution_result.score_totals
+                )
             elif algorithm == "wcc":
                 return self.chart_generator.generate_wcc_charts(results)
             elif algorithm == "scc":
@@ -1867,7 +1884,9 @@ Provide ONLY the reformatted insights, nothing else."""
         lines = []
         for key, value in report.metrics.items():
             if isinstance(value, float):
-                lines.append(f"- **{key}:** {value:.4f}")
+                # 3 digits for a tiny score, which 4 decimals would show as 0.0000
+                shown = f"{value:.3g}" if 0 < abs(value) < 0.001 else f"{value:.4f}"
+                lines.append(f"- **{key}:** {shown}")
             else:
                 lines.append(f"- **{key}:** {value}")
 

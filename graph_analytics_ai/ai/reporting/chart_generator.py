@@ -4,9 +4,12 @@ Chart generator for analysis reports.
 Creates interactive visualizations using Plotly for different graph algorithms.
 """
 
-from typing import List, Dict, Any
+from itertools import accumulate
+from typing import List, Dict, Any, Optional
 from collections import Counter
 import logging
+
+from ..execution.models import ScoreTotals
 
 try:
     import plotly.graph_objects as go
@@ -52,7 +55,10 @@ class ChartGenerator:
         self.logger = logging.getLogger(__name__)
 
     def generate_pagerank_charts(
-        self, results: List[Dict[str, Any]], top_n: int = 20
+        self,
+        results: List[Dict[str, Any]],
+        top_n: int = 20,
+        totals: Optional[ScoreTotals] = None,
     ) -> Dict[str, str]:
         """
         Generate charts for PageRank results.
@@ -60,10 +66,12 @@ class ChartGenerator:
         Creates:
         - Top influencers bar chart
         - Rank distribution histogram
+        - Share of influence held by the top nodes, if ``totals`` is given
 
         Args:
             results: List of PageRank results with 'rank' field
             top_n: Number of top nodes to show
+            totals: The score over all nodes
 
         Returns:
             Dictionary with chart HTML strings
@@ -122,7 +130,11 @@ class ChartGenerator:
         )
 
         fig2.update_layout(
-            title="PageRank Distribution",
+            title=(
+                f"PageRank Distribution of the Top {len(ranks):,} Nodes"
+                if totals and totals.nodes > len(ranks)
+                else "PageRank Distribution"
+            ),
             xaxis_title="PageRank Score",
             yaxis_title="Number of Nodes",
             template=self.theme,
@@ -138,14 +150,14 @@ class ChartGenerator:
             include_plotlyjs=False, div_id="pagerank-dist"
         )
 
-        # Chart 3: Cumulative influence
-        sorted_ranks = sorted(ranks, reverse=True)
-        cumulative = []
-        total = sum(sorted_ranks)
-        cum_sum = 0
-        for rank in sorted_ranks:
-            cum_sum += rank
-            cumulative.append((cum_sum / total) * 100)
+        # Chart 3: Cumulative influence. Needs the score of all nodes: these rows are
+        # the highest-ranked ones, so their own sum would make them 100% of it.
+        if totals is None:
+            return charts
+        cumulative = [
+            100 * held / totals.total
+            for held in accumulate(sorted(ranks, reverse=True))
+        ]
 
         fig3 = go.Figure()
         fig3.add_trace(
@@ -155,25 +167,14 @@ class ChartGenerator:
                 mode="lines",
                 line=dict(color="rgb(255, 127, 14)", width=2),
                 fill="tozeroy",
-                hovertemplate="Top %{x} nodes<br>Control %{y:.1f}% of influence<extra></extra>",
+                hovertemplate="Top %{x} nodes<br>Hold %{y:.2f}% of influence<extra></extra>",
             )
         )
 
-        # Add reference lines
-        if len(cumulative) >= 10:
-            cumulative[9] if len(cumulative) > 9 else cumulative[-1]
-            fig3.add_hline(
-                y=80,
-                line_dash="dash",
-                line_color="red",
-                annotation_text="80% threshold",
-                annotation_position="right",
-            )
-
         fig3.update_layout(
-            title="Cumulative Influence Distribution",
+            title=f"Share of Influence Held by the Top Nodes (of {totals.nodes:,})",
             xaxis_title="Number of Top Nodes",
-            yaxis_title="Cumulative % of Total Influence",
+            yaxis_title="% of Total Influence",
             template=self.theme,
             height=400,
             showlegend=False,

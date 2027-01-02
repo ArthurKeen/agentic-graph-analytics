@@ -101,6 +101,14 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   start while other engines are up, on Arango Managed Platform
 
 ### Fixed
+- PageRank reports describe the whole graph, not the rows they were given. Shares of the
+  total came from the 10 rows the LLM sees or the 1,000 highest-ranked nodes. The chart of
+  total influence did the same, and always reached 100%. The scores of all nodes are now
+  added up. The LLM is told not to work out shares or averages from the rows it sees, for
+  any algorithm. The findings used when there is no LLM looked for the scores under the
+  wrong name and never appeared
+- A report gives the number of results an analysis stored. It gave the number of rows
+  fetched, 1,000 at most
 - Correct SCC results are no longer rejected. The check looked at 100 nodes and failed the
   analysis when each was in a component of its own, which is the right answer for nodes on
   no cycle. WCC is still rejected when no two nodes share a component, but only after all

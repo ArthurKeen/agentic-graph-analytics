@@ -15,6 +15,7 @@ from graph_analytics_ai.ai.execution.models import (
     AnalysisJob,
     ExecutionResult,
     ExecutionStatus,
+    ScoreTotals,
 )
 
 
@@ -93,15 +94,23 @@ class TestAdTechIntegration:
         # Simulate PageRank results with ad-tech pattern (concentration)
         results = []
         # Top node with high PageRank
-        results.append({"_key": "Site/8448912", "result": 0.45})
+        results.append({"_key": "Site/8448912", "rank": 0.45})
         # Other high-ranking nodes
         for i in range(9):
-            results.append({"_key": f"App/premium_{i}", "result": 0.05})
+            results.append({"_key": f"App/premium_{i}", "rank": 0.05})
         # Long tail of low-ranking nodes
         for i in range(490):
-            results.append({"_key": f"Site/site_{i}", "result": 0.001})
+            results.append({"_key": f"Site/site_{i}", "rank": 0.001})
 
-        execution_result = ExecutionResult(job=job, success=True, results=results)
+        scores = [r["rank"] for r in results]
+        execution_result = ExecutionResult(
+            job=job,
+            success=True,
+            results=results,
+            score_totals=ScoreTotals(
+                nodes=500, total=sum(scores), lowest=0.001, highest=scores[:10]
+            ),
+        )
 
         # Generate report
         report = self.generator.generate_report(execution_result)
@@ -111,13 +120,8 @@ class TestAdTechIntegration:
         assert len(report.insights) > 0
 
         # Verify insights identify concentration
-        insight_text = " ".join(
-            [i.title + " " + i.description for i in report.insights]
-        )
-        assert any(
-            keyword in insight_text.lower()
-            for keyword in ["concentration", "top", "influence", "dominant"]
-        )
+        titles = [i.title for i in report.insights]
+        assert "Top 5 Nodes Hold 46.8% of Total Influence" in titles
 
     def test_adtech_validation_lenient_for_domain_terms(self):
         """Test that ad-tech validation is lenient with domain terminology."""

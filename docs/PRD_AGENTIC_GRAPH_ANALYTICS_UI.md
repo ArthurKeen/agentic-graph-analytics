@@ -1672,7 +1672,7 @@ older requirement, this section wins.
   *(Implemented, PR #69: the runner's `industry` argument
   (`graph_analytics_ai/ai/agents/runner.py:71`) and `gaai run-agentic --industry`
   (`graph_analytics_ai/ai/cli.py:226`); the "Industry Context" prompt section
-  (`graph_analytics_ai/ai/reporting/generator.py:1287`); the error for unknown names
+  (`graph_analytics_ai/ai/reporting/generator.py:1284`); the error for unknown names
   (`graph_analytics_ai/ai/reporting/custom_verticals.py:199`); and the chip-design
   switch, for a schema with a vertex collection named `RTL_*` or `FSM_*`
   (`graph_analytics_ai/ai/agents/specialized.py:1348`, and `:1579` for parallel
@@ -1717,7 +1717,7 @@ older requirement, this section wins.
   RUNNING forever; and GAE result rows carrying identifiers with no entity names, so reports
   described distributions without naming them and an LLM filled the gap by citing sectors the
   graph does not contain (closed: `AnalysisExecutor._attach_source_attributes`,
-  `graph_analytics_ai/ai/execution/executor.py:491`).)*
+  `graph_analytics_ai/ai/execution/executor.py:522`).)*
 - **NFR-20 (Identifiable build):** A running instance MUST report which build it
   is, from a single source. The version exposed by `/openapi.json` and
   `/healthz` MUST derive from the package `__version__` — never a literal — and

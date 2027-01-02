@@ -16,7 +16,40 @@ from typing import Any, Dict, List, Optional, Tuple
 from arango.database import StandardDatabase
 
 from ...gae_orchestrator import ALGORITHM_RESULT_FIELDS
-from .models import ResultSelectionConfig, ResultSelectionStrategy
+from .models import ResultSelectionConfig, ResultSelectionStrategy, ScoreTotals
+
+
+def read_score_totals(
+    db: StandardDatabase, collection_name: str, algorithm: str
+) -> Optional[ScoreTotals]:
+    """Add up a PageRank result over all its nodes. None for other algorithms.
+
+    Takes about 3 s on 3.1M nodes.
+    """
+    if (algorithm or "").lower().strip() != "pagerank":
+        return None
+    query = """
+        LET sums = FIRST(
+            FOR doc IN @@coll
+                FILTER IS_NUMBER(doc[@field])
+                COLLECT AGGREGATE nodes = COUNT(1), total = SUM(doc[@field]),
+                    lowest = MIN(doc[@field])
+                RETURN {nodes, total, lowest}
+        )
+        LET highest = (
+            FOR doc IN @@coll
+                FILTER IS_NUMBER(doc[@field])
+                SORT doc[@field] DESC
+                LIMIT 10
+                RETURN doc[@field]
+        )
+        RETURN MERGE(sums, {highest})
+    """
+    bind_vars = {"@coll": collection_name, "field": ALGORITHM_RESULT_FIELDS["pagerank"]}
+    row = next(iter(db.aql.execute(query, bind_vars=bind_vars)))
+    if not row["nodes"] or not row["total"]:
+        return None
+    return ScoreTotals(**row)
 
 
 class ResultSelector:

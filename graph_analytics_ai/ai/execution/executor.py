@@ -17,8 +17,14 @@ from ...gae_orchestrator import (
     GAEOrchestrator,
 )
 from ..templates.models import AnalysisTemplate
-from .models import AnalysisJob, ExecutionResult, ExecutionStatus, ExecutionConfig
-from .result_selector import ResultSelector
+from .models import (
+    AnalysisJob,
+    ExecutionConfig,
+    ExecutionResult,
+    ExecutionStatus,
+    ScoreTotals,
+)
+from .result_selector import ResultSelector, read_score_totals
 
 # Optional catalog imports - catalog is optional dependency
 try:
@@ -188,9 +194,13 @@ class AnalysisExecutor:
 
                 # Collect results if configured
                 results = []
+                score_totals = None
                 if self.config.auto_collect_results:
                     results = self._collect_results(job, analysis_result)
-                    job.result_count = len(results)
+                    # Only some rows are fetched; the count is of all of them
+                    job.result_count = job.result_count or len(results)
+                    if results:
+                        score_totals = self._read_score_totals(job)
 
                 # Surface typed-projection provenance from the orchestrator
                 # result onto the job so it lands in the catalog execution
@@ -216,6 +226,7 @@ class AnalysisExecutor:
                     job=job,
                     success=True,
                     results=results,
+                    score_totals=score_totals,
                     metrics={
                         "execution_time": job.execution_time_seconds,
                         "result_count": job.result_count,
@@ -484,6 +495,26 @@ class AnalysisExecutor:
             # Log error but don't fail
             print(f"Warning: Could not collect results: {e}")
             return []
+
+    def _read_score_totals(self, job: AnalysisJob) -> Optional[ScoreTotals]:
+        """Read the score over all results, or None when that fails.
+
+        Without it a report leaves out what it would say about the whole graph, which
+        is better than losing the report.
+        """
+        try:
+            from ...db_connection import get_db_connection
+
+            db = self.db if self.db is not None else get_db_connection()
+            return read_score_totals(db, job.result_collection, job.algorithm)
+        except Exception as e:  # noqa: BLE001 - must never fail a finished analysis
+            logger.warning(
+                "Could not add up the scores in %s, so the report says nothing "
+                "about shares of the whole graph: %s",
+                job.result_collection,
+                e,
+            )
+            return None
 
     # Attributes tried, in order, as a human-readable label for a vertex.
     _LABEL_ATTRIBUTES = ("name", "title", "label", "display_name", "displayName")

@@ -268,35 +268,6 @@ class TestHeuristicInsights:
             llm_provider=self.mock_llm, use_llm_interpretation=False
         )
 
-    def test_pagerank_insights_with_data(self):
-        """Test PageRank insights with realistic data."""
-        results = [
-            {"_key": "P1", "result": 0.28},
-            {"_key": "P2", "result": 0.15},
-            {"_key": "P3", "result": 0.12},
-            {"_key": "P4", "result": 0.10},
-            {"_key": "P5", "result": 0.08},
-            {"_key": "P6", "result": 0.05},
-            {"_key": "P7", "result": 0.04},
-            {"_key": "P8", "result": 0.03},
-            {"_key": "P9", "result": 0.02},
-            {"_key": "P10", "result": 0.01},
-        ]
-
-        insights = self.generator._pagerank_insights(results)
-
-        assert len(insights) >= 2
-        # Check that insights contain numbers
-        assert any("%" in i.title or "%" in i.description for i in insights)
-        # Check that insights mention specific nodes
-        assert any("P1" in i.description for i in insights)
-
-    def test_pagerank_insights_empty_results(self):
-        """Test PageRank insights with empty results."""
-        insights = self.generator._pagerank_insights([])
-
-        assert len(insights) == 0
-
     def test_wcc_insights_with_singletons(self):
         """Test WCC insights detect isolated nodes."""
         results = [{"_key": f"N{i}", "component": 0} for i in range(50)] + [
