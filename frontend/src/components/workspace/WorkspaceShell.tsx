@@ -139,6 +139,7 @@ export function WorkspaceShell({
   const [pendingDeleteGraphProfile, setPendingDeleteGraphProfile] =
     useState<WorkspaceAsset | null>(null);
   const [isDeletingRun, setIsDeletingRun] = useState(false);
+  const [deleteRunResultsKept, setDeleteRunResultsKept] = useState<string | null>(null);
   const [deleteRunErrorMessage, setDeleteRunErrorMessage] = useState<string | null>(
     null
   );
@@ -505,6 +506,7 @@ export function WorkspaceShell({
       setShowHelp(false);
       setSelectedStep(null);
       setPendingDeleteRun(null);
+      setDeleteRunResultsKept(null);
       setPendingPublishReport(null);
       setPendingDiscoverGraph(null);
       setPendingStartCopilot(null);
@@ -1779,19 +1781,25 @@ export function WorkspaceShell({
       {pendingDeleteRun ? (
         <DeleteRunConfirmationOverlay
           run={pendingDeleteRun}
-          onCancel={() => setPendingDeleteRun(null)}
+          onCancel={() => {
+            setPendingDeleteRun(null);
+            setDeleteRunResultsKept(null);
+          }}
           isDeleting={isDeletingRun}
           errorMessage={deleteRunErrorMessage}
+          resultsKept={deleteRunResultsKept}
           onConfirm={async () => {
             setDeleteRunErrorMessage(null);
             setIsDeletingRun(true);
             try {
-              await deleteWorkflowRun(pendingDeleteRun.id);
+              const { resultsKept } = await deleteWorkflowRun(pendingDeleteRun.id);
               if (selectedAsset?.id === pendingDeleteRun.id) {
                 setSelectedAsset(null);
                 setSelectedStep(null);
               }
-              setPendingDeleteRun(null);
+              // Stay open to say what is left in the database.
+              if (resultsKept) setDeleteRunResultsKept(resultsKept);
+              else setPendingDeleteRun(null);
             } catch (error) {
               // Stay open: the server refuses for reasons the user needs to
               // read — a published report, or a run still in flight.

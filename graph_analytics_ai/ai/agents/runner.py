@@ -70,6 +70,7 @@ class AgenticWorkflowRunner:
         catalog: Optional[Any] = None,
         industry: str = "generic",
         gae_connection: Optional[Any] = None,
+        run_id: Optional[str] = None,
     ):
         """
         Initialize workflow runner.
@@ -92,6 +93,8 @@ class AgenticWorkflowRunner:
                 configured one if None). Either way they load from and store in
                 ``db_connection``'s database, so it must be on the cluster the
                 engines belong to.
+            run_id: The product run this is for. Its results then go to collections
+                of their own; without it, every run replaces the results of the last.
         """
         self.db = db_connection or get_db_connection()
         self.llm_provider = llm_provider or create_llm_provider()
@@ -103,6 +106,7 @@ class AgenticWorkflowRunner:
         self.catalog = catalog
         self.industry = industry
         self.gae_connection = gae_connection
+        self.run_id = run_id
 
         # Initialize tracing
         self.trace_collector = None
@@ -157,6 +161,7 @@ class AgenticWorkflowRunner:
                 satellite_collections=self.satellite_collections,
                 trace_collector=self.trace_collector,
                 catalog=self.catalog,
+                run_id=self.run_id,
             ),
             AgentNames.EXECUTION_SPECIALIST: ExecutionAgent(
                 llm_provider=self.llm_provider,

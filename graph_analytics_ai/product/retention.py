@@ -19,7 +19,7 @@ from .constants import (
     REQUIREMENT_VERSIONS_COLLECTION,
     WORKFLOW_RUNS_COLLECTION,
 )
-from .exceptions import ValidationError
+from .exceptions import NotFoundError, ValidationError
 from .models import (
     RequirementVersionStatus,
     create_audit_event,
@@ -295,6 +295,16 @@ class RetentionMixin:
         def _sweep(tracker: Dict[str, Any]) -> None:
             progress["tracker"] = tracker
             tracker["removed"] = 0
+            for item in result["candidates"]["runs"]:
+                try:
+                    run = self.repository.get_workflow_run(item["id"])
+                except NotFoundError:
+                    continue  # Deleted meanwhile, with its results
+                outcome = self._delete_run_results(run)  # type: ignore[attr-defined]
+                item.update(outcome)
+                tracker["result_collections_deleted"] = tracker.get(
+                    "result_collections_deleted", 0
+                ) + len(outcome["result_collections_deleted"])
             for items in result["candidates"].values():
                 for item in items:
                     if self.repository.delete_document_by_key(

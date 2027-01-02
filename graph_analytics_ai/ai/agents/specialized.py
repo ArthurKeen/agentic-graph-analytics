@@ -714,6 +714,7 @@ Your goal: Create optimized, executable analysis templates."""
         satellite_collections: Optional[List[str]] = None,
         trace_collector: Optional[Any] = None,
         catalog: Optional[Any] = None,
+        run_id: Optional[str] = None,
     ):
         super().__init__(
             agent_type=AgentType.TEMPLATE,
@@ -726,6 +727,7 @@ Your goal: Create optimized, executable analysis templates."""
             graph_name=graph_name,
             core_collections=core_collections,
             satellite_collections=satellite_collections,
+            run_id=run_id,
         )
         self.catalog = catalog
         self.auto_track = catalog is not None

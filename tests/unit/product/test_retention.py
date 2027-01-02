@@ -22,10 +22,18 @@ from graph_analytics_ai.product import (
     create_workflow_run,
     create_workspace,
 )
-from graph_analytics_ai.product.exceptions import StorageError, ValidationError
+from graph_analytics_ai.product.exceptions import (
+    NotFoundError,
+    StorageError,
+    ValidationError,
+)
 from graph_analytics_ai.product.models import DocumentStorageMode, current_timestamp
 
-from test_service import FakeProductRepository
+from test_service import (
+    DatabaseWithResults,
+    FakeProductRepository,
+    run_with_results,
+)
 
 
 class _RetentionRepository(FakeProductRepository):
@@ -473,3 +481,36 @@ def test_a_completed_sweep_still_records_success_and_marks_applied():
     ]
     assert "failed" not in events[0].details
     assert service.get_retention_policy(workspace.workspace_id)["last_applied_at"]
+
+
+def test_the_sweep_deletes_the_stored_results_of_the_runs_it_removes(monkeypatch):
+    database = DatabaseWithResults("Node", "uc_001_results_b454e34e3eb0")
+    repository = _RetentionRepository()
+    service, _, run, _, _ = run_with_results(database, monkeypatch, repository)
+    run.created_at = _aged(30)
+    service.set_retention_policy(run.workspace_id, enabled=True, run_retention_days=7)
+
+    service.apply_retention_policy(run.workspace_id)
+    assert len(database.names) == 2, "a dry run must not delete results"
+    service.apply_retention_policy(run.workspace_id, dry_run=False)
+
+    assert database.names == ["Node"]
+    assert ("aga_workflow_runs", run.run_id) in repository.deleted
+
+
+def test_the_sweep_goes_on_when_a_run_was_deleted_meanwhile(monkeypatch):
+    repository = _RetentionRepository()
+    service, _, run, _, _ = run_with_results(
+        DatabaseWithResults("Node"), monkeypatch, repository
+    )
+    run.created_at = _aged(30)
+    service.set_retention_policy(run.workspace_id, enabled=True, run_retention_days=7)
+
+    def gone(run_id):
+        raise NotFoundError(f"Workflow run not found: {run_id}")
+
+    monkeypatch.setattr(repository, "get_workflow_run", gone)
+
+    result = service.apply_retention_policy(run.workspace_id, dry_run=False)
+
+    assert result["deleted"] is True

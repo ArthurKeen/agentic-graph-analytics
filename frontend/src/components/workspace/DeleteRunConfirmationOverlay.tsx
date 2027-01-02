@@ -6,6 +6,8 @@ interface DeleteRunConfirmationOverlayProps {
   run: WorkspaceAsset;
   isDeleting: boolean;
   errorMessage: string | null;
+  /** Set once the run is deleted but its stored results could not be. */
+  resultsKept: string | null;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -14,9 +16,34 @@ export function DeleteRunConfirmationOverlay({
   run,
   isDeleting,
   errorMessage,
+  resultsKept,
   onCancel,
   onConfirm
 }: DeleteRunConfirmationOverlayProps) {
+  if (resultsKept) {
+    return (
+      <div className="confirmation-backdrop" role="presentation">
+        <section
+          className="confirmation-overlay"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="delete-run-title"
+        >
+          <h2 id="delete-run-title">Run deleted, results left behind</h2>
+          <p>
+            The results <strong>{run.label}</strong> stored in your database could not be
+            deleted. Delete them there to free the space.
+          </p>
+          <p className="error-text">{resultsKept}</p>
+          <div className="confirmation-actions">
+            <button type="button" className="secondary-button" onClick={onCancel}>
+              Close
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  }
   return (
     <div className="confirmation-backdrop" role="presentation">
       <section
@@ -28,11 +55,11 @@ export function DeleteRunConfirmationOverlay({
         <h2 id="delete-run-title">Delete Run</h2>
         <p>
           Permanently delete <strong>{run.label}</strong>? This removes the run
-          and the reports and executions it produced. It cannot be undone.
+          with its reports, executions and stored results. It cannot be undone.
         </p>
         <p className="muted">
-          Reports and executions exist because of this run, so they go with it.
-          If any of its reports has been published, the delete is refused —
+          Older runs shared their storage, so their stored results stay in the
+          database. If any of its reports has been published, the delete is refused —
           published reports are never removed.
         </p>
         <dl className="detail-list">

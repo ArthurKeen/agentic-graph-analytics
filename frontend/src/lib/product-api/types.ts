@@ -581,6 +581,8 @@ export interface WorkflowRunDeletion {
   /** Cascaded with the run: reports and executions have no meaning without it. */
   reportsDeleted: number;
   executionsDeleted: number;
+  /** Why the run's stored results are still in the database, if they are. */
+  resultsKept: string | null;
 }
 
 export interface GraphProfileDeletion {

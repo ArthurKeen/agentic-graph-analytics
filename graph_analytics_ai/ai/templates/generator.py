@@ -11,6 +11,7 @@ from ...constants import (
     BETWEENNESS_EXACT_MAX_NODES,
     DEFAULT_BETWEENNESS_START_NODES,
 )
+from ...result_collections import result_collection_name
 from ..generation.use_cases import UseCase, UseCaseType
 from ..schema.models import GraphSchema, SchemaAnalysis
 from ..schema.typed_scope import resolve_typed_scope
@@ -109,6 +110,7 @@ class TemplateGenerator:
         auto_optimize: bool = True,
         satellite_collections: Optional[List[str]] = None,
         core_collections: Optional[List[str]] = None,
+        run_id: Optional[str] = None,
     ):
         """
         Initialize template generator.
@@ -119,8 +121,10 @@ class TemplateGenerator:
             auto_optimize: Whether to auto-optimize parameters
             satellite_collections: Collections to exclude from connectivity algorithms (WCC, SCC)
             core_collections: Core business entity collections (prioritized)
+            run_id: The run to store results for, in collections of its own
         """
         self.graph_name = graph_name
+        self.run_id = run_id
         self.default_engine_size = default_engine_size
         self.auto_optimize = auto_optimize
         self.satellite_collections = satellite_collections or []
@@ -408,7 +412,7 @@ class TemplateGenerator:
             edge_collections=edge_collections,
             engine_size=engine_size,
             store_results=True,
-            result_collection=f"{use_case.id.lower().replace('-', '_')}_results",
+            result_collection=result_collection_name(use_case.id, self.run_id),
             schema_kind=schema_kind,
             lpg_projections=lpg_projections,
         )

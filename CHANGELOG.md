@@ -101,6 +101,15 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   start while other engines are up, on Arango Managed Platform
 
 ### Fixed
+- Each run started in the workspace stores its results in collections of its own, such as
+  `uc_001_results_b454e34e3eb0`. All runs shared `uc_001_results`, so a new run replaced the
+  results of earlier ones, and a report could quote a score another run had left there.
+  Deleting a run, or the retention sweep removing it, now deletes its results too. Runs use
+  more disk space until then. Collections from earlier runs are left alone. The library and
+  the command line keep the shared names, but a report no longer shows another algorithm's
+  scores
+- Schema analysis leaves out the collections that analyses store their results in. They
+  were shown as part of the graph
 - PageRank reports describe the whole graph, not the rows they were given. Shares of the
   total came from the 10 rows the LLM sees or the 1,000 highest-ranked nodes. The chart of
   total influence did the same, and always reached 100%. The scores of all nodes are now

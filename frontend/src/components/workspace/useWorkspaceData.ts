@@ -69,7 +69,8 @@ import type {
   WorkspaceHealth,
   WorkspaceImportResult,
   WorkspaceOverview,
-  WorkspaceSummary
+  WorkspaceSummary,
+  WorkflowRunDeletion
 } from "@/lib/product-api/types";
 
 let demoRequirementInterview: RequirementInterview | null = null;
@@ -133,7 +134,7 @@ interface WorkspaceDataResult extends WorkspaceDataState {
   listDefaultClusterDatabases: () => Promise<DefaultClusterDatabasesResult>;
   deleteConnectionProfile: (connectionProfileId: string) => Promise<void>;
   deleteGraphProfile: (graphProfileId: string) => Promise<void>;
-  deleteWorkflowRun: (runId: string) => Promise<void>;
+  deleteWorkflowRun: (runId: string) => Promise<WorkflowRunDeletion>;
   listClusterDatabases: (
     input: ListClusterDatabasesInput
   ) => Promise<ClusterDatabasesResult>;
@@ -782,12 +783,13 @@ export function useWorkspaceData({
   // An identity that changes every render re-runs those effects continuously,
   // which re-detected the cluster and undid the user's choice of a different
   // one, and re-fetched defaults over fields they had already edited.
-  const deleteWorkflowRun = async (runId: string): Promise<void> => {
+  const deleteWorkflowRun = async (runId: string): Promise<WorkflowRunDeletion> => {
     if (!isLive) {
       throw new Error("Connect to a workspace before deleting a run");
     }
-    await apiClient.deleteWorkflowRun(runId);
+    const deletion = await apiClient.deleteWorkflowRun(runId);
     await refreshOverview();
+    return deletion;
   };
 
   const deleteGraphProfile = async (graphProfileId: string): Promise<void> => {

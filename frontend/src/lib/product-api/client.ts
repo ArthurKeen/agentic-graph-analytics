@@ -444,13 +444,15 @@ export function createProductAPIClient(
         deleted?: boolean;
         reports_deleted?: number;
         executions_deleted?: number;
+        results_kept?: string;
       }>(`${normalizedBaseUrl}/api/runs/${encodeURIComponent(runId)}`);
       return {
         runId: raw.run_id,
         workspaceId: raw.workspace_id,
         deleted: raw.deleted ?? true,
         reportsDeleted: raw.reports_deleted ?? 0,
-        executionsDeleted: raw.executions_deleted ?? 0
+        executionsDeleted: raw.executions_deleted ?? 0,
+        resultsKept: raw.results_kept ?? null
       };
     },
     async deleteGraphProfile(

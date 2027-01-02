@@ -733,6 +733,7 @@ class AgenticRunSupervisor:
                 ),
                 enable_tracing=True,
                 gae_connection=self._build_gae_connection(run),
+                run_id=run_id,
             )
 
             # Subscribe the reporter so trace events from this runner

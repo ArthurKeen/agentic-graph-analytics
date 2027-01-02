@@ -11,6 +11,7 @@ import logging
 import uuid
 
 from ...gae_orchestrator import (
+    ALGORITHM_RESULT_FIELDS,
     AnalysisConfig,
     AnalysisResult,
     AnalysisStatus,
@@ -466,6 +467,14 @@ class AnalysisExecutor:
                 limit=self.config.max_results_to_fetch,
                 selection=self.config.result_selection,
             )
+
+            # A collection that several runs share (see result_collections) keeps the
+            # scores of other algorithms on the same rows. They are not this job's.
+            own = ALGORITHM_RESULT_FIELDS.get(job.algorithm)
+            others = set(ALGORITHM_RESULT_FIELDS.values()) - {own} if own else set()
+            results = [
+                {k: v for k, v in row.items() if k not in others} for row in results
+            ]
 
             selection_desc = effective_selection.strategy.value
             if (

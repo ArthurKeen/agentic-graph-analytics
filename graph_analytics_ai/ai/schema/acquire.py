@@ -53,6 +53,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Dict, List, Literal, Optional, Protocol
 
+from ...result_collections import WithoutResults
+
 if TYPE_CHECKING:
     from arango.database import StandardDatabase
 
@@ -352,6 +354,7 @@ def acquire_schema(
             f"Invalid strategy: {strategy!r}. Must be 'auto', 'analyzer', or 'heuristic'."
         )
 
+    db = WithoutResults(db)
     database = getattr(db, "name", "")
     key = cache_key(database=database, graph_name=graph_name)
 
@@ -404,6 +407,7 @@ def describe_schema_change(
     Inspects caches read-only — never mutates them. Typical cost is
     well under 200ms for a 50-collection database.
     """
+    db = WithoutResults(db)
     shape_now = _shape_fingerprint(db)
     full_now = _full_fingerprint(db)
     database = getattr(db, "name", "")

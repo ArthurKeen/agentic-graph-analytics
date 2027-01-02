@@ -3849,3 +3849,79 @@ def test_delete_workflow_run_refuses_while_in_flight(status):
 
     assert "Cancel it before deleting" in str(excinfo.value)
     assert run.run_id in repository.workflow_runs
+
+
+# --------------------------------------------------------------------------- #
+# A run's stored results are deleted with it                                  #
+# --------------------------------------------------------------------------- #
+
+STORED_RUN_ID = "run-b454e34e-3eb0-4707-9d7e-e18f80641a22"
+
+
+class DatabaseWithResults:
+    """The customer's database: the collections it has, by name."""
+
+    def __init__(self, *names, error=None):
+        self.names = list(names)
+        self.error = error
+
+    def collections(self):
+        if self.error:
+            raise self.error
+        return [{"name": name, "type": "document"} for name in self.names]
+
+    def delete_collection(self, name, ignore_missing=False):
+        self.names.remove(name)
+
+
+def run_with_results(database, monkeypatch, repository=None):
+    repository = repository or FakeProductRepository()
+    service, workspace, graph_profile = _workspace_with_graph_profile(repository)
+    run = create_workflow_run(
+        workspace_id=workspace.workspace_id,
+        workflow_mode=WorkflowMode.AGENTIC,
+        graph_profile_id=graph_profile.graph_profile_id,
+        status=WorkflowRunStatus.COMPLETED,
+    )
+    run.run_id = STORED_RUN_ID
+    repository.workflow_runs[run.run_id] = run
+    opened = []
+
+    def connect(connection_profile_id, password_secret_key="password"):
+        opened.append(connection_profile_id)
+        return database
+
+    monkeypatch.setattr(service, "_connect_for_connection_profile", connect)
+    return service, repository, run, opened, graph_profile
+
+
+def test_deleting_a_run_deletes_only_the_results_it_stored(monkeypatch):
+    database = DatabaseWithResults(
+        "Node",
+        "uc_001_results",
+        "uc_001_results_b454e34e3eb0",
+        "uc_002_results_b454e34e3eb0",
+        "uc_001_results_b724109838c3",
+    )
+    service, repository, run, opened, profile = run_with_results(database, monkeypatch)
+
+    result = service.delete_workflow_run(run.run_id)
+
+    assert database.names == ["Node", "uc_001_results", "uc_001_results_b724109838c3"]
+    assert opened == [profile.connection_profile_id]
+    assert len(result["result_collections_deleted"]) == 2
+    assert "results_kept" not in result
+    completed = repository.audit_events[-1]
+    assert completed.action == "delete_workflow_run_completed"
+    assert len(completed.details["result_collections_deleted"]) == 2
+
+
+def test_a_run_can_be_deleted_when_its_database_is_gone(monkeypatch):
+    database = DatabaseWithResults(error=ConnectionError("no route to host"))
+    service, repository, run, _, _ = run_with_results(database, monkeypatch)
+
+    result = service.delete_workflow_run(run.run_id)
+
+    assert run.run_id not in repository.workflow_runs
+    assert "uc_*_results_b454e34e3eb0" in result["results_kept"]
+    assert "no route to host" in result["results_kept"]

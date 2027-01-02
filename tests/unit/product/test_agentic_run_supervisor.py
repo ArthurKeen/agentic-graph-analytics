@@ -895,6 +895,7 @@ def test_supervisor_passes_kwargs_compatible_with_real_runner():
     assert "llm_provider" in sent_kwargs
     assert "graph_name" in sent_kwargs
     assert "enable_tracing" in sent_kwargs
+    assert sent_kwargs["run_id"] == run.run_id, "results must be stored per run"
 
 
 def test_supervisor_pulls_core_and_satellite_collections_from_graph_profile_roles():

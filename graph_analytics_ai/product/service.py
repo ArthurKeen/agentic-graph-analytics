@@ -93,6 +93,7 @@ from .requirements_copilot import (
 )
 from .retention import RetentionMixin
 from .run_reports import RunReportMixin, analysis_job_key
+from .run_results import RunResultsMixin
 from .secrets import EnvironmentSecretResolver, SecretResolver
 from .use_cases import UseCaseMixin
 from .views import (  # noqa: F401  (re-exported for API/test callers)
@@ -130,6 +131,7 @@ class ProductService(
     GraphSetMixin,
     RetentionMixin,
     RunReportMixin,
+    RunResultsMixin,
     UseCaseMixin,
 ):
     """Use-case oriented product operations for the future UI API."""
@@ -490,7 +492,7 @@ class ProductService(
         run_id: str,
         actor: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Delete a run and the analysis records it produced.
+        """Delete a run, the analysis records it produced and its stored results.
 
         Replaces a UI action that only hid the row in local state: the run
         reappeared on refresh while the dialog claimed "This is an irreversible
@@ -571,7 +573,11 @@ class ProductService(
                     ANALYSIS_EXECUTIONS_COLLECTION, execution.analysis_execution_id
                 )
             self.repository.delete_document_by_key(WORKFLOW_RUNS_COLLECTION, run_id)
+            # Last: a run whose database is gone can still be deleted.
+            results.update(self._delete_run_results(run))
+            progress.update(results)
 
+        results: Dict[str, Any] = {}
         self._audited_delete(
             workspace_id=run.workspace_id,
             actor=actor,
@@ -591,6 +597,7 @@ class ProductService(
             "deleted": True,
             "reports_deleted": len(reports),
             "executions_deleted": len(executions),
+            **results,
         }
 
     def delete_graph_profile(

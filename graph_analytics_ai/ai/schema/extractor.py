@@ -10,6 +10,7 @@ from arango import ArangoClient
 from arango.database import StandardDatabase
 from arango.collection import StandardCollection
 
+from ...result_collections import WithoutResults
 from .models import (
     GraphSchema,
     CollectionSchema,
@@ -73,8 +74,8 @@ class SchemaExtractor:
         """
         schema = GraphSchema(database_name=self.db.name)
 
-        # Get all collections
-        collections = self.db.collections()
+        # Get all collections, except the results that analyses stored
+        collections = WithoutResults(self.db).collections()
 
         # Separate system collections from user collections
         user_collections = [
