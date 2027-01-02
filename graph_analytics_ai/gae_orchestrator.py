@@ -22,6 +22,8 @@ from typing import Optional, Callable, Dict, List, Any, Sequence, Set, Tuple
 from datetime import datetime
 from enum import Enum
 
+from arango.exceptions import ArangoError
+
 from .engine_lease import EngineLease, cleanup_command, running_engines
 from .gae_connection import get_gae_connection, GAEConnectionBase
 from .db_connection import get_db_connection
@@ -31,6 +33,7 @@ from .constants import (
     DEFAULT_JOB_TIMEOUT,
     DEFAULT_POLL_INTERVAL,
     DEFAULT_START_LABEL_ATTRIBUTE,
+    RESULT_CHECK_TIMEOUT_SECONDS,
 )
 
 
@@ -1160,7 +1163,7 @@ class GAEOrchestrator:
 
         Checks:
         1. Standard field names are used
-        2. WCC/SCC components are valid (not 1:1 with vertices)
+        2. WCC joined at least two vertices, see _check_components
         3. Collection restriction is respected
 
         Args:
@@ -1200,39 +1203,8 @@ class GAEOrchestrator:
                 self._log(f"  ✓ Standard field '{expected_field}' present")
 
             # Check 2: WCC/SCC component structure
-            if result.config.algorithm in ["wcc", "scc"]:
-                vertex_ids = set()
-                components = set()
-
-                for doc in samples:
-                    # Get vertex ID (could be 'id' or 'vertex_id')
-                    vid = doc.get("id", doc.get("vertex_id", ""))
-                    if vid:
-                        vertex_ids.add(vid)
-
-                    # Get component (use expected field name)
-                    comp = doc.get("component", doc.get(result.config.result_field, ""))
-                    if comp:
-                        components.add(comp)
-
-                # If every vertex is its own component, WCC didn't actually run
-                if len(components) > 0 and len(components) == len(vertex_ids):
-                    raise ResultValidationError(
-                        f"WCC/SCC validation failed: Every vertex is its own component "
-                        f"({len(components)} components for {len(vertex_ids)} vertices). "
-                        f"This suggests the algorithm didn't run properly or result field is incorrect."
-                    )
-
-                self._log(
-                    f"  ✓ Component structure valid: {len(components)} components for {len(vertex_ids)} vertices"
-                )
-
-                # Additional sanity check: should have at least some clustering
-                if len(vertex_ids) > 10 and len(components) > len(vertex_ids) * 0.9:
-                    self._log(
-                        f"  ⚠️  Warning: High component count ({len(components)}) suggests weak clustering",
-                        "WARN",
-                    )
+            if result.config.algorithm in ("wcc", "scc"):
+                self._check_components(result.config, samples)
 
             # Check 3: Collection restriction
             if result.config.vertex_collections:
@@ -1264,6 +1236,55 @@ class GAEOrchestrator:
             # If validation fails, it's a critical bug
             self._log(f"✗ Result validation failed: {e}", "ERROR")
             raise
+
+    def _check_components(self, config: AnalysisConfig, samples: List[Dict[str, Any]]):
+        """Reject a WCC result in which no two vertices share a component.
+
+        An edge always joins its two ends, so such a result means the edges were not
+        loaded. The sample can only show that vertices do share one: in a large graph
+        with many small components, 100 vertices can easily all be in different ones.
+        So before rejecting, all results are searched.
+
+        SCC is never rejected for this. Only vertices on a cycle share a component, so
+        in a graph without cycles each vertex is rightly in one of its own.
+        """
+        field = config.result_field
+        components = [doc[field] for doc in samples if doc.get(field) is not None]
+        groups = len(set(components))
+        self._log(f"  {groups} components among {len(components)} sampled vertices")
+        if config.algorithm != "wcc" or groups < len(components):
+            return
+
+        # The engine names a component after one of its vertices, so a vertex in a
+        # component with another name shares it. The search stops at the first.
+        query = """
+            FOR doc IN @@results
+                FILTER doc[@field] != null
+                FILTER doc[@field] != (doc.id || doc.vertex_id)
+                LIMIT 1
+                RETURN 1
+        """
+        try:
+            shared = list(
+                self.db.aql.execute(
+                    query,
+                    bind_vars={"@results": config.target_collection, "field": field},
+                    max_runtime=RESULT_CHECK_TIMEOUT_SECONDS,
+                )
+            )
+        except ArangoError as e:
+            self._log(
+                f"  Could not check the components in {config.target_collection}, "
+                f"so the results are kept unchecked: {e}",
+                "WARN",
+            )
+            return
+        if not shared:
+            raise ResultValidationError(
+                "WCC validation failed: Every vertex is its own component in "
+                f"{config.target_collection}. The graph's edges were probably not "
+                f"loaded, or it has none. Edge collections: {config.edge_collections}"
+            )
 
     def _accepted_params(
         self, algorithm: str, params: Dict[str, Any]

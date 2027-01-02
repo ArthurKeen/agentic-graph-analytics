@@ -12,6 +12,7 @@ DEFAULT_GAE_PORT = 8829
 DEFAULT_TIMEOUT = 300  # 5 minutes for general operations
 DEFAULT_ENGINE_API_TIMEOUT = 30  # 30 seconds for engine API readiness
 DEFAULT_JOB_TIMEOUT = 3600  # 1 hour for job completion
+RESULT_CHECK_TIMEOUT_SECONDS = 60  # for the query that checks stored results
 
 # Polling Intervals (in seconds)
 DEFAULT_POLL_INTERVAL = 2  # 2 seconds between status checks

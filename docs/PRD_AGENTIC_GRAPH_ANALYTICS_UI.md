@@ -1465,7 +1465,7 @@ older requirement, this section wins.
     over unchanged data re-runs as a no-op and reuses the same collection,
     satisfying the "reusable across runs" half of this requirement.
     *(Coded: `_materialize_projections`,
-    `graph_analytics_ai/gae_orchestrator.py:781`; strategy chain resolved from `load_strategy` at `graph_analytics_ai/gae_orchestrator.py:856`. A materialization failure falls through to the
+    `graph_analytics_ai/gae_orchestrator.py:784`; strategy chain resolved from `load_strategy` at `graph_analytics_ai/gae_orchestrator.py:859`. A materialization failure falls through to the
     next tier rather than failing the run. PARTIAL: it cannot succeed as written. Its
     AQL uses `@value`, which is never bound; its `_proj_` names are reserved for system
     collections; and its edges would still point at the source collections' vertices.)*
@@ -1826,15 +1826,15 @@ older requirement, this section wins.
   *(Implemented: `EngineLease.acquire` (`graph_analytics_ai/engine_lease.py:74`) and
   `EngineLease.release` (`graph_analytics_ai/engine_lease.py:190`) let analyses that
   run at once share one engine, which the last to finish deletes. The algorithms in
-  `OWN_ENGINE_ALGORITHMS` (`graph_analytics_ai/gae_orchestrator.py:67`) get one
+  `OWN_ENGINE_ALGORITHMS` (`graph_analytics_ai/gae_orchestrator.py:70`) get one
   to themselves with `exclusive=True`. `EngineLease.load_once`
   (`graph_analytics_ai/engine_lease.py:145`) shares a loaded graph,
-  `MAX_GRAPHS_PER_ENGINE` (`graph_analytics_ai/constants.py:34`) limits how many
+  `MAX_GRAPHS_PER_ENGINE` (`graph_analytics_ai/constants.py:35`) limits how many
   different ones an engine gets, and `EngineLease.algorithm_turn`
   (`graph_analytics_ai/engine_lease.py:72`) lets one algorithm run at a time.
   Checked on a live engine with 3.1M nodes and 17.5M edges.
   `GAEOrchestrator._check_existing_engines`
-  (`graph_analytics_ai/gae_orchestrator.py:499`) names the engines it did not start.)*
+  (`graph_analytics_ai/gae_orchestrator.py:502`) names the engines it did not start.)*
 
 ### Performance
 

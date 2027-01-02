@@ -202,6 +202,7 @@ class TestBugFix3_ValidationLogic:
         ]
         mock_collection.all.return_value = iter(mock_cursor)
         orchestrator.db.collection.return_value = mock_collection
+        orchestrator.db.aql.execute.return_value = iter([])  # None share one
 
         config = AnalysisConfig(
             name="Test",
