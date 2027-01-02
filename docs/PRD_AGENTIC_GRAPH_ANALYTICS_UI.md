@@ -1,7 +1,7 @@
 # Product Requirements Document: Agentic Graph Analytics UI
 
-**Version:** 0.8.21  
-**Date:** 2027-01-01  
+**Version:** 0.8.22  
+**Date:** 2027-01-02  
 **Status:** Draft  
 **Target Release:** Product UI MVP  
 **Related Document:** [Agentic Graph Analytics UI Vision](UI_PRODUCT_VISION.md)
@@ -14,6 +14,9 @@ annotation rather than rewritten — see the `(Since 0.8.1: ...)` note under 0.8
 the status note under 0.7. Rewriting an entry would falsify the record of what the
 version actually changed.*
 
+- **0.8.22 (2027-01-02)** — From two accepted `/prd-sync` patches: FR-18a's note says that
+  every kind of report output tells the reader why an algorithm ran (PR #105), and two line
+  references in FR-18's note are corrected. Requirement text is unchanged.
 - **0.8.21 (2027-01-01)** — From an accepted `/prd-sync` patch: NFR-21's note says that the
   app moved to a new address (PR #102). Requirement text is unchanged.
 - **0.8.20 (2027-01-01)** — From an accepted `/prd-sync` patch: NFR-26 says that analyses
@@ -783,7 +786,7 @@ version without losing prior context, audit trail, or domain.
   own suggestions MUST be used only when the user gave no requirements or none that can be
   analyzed. An autonomous run plans its own analyses first (FR-75). *(Implemented:
   `UseCaseGenerator.generate` (`graph_analytics_ai/ai/generation/use_cases.py:123`),
-  `_requirements_to_analyze` (`:163`) and `_is_covered` (`:180`). Requirements of lower
+  `_requirements_to_analyze` (`:168`) and `_is_covered` (`:185`). Requirements of lower
   priority are used when nothing else was asked for.)*
 - **FR-18a (Planned algorithms are validated where they are generated):** Any
   use case the system generates, on any path, MUST name only algorithms the Graph Analytics
@@ -803,14 +806,13 @@ version without losing prior context, audit trail, or domain.
   which predate it. *(Implemented, except as noted. Request: `named_algorithms`
   (`graph_analytics_ai/ai/generation/algorithm_wording.py:57`) reads the names in the request,
   `_choose_algorithm` (`graph_analytics_ai/ai/generation/use_cases.py:232`) runs them, and the
-  report's Overview gives the reason when a default ran. A named algorithm the engine lacks
+  report gives the reason when a default ran. A named algorithm the engine lacks
   follows the substitution rule above. PageRank, betweenness and label propagation have been
   run on a live engine through the orchestrator, not yet from a request in the workspace. On
   more than 10,000 nodes betweenness is estimated from 1,000 random start nodes. A run
   executes only its first few analyses (three by default): `_within_run_limit`
   (`graph_analytics_ai/ai/agents/specialized.py:972`) records the rest and `left_out_note`
-  (`graph_analytics_ai/ai/reporting/generator.py:302`) lists them. Open: HTML output and
-  exported files do not say why an algorithm was chosen or replaced. Generation:
+  (`graph_analytics_ai/ai/reporting/generator.py:302`) lists them. Generation:
   `UseCaseGenerator._use_case_from_suggestion`
   (`graph_analytics_ai/ai/generation/use_cases.py:346`) resolves the analyzer's free-form
   suggestion with `resolve_algorithm_name`. A name the engine does not implement is replaced
@@ -820,10 +822,10 @@ version without losing prior context, audit trail, or domain.
   (`graph_analytics_ai/product/service.py:1741` and `:1783`). Template: a substitution is
   stored as `algorithm_substituted_from`, `algorithm_unrunnable_names` and a reason, and
   logged (`graph_analytics_ai/ai/templates/generator.py:460`); a use case built by hand with
-  an unsupported name is caught here. Report: the Overview, which every report has, names the
-  planned algorithm next to the one that ran (`algorithm_note`,
-  `graph_analytics_ai/ai/reporting/models.py:200`), and the Discovery Summary renders the
-  executed job's algorithm (`_create_discovery_summary_content`,
+  an unsupported name is caught here. Report: every output (the workspace, downloads, HTML,
+  exported files and the MCP result) names the planned algorithm next to the one that ran
+  (`algorithm_note`, `graph_analytics_ai/ai/reporting/models.py:200`), and the Discovery
+  Summary renders the executed job's algorithm (`_create_discovery_summary_content`,
   `graph_analytics_ai/ai/reporting/generator.py:200`).)*
 - **FR-19:** Users can manually create and edit draft use cases. *(Implemented:
   `ProductService.create_use_case` / `update_use_case`
