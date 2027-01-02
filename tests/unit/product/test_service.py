@@ -1172,6 +1172,32 @@ def test_export_report_html_is_self_contained_and_escapes_user_content():
     assert "run-99" in body
 
 
+def test_export_report_html_formats_markdown_in_the_summary_and_sections():
+    """The HTML download used to show the Markdown marks themselves."""
+
+    repository = FakeProductRepository()
+    report_id = _seed_report_for_export(repository)
+    repository.reports[report_id].summary = "**Generated:** today"
+
+    body = ProductService(repository).export_report(report_id, format="html").content
+
+    assert "<p><strong>Generated:</strong> today</p>" in body
+    assert "<ul><li>Concentration risk in segment <strong>A</strong>.</li></ul>" in body
+    assert "**" not in body
+
+
+def test_export_report_html_shows_content_without_text_as_it_is_stored():
+    repository = FakeProductRepository()
+    report_id = _seed_report_for_export(repository)
+    repository.sections[0].content = {"rule": "**not** <markdown>"}
+    repository.sections[1].content = ["**not** a dict"]
+
+    body = ProductService(repository).export_report(report_id, format="html").content
+
+    assert "&quot;rule&quot;: &quot;**not** &lt;markdown&gt;&quot;" in body
+    assert "&quot;**not** a dict&quot;" in body
+
+
 def test_export_report_defaults_to_html_when_format_omitted():
     repository = FakeProductRepository()
     report_id = _seed_report_for_export(repository)

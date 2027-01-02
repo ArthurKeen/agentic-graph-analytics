@@ -338,8 +338,18 @@ def test_a_saved_report_with_charts_can_be_exported(export_format):
     assert "Top entities" in str(result.content)
 
 
-@pytest.mark.parametrize("export_format", ["html", "markdown"])
-def test_a_downloaded_report_says_why_its_algorithm_ran(export_format):
+@pytest.mark.parametrize(
+    "export_format, expected",
+    [
+        (
+            "html",
+            "<strong>Algorithm:</strong> pagerank<br/>"
+            "<strong>Why this algorithm:</strong> {note}",
+        ),
+        ("markdown", "**Algorithm:** pagerank\n**Why this algorithm:** {note}"),
+    ],
+)
+def test_a_downloaded_report_says_why_its_algorithm_ran(export_format, expected):
     """FR-18a: the download takes the note from the Overview saved with it."""
 
     service, repository, run = _seed_workspace_and_run()
@@ -355,7 +365,12 @@ def test_a_downloaded_report_says_why_its_algorithm_ran(export_format):
     (manifest,) = service.record_workflow_reports(run.run_id, state)
     content = service.export_report(manifest.report_id, format=export_format).content
 
-    assert f"**Algorithm:** pagerank\n**Why this algorithm:** {note}" in content
+    assert expected.format(note=note) in content
+    if export_format == "html":
+        # No section of a generated report shows its Markdown marks.
+        assert "**" not in content
+        assert "|--" not in content
+        assert "<th>Rank</th><th>Key</th><th>Score</th>" in content
 
 
 def test_starting_a_finished_run_again_clears_the_last_attempt():
