@@ -1,6 +1,6 @@
 # Product Requirements Document: Agentic Graph Analytics UI
 
-**Version:** 0.8.22  
+**Version:** 0.8.23  
 **Date:** 2027-01-02  
 **Status:** Draft  
 **Target Release:** Product UI MVP  
@@ -14,6 +14,9 @@ annotation rather than rewritten — see the `(Since 0.8.1: ...)` note under 0.8
 the status note under 0.7. Rewriting an entry would falsify the record of what the
 version actually changed.*
 
+- **0.8.23 (2027-01-02)** — From an accepted `/prd-sync` patch: FR-18a's note says that
+  PageRank has been run from a workspace request on a live engine. Requirement text is
+  unchanged.
 - **0.8.22 (2027-01-02)** — From two accepted `/prd-sync` patches: FR-18a's note says that
   every kind of report output tells the reader why an algorithm ran (PR #105), and two line
   references in FR-18's note are corrected. Requirement text is unchanged.
@@ -808,8 +811,9 @@ version without losing prior context, audit trail, or domain.
   `_choose_algorithm` (`graph_analytics_ai/ai/generation/use_cases.py:232`) runs them, and the
   report gives the reason when a default ran. A named algorithm the engine lacks
   follows the substitution rule above. PageRank, betweenness and label propagation have been
-  run on a live engine through the orchestrator, not yet from a request in the workspace. On
-  more than 10,000 nodes betweenness is estimated from 1,000 random start nodes. A run
+  run on a live engine through the orchestrator. PageRank has also been run from a workspace
+  request that named no algorithm, and the report and its downloads said that the default
+  ran. On more than 10,000 nodes betweenness is estimated from 1,000 random start nodes. A run
   executes only its first few analyses (three by default): `_within_run_limit`
   (`graph_analytics_ai/ai/agents/specialized.py:972`) records the rest and `left_out_note`
   (`graph_analytics_ai/ai/reporting/generator.py:302`) lists them. Generation:
