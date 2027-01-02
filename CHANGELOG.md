@@ -110,6 +110,8 @@ itself, and the work between 3.0.0 and it, are not yet recorded in this file; se
   scores
 - Schema analysis leaves out the collections that analyses store their results in. They
   were shown as part of the graph
+- The HTML download of a report shows bold text, lists, tables and code as such. It showed
+  the Markdown marks, such as `**Algorithm:**`
 - PageRank reports describe the whole graph, not the rows they were given. Shares of the
   total came from the 10 rows the LLM sees or the 1,000 highest-ranked nodes. The chart of
   total influence did the same, and always reached 100%. The scores of all nodes are now

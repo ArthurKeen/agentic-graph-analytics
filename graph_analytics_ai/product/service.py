@@ -83,6 +83,7 @@ from .audit import AuditMixin
 from .connections import ConnectionsMixin
 from .discovery import DiscoveryMixin
 from .graph_sets import GraphSetMixin
+from .markdown_html import markdown_to_html
 from .repository import ProductRepository
 from .requirements_copilot import (
     build_draft,
@@ -2607,7 +2608,7 @@ class ProductService(
     ) -> str:
         # Self-contained HTML doc — inline minimal CSS so the export is
         # readable in any browser without external assets. User content is
-        # always escaped via :func:`html.escape` (see calls below) to prevent
+        # always escaped, here or in :func:`markdown_to_html`, to prevent
         # injection through report titles or sections.
         title_html = html.escape(manifest.title or manifest.report_id)
         status_value = getattr(manifest.status, "value", manifest.status)
@@ -2620,7 +2621,7 @@ class ProductService(
         body_parts.append(f"<h1>{title_html}</h1>")
         body_parts.append(f'<p class="meta">{meta_html}</p>')
         if manifest.summary:
-            body_parts.append(f"<p>{html.escape(manifest.summary)}</p>")
+            body_parts.append(markdown_to_html(manifest.summary))
 
         if sections:
             body_parts.append("<h2>Sections</h2>")
@@ -2632,7 +2633,11 @@ class ProductService(
                     f'<p class="muted">{html.escape(str(section_type))}</p>'
                 )
                 body = self._section_text(section)
-                if body:
+                content = section.content
+                if body and isinstance(content, dict) and body == content.get("text"):
+                    body_parts.append(markdown_to_html(body))
+                elif body:
+                    # No text, so this is a JSON dump of the content.
                     body_parts.append(f"<pre>{html.escape(body)}</pre>")
                 if section.evidence_refs:
                     body_parts.append(
@@ -2698,7 +2703,9 @@ class ProductService(
             ".report-section{border-top:1px solid #eee;padding-top:16px;margin-top:16px;}"
             "pre{background:#f6f8fa;padding:12px;border-radius:6px;overflow-x:auto;white-space:pre-wrap;}"
             "code{background:#f6f8fa;padding:1px 4px;border-radius:3px;font-size:0.9em;}"
-            "ul{padding-left:20px;}"
+            "ul,ol{padding-left:20px;}"
+            "table{border-collapse:collapse;}"
+            "th,td{border:1px solid #ddd;padding:4px 10px;text-align:left;}"
         )
 
         return (
